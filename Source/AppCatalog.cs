@@ -52,7 +52,12 @@ static class AppCatalog {
         }
         return path;
     }
-    public static void Open(string key){
+    public static async void Warm(){
+        if(Ready||pending!=null||Core.Quitting)return;
+        await Refresh();
+    }
+    public static async void Open(string key){
+        if(!Ready&&IsApp(key)){await Refresh();if(Core.Quitting)return;}
         if(Ignore.Equals(key,Core.Binary)){Core.OpenSettings();return;}
         if(!IsApp(key)){if(CanPin(key))Shell.Run(key);return;}
         // Only dispatch identifiers that Windows returned for the current account.
@@ -127,6 +132,7 @@ static class AppCatalog {
         if(Core.Quitting||Core.Bar==null)return;
 
         if(Core.Bar.IsVisible||Core.Testing)Core.Bar.Scan(Core.C.Pins.Any(IsApp));
+        Core.Top.RefreshAppIcons();
     }
 }
 }

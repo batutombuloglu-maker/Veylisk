@@ -31,6 +31,7 @@ partial class Island:Surface {
     public Island():base("Island",false){
         ShowActivated=false;
         MouseEnter+=delegate{
+            AppCatalog.Warm();
             if(leave!=null)leave.Stop();
             if(enter!=null)enter.Stop();
             if(!Expanded&&!Core.Game)enter=Later(125,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game&&(quick==null||!quick.IsMouseOver))Open(Page>=8?0:Page,false);});
@@ -61,7 +62,7 @@ partial class Island:Surface {
     }
     public void Open(int page,bool stay){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
-        quickPage=-1;Expanded=true;pinned=stay;Page=page;powerDetail=false;Paint();Rebuild();
+        AppCatalog.Warm();quickPage=-1;Expanded=true;pinned=stay;Page=page;powerDetail=false;Paint();Rebuild();
     }
     public void Collapse(){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
@@ -97,10 +98,20 @@ partial class Island:Surface {
             x=C.Anchor==1?a.Left+edgeGap:a.Right-w-edgeGap;
             y=a.Top+(a.Height-h)*.5+Core.Shift;
         }
+        if(C.Blur==0){Body.Width=w;Body.Height=h;}
         Place(x,y,w,h,animate?(Expanded?288:230):0);ClipPane();
         if(chat!=null)chat.Locate();
     }
+    readonly Dictionary<int,Button> serviceTabs=new Dictionary<int,Button>();
+    internal void RefreshAppIcons(){
+        if(!Expanded)return;
+        foreach(var pair in serviceTabs){
+            pair.Value.Content=ChatTab(pair.Key);
+            if(pair.Key!=Vault)pair.Value.ContextMenu=AppOptions(pair.Key);
+        }
+    }
     public void Rebuild(bool fade=true){
+        serviceTabs.Clear();
         StopVideo();
         if(Page>=8&&Page<14&&AppHidden(Page-8))Page=C.Media?0:1;
         if(!Expanded||Page!=chatIndex)ParkChat();
@@ -144,39 +155,46 @@ partial class Island:Surface {
             foreach(int i in new[]{0,13,8,9,10,12,11,14,2,3,4,5,6,7,1}){
                 if(i==14){
                     var sky=Glyph("\uE753",L("Hava durumu","Weather"),delegate{SelectTab(14);},30,32);
-                    sky.Content=SkyIcon(2,20,true);if(Page==14)sky.Background=mist;
+                    sky.Content=SkyIcon(2,21,true);if(Page==14)sky.Background=mist;
                     tabs.Children.Add(sky);continue;
                 }
                 if(i==0&&!C.Media||i>=8&&AppHidden(i-8))continue;
                 int j=i;
                 var tab=Glyph(i>=8?"\uE8F2":icons[i],i>=8?ChatNames[i-8]:names[i],delegate{SelectTab(j);},30,32);
-                tab.Opacity=Page==i||i>=8?1:.67;
+                tab.Opacity=Page==i||i>=8?1:.81;
                 if(i==Page){tab.Background=mist;((TextBlock)tab.Content).Foreground=accent;}
 
-                if(i>=8)tab.Content=ChatTab(i-8);
+                if(i>=8){serviceTabs[i-8]=tab;tab.Content=ChatTab(i-8);}
                 if(i>=8&&i!=8+Vault){
                     tab.ToolTip=ChatNames[i-8]+L(" • Sağ tıkla seçenekleri aç"," • Right-click for options");
                     tab.ContextMenu=AppOptions(i-8);
                 }
                 tabs.Children.Add(tab);
             }
-            tabs.Children.Add(Space(10));
-            tabs.Children.Add(Glyph("\uE71D",L("Başlat","Start"),delegate{Collapse();Core.Launch();},34,32));
-            tabs.Children.Add(Glyph("\uE713",L("Ayarlar","Settings"),Core.OpenSettings,34,32));
-            tabs.Children.Add(Glyph(pinned?"\uE77A":"\uE718",L("Sabitle / Bırak","Pin / Release"),delegate{pinned=!pinned;Rebuild();},34,32));
-            tabs.Children.Add(Glyph("\uE70D",L("Daralt","Collapse"),Collapse,32,32));
+            tabs.Children.Add(new Border{Background=mist,Height=18,Width=1,Margin=new Thickness(6,0,6,0)});
+            tabs.Children.Add(Glyph("\uE71D",L("Başlat","Start"),delegate{Collapse();Core.Launch();},30,32));
+            tabs.Children.Add(Glyph("\uE713",L("Ayarlar","Settings"),Core.OpenSettings,30,32));
+            tabs.Children.Add(Glyph(pinned?"\uE77A":"\uE718",L("Sabitle / Bırak","Pin / Release"),delegate{pinned=!pinned;Rebuild();},30,32));
+            tabs.Children.Add(Glyph("\uE70D",L("Daralt","Collapse"),Collapse,30,32));
             tabs.HorizontalAlignment=HorizontalAlignment.Center;
             UIElement part=Page==14?WeatherPage():Page>=8?ChatPage(Page-8):Page==0?Player():Page==1?Tiles():Page==2?CalendarPage():Page==3?Shelf():Page==4?Quick():Page==5?Performance():Page==7?Agenda():FocusPanel();
 
-            var header=new Viewbox{Child=tabs,StretchDirection=StretchDirection.DownOnly,Width=Math.Min(526,Box.Width-32),Height=34};
+            var header=new Viewbox{Child=tabs,StretchDirection=StretchDirection.DownOnly,Width=Math.Min(538,Box.Width-32),Height=34};
             ((FrameworkElement)part).HorizontalAlignment=HorizontalAlignment.Center;
             var page=Col(header,Space(0,Page>=8&&Page!=14?17:8),part);
             page.HorizontalAlignment=HorizontalAlignment.Center;
             content=new Viewbox{Child=page,StretchDirection=StretchDirection.DownOnly,VerticalAlignment=Page>=8&&Page!=14?VerticalAlignment.Top:VerticalAlignment.Center,Margin=new Thickness(12,9,12,10)};
         }
+        // Measure the subtree at the destination size once, even while the surround animates.
+        if(C.Blur==0){
+            Body.Width=Box.Width;Body.Height=Box.Height;
+            Frame.ClipToBounds=false;
+        }else{
+            Body.Width=Body.Height=double.NaN;Frame.ClipToBounds=false;
+        }
         Body.Children.Add(content);
         var element=(FrameworkElement)content;
-        if(fade&&IsLoaded&&!C.Reduced){element.Opacity=.05;Animate(element,OpacityProperty,1,Expanded?180:135);}
+        if(fade&&IsLoaded&&!C.Reduced){element.Opacity=0;Animate(element,OpacityProperty,1,Expanded?152:130,Expanded?48:12);}
         Tick();
     }
     public static Border Space(double w,double h=1){return new Border{Width=w,Height=h};}

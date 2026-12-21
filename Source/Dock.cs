@@ -80,7 +80,9 @@ partial class Dock:Surface {
             double factor=1+(index<0||distance>2?0:zoom*(distance==0?1:distance==1?.45:.13));
             var s=IconScale(j);
             foreach(var p in new[]{ScaleTransform.ScaleXProperty,ScaleTransform.ScaleYProperty}){
-                double from=(double)s.GetValue(p);s.BeginAnimation(p,new DoubleAnimation(from,factor,TimeSpan.FromMilliseconds(135)){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
+                double from=(double)s.GetValue(p);
+                var tween=new DoubleAnimation(from,factor,TimeSpan.FromMilliseconds(135)){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}};
+                Timeline.SetDesiredFrameRate(tween,Displays.Rate);s.BeginAnimation(p,tween);
             }
             Panel.SetZIndex(buttons[j],index==j?3:1);
         }

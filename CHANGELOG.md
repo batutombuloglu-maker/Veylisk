@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.13.0 · Display profiles and rollback
+
+Each display remembers its layout and motion settings. The app can check for new versions and restore a verified previous installation when a matching backup exists.
+
+[Source tag](../../tree/v0.13.0)
+
 ## 0.12.0 · Liquid Island becomes Veylisk
 
 Media controls move to a dedicated tab. A district forecast, illustrated calendar dates and battery power estimates join the capsule. Existing profiles keep the LiquidIsland folder.

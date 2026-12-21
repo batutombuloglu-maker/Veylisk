@@ -7,7 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 namespace Liquid {
-class Preferences:Surface {
+partial class Preferences:Surface {
     int section;
     StackPanel list;
     ScrollViewer current;
@@ -15,29 +15,32 @@ class Preferences:Surface {
         var a=Core.Area;
         double w=Math.Min(744,a.Width-22),h=Math.Min(541,a.Height-26);
         Place(a.Left+(a.Width-w)/2,a.Top+(a.Height-h)/2,w,h);
-        Density=222;Radius=28;Select(0);
+        Density=246;Radius=28;Select(0);
     }
+    internal void DisplayChanged(){Paint();Select(section);}
     public void Select(int page){
         section=page;Body.Children.Clear();
-        var pageNames=new[]{L("Görünüm","Appearance"),"Kapsül",L("Görev çubuğu","Taskbar"),L("Ses ve medya","Audio & media"),L("Widget’lar","Widgets"),L("Sistem","System"),L("Gizlilik","Privacy"),L("Üst çubuk","Top bar")};
-        string[] glyphs={"\uE790","\uE91B","\uE737","\uE8D6","\uECA5","\uE770","\uE72E","\uECAA"};
+        var pageNames=new[]{L("Görünüm","Appearance"),L("Kapsül","Capsule"),L("Görev çubuğu","Taskbar"),L("Ses ve medya","Audio & media"),L("Widget’lar","Widgets"),L("Sistem","System"),L("Gizlilik","Privacy"),L("Üst çubuk","Top bar"),L("Güncellemeler","Updates")};
+        string[] glyphs={"\uE790","\uE91B","\uE737","\uE8D6","\uECA5","\uE770","\uE72E","\uECAA","\uE895"};
         var nav=Col();nav.VerticalAlignment=VerticalAlignment.Top;
         for(int i=0;i<pageNames.Length;i++){
             int k=i;var name=T(pageNames[k],14,i==section?1:.8,true);name.Width=121;
             var icon=G(glyphs[i],16);if(i==section)icon.Foreground=accent;
-            var b=Btn(Row(icon,Island.Space(12),name),pageNames[k],delegate{Select(k);},179,39,i==section);
+            var b=Btn(Row(icon,Island.Space(12),name),pageNames[k],delegate{Select(k);},179,35,i==section);
             b.Margin=new Thickness(0,2,0,2);nav.Children.Add(b);
         }
         var rail=Col(nav,Island.Space(1,17),Btn(L("Uygulamadan çık","Exit Veylisk"),"Ctrl + Shift + F11",delegate{Core.Quit();},179,38,true));
         rail.VerticalAlignment=VerticalAlignment.Top;
-        var logo=T("Veylisk",21,1,true);logo.Width=165;
+        var logo=T("Veylisk",20,1,true);logo.Width=165;
         var heading=T(pageNames[section],20,1,true);heading.Width=435;
-        var head=Row(G("\uE91B",21),Island.Space(10),logo,Island.Space(14),heading,Glyph("\uE711",L("Kapat","Close"),Close));
+        var brand=new System.Windows.Shapes.Path{Data=Geometry.Parse("M0 4 H5 L10 13 L16 1 H21 L11 20 H9Z M6 1 H13 L9.5 7Z"),Fill=accent,Width=21,Height=21,Stretch=Stretch.Uniform};
+        var head=Row(brand,Island.Space(10),logo,Island.Space(14),heading,Glyph("\uE711",L("Kapat","Close"),Close));
         head.Background=Brushes.Transparent;head.MouseLeftButtonDown+=delegate{DragMove();};
         list=Col();list.VerticalAlignment=VerticalAlignment.Top;
         var scroller=Scroll(list);current=scroller;scroller.Height=412;scroller.Width=493;
         var layout=Col(head,Island.Space(1,20),Row(rail,Island.Space(22),scroller));
         Body.Children.Add(new Viewbox{Child=layout,StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(19)});
+        if(page==8)UpdatePage();
         if(page==7){
             Info(L("Bir simgeyi kaldırdığında o uygulamanın paneli de kapanır.","Removing an icon also closes its panel."));
             foreach(int index in new[]{0,1,2,4,3,-1})AppRow(index);
@@ -131,7 +134,10 @@ class Preferences:Surface {
             Switch("English",C.English,x=>C.English=x);
             Choice(L("Performans","Performance"),new[]{L("Ekonomik","Eco"),L("Dengeli","Balanced"),L("Kalite","Quality")},C.Quality,x=>C.Quality=x);
             var screens=System.Windows.Forms.Screen.AllScreens;
-            Choice(L("Ekran","Display"),new[]{L("Ana","Primary")}.Concat(Enumerable.Range(1,screens.Length).Select(x=>x.ToString())).ToArray(),C.Screen,x=>C.Screen=x);
+            Choice(L("Ekran","Display"),new[]{L("Ana","Primary")}.Concat(Enumerable.Range(1,screens.Length).Select(x=>x.ToString())).ToArray(),C.Screen,x=>Displays.Select(x));
+            var m=Core.Monitor;
+            Info(m.Bounds.Width+" × "+m.Bounds.Height+"   ·   "+Displays.Hz+" Hz   ·   "+L("Animasyon hedefi ","Animation target ")+Displays.Rate+" Hz");
+            Info(L("Konum, boyut, görünüm, hareket ve görev çubuğu seçtiğin ekrana özel kaydedilir. Tek ekranda etkin olur.","Position, size, appearance, motion and dock settings follow the selected display. One display is active at a time."));
             bool early=!Core.Testing&&Login.Early(Core.Binary);
             bool enabled=early||(!Core.Testing&&Login.Enabled(Core.Binary));
             Switch(L("Windows ile başlat","Start with Windows"),enabled,x=>{
@@ -153,12 +159,12 @@ class Preferences:Surface {
             });
             ActionRow(L("Ayarları içe aktar","Import settings"),delegate{
                 var d=new OpenFileDialog{Filter="JSON|*.json"};
-                if(d.ShowDialog()==true)try{var p=Core.Read(d.FileName);if(MessageBox.Show(L("Yalnızca güvendiğin dosyaları aç. Sabitlenmiş uygulamalar ve not değişecek.","Use trusted profiles only. Replace pins and note?"),"Veylisk",MessageBoxButton.OKCancel)==MessageBoxResult.OK){p.MicKey=C.MicKey;p.VaultRemember=C.VaultRemember;p.VaultEurope=C.VaultEurope;Core.C=p;Changed();}}catch{MessageBox.Show(L("Geçersiz dosya","Invalid file"));}
+                if(d.ShowDialog()==true)try{var p=Core.Read(d.FileName);if(MessageBox.Show(L("Yalnızca güvendiğin dosyaları aç. Sabitlenmiş uygulamalar ve not değişecek.","Use trusted profiles only. Replace pins and note?"),"Veylisk",MessageBoxButton.OKCancel)==MessageBoxResult.OK){p.MicKey=C.MicKey;p.VaultRemember=C.VaultRemember;p.VaultEurope=C.VaultEurope;Core.C=p;Displays.Connect(p);Changed();}}catch{MessageBox.Show(L("Geçersiz dosya","Invalid file"));}
             });
-            ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Veylisk",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Changed();}});
+            ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Veylisk",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Displays.Connect(C);Changed();}});
         }
         if(page==6){
-            Info("Veylisk    0.12.0   /   Windows x64");
+            Info("Veylisk    0.13.0   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Hesap, telemetri, ekran yakalama veya pano dinleme yok. Not, görevler, sabitlenen yollar ve tercihler yerel JSON dosyasındadır.","No account, telemetry, screen capture or clipboard monitoring. Notes, tasks, pins and preferences are stored in local JSON."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Shift + F11    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Shift + F11    Restore and exit"));
@@ -197,7 +203,7 @@ class Preferences:Surface {
         },126,31,true);
         action.Tag=title;action.Background=enabled?mist:B("#6044AAAD");
         var row=Row(icon,Island.Space(14),name,action);
-        list.Children.Add(Tile(row,455,47));
+        list.Children.Add(Tile(row,455,48));
     }
     internal bool TestApp(string name){
         if(!Core.Testing)return false;
@@ -209,13 +215,13 @@ class Preferences:Surface {
         }
         return false;
     }
-    void Info(string value){var t=T(value,14,.84);t.Width=435;t.TextWrapping=TextWrapping.Wrap;t.Margin=new Thickness(9);list.Children.Add(t);}
+    void Info(string value){var t=T(value,14,.84);t.Width=435;t.TextWrapping=TextWrapping.Wrap;t.Margin=new Thickness(12,7,12,9);list.Children.Add(t);}
     void ActionRow(string text,Action a){var b=Btn(text,text,a,455,40,true);b.Margin=new Thickness(4);list.Children.Add(b);}
     void Changed(){double y=current==null?0:current.VerticalOffset;Core.Apply();Paint();Select(section);if(y>0)current.ScrollToVerticalOffset(y);}
     void Switch(string title,bool state,Action<bool> act){
         var t=T(title,14,1,true);t.Width=340;
         var btn=Btn(state?L("Açık","On"):L("Kapalı","Off"),title,delegate{act(!state);Changed();},82,30,true);if(state)btn.Background=B("#7654AAAB");
-        list.Children.Add(Tile(Row(t,btn),455,47));
+        list.Children.Add(Tile(Row(t,btn),455,48));
     }
     void Choice(string title,string[] values,int index,Action<int> act){
         var t=T(title,14,1,true);t.Width=142;var row=Row(t);
@@ -228,7 +234,7 @@ class Preferences:Surface {
         var slider=new Slider{Width=211,Minimum=min,Maximum=max,Value=value,IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center};
         slider.ValueChanged+=delegate{int n=(int)slider.Value;act(n);v.Text=n.ToString();Core.Top.Layout(false);Core.Bar.Position(false);Core.Top.Paint();Core.Bar.Paint();};
         slider.PreviewMouseLeftButtonUp+=delegate{Core.Apply();};slider.LostKeyboardFocus+=delegate{Core.Save();};
-        list.Children.Add(Tile(Row(t,slider,Island.Space(12),v),455,46));
+        list.Children.Add(Tile(Row(t,slider,Island.Space(12),v),455,48));
     }
 }
 }

@@ -121,22 +121,37 @@ static class Recovery {
         StopRetry();Core.C.Replace=false;WorkArea.Release();Restore();Core.Save();
         if(Core.Bar!=null)Core.Bar.Position(false);
     }
+    static EventWaitHandle prepared;
+    static string token;
+    // The helper may load in parallel with profile validation. It cannot hide
+    // anything. Start still requires the chosen monitor and an explicit handshake.
+    internal static void Warm(){
+        if(Core.Testing||Active||prepared!=null)return;
+        try{
+            token=Guid.NewGuid().ToString("N");
+            prepared=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\LiquidReady"+token);
+            using(var me=Process.GetCurrentProcess())helper=Process.Start(Core.Binary,"--guard "+me.Id+" "+token);
+        }catch(Exception ex){Core.Error(ex);EndWarm();}
+    }
+    internal static void EndWarm(){
+        if(prepared!=null)prepared.Dispose();
+        prepared=null;token=null;
+    }
     public static bool Start(){
         if(Active)return false;
         string screen=Core.Monitor.DeviceName;
         var h=Tray(screen);if(h==IntPtr.Zero||!IsWindowVisible(h))return false;
-        string tag=Guid.NewGuid().ToString("N");
-        using(var ready=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\LiquidReady"+tag)){
-            File.WriteAllText(marker,tag+" visible "+screen);
-            try{
-                helper=Process.Start(Core.Binary,"--guard "+Process.GetCurrentProcess().Id+" "+tag);
-                if(!ready.WaitOne(4000)||helper.HasExited)throw new Exception("Recovery unavailable");
-                if(!ShowWindowAsync(h,0))throw new Exception("Shell unavailable");
-                HiddenMs=(long)(DateTime.UtcNow-Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalMilliseconds;
-                target=screen;lastAttempt=Environment.TickCount-100;Observe(h);
-                return true;
-            }catch(Exception e){Core.Error(e);Restore(tag);return false;}
-        }
+        Warm();
+        if(prepared==null)return false;
+        try{
+            File.WriteAllText(marker,token+" visible "+screen);
+            if(!prepared.WaitOne(4000)||helper==null||helper.HasExited)throw new Exception("Recovery unavailable");
+            if(!ShowWindowAsync(h,0))throw new Exception("Shell unavailable");
+            using(var me=Process.GetCurrentProcess())HiddenMs=(long)(DateTime.UtcNow-me.StartTime.ToUniversalTime()).TotalMilliseconds;
+            target=screen;lastAttempt=Environment.TickCount-100;Observe(h);
+            return true;
+        }catch(Exception e){Core.Error(e);Restore(token);return false;}
+        finally{EndWarm();}
     }
     public static void Restore(string tag=null){
         try{

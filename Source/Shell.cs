@@ -14,7 +14,7 @@ namespace Liquid {
 class TaskItem {
     public IntPtr H;
     public int Pid;
-    public string Key,Title,Path;
+    public string Key,Title,Path,AppId;
 }
 static partial class Shell {
     const string U="user32", D="dwmapi";
@@ -127,7 +127,7 @@ static partial class Shell {
             string id;string path=Exe(pid,out id);
             if(path.EndsWith("ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))path="";
             string key=AppCatalog.WindowKey(path,id);
-            items.Add(new TaskItem{H=h,Pid=pid,Title=title.ToString(),Path=path,Key=string.IsNullOrEmpty(key)?"#"+h:key.ToLowerInvariant()});
+            items.Add(new TaskItem{H=h,Pid=pid,Title=title.ToString(),Path=path,AppId=id,Key=string.IsNullOrEmpty(key)?"#"+h:key.ToLowerInvariant()});
             return true;
         },IntPtr.Zero);
         return items;
@@ -153,6 +153,7 @@ static partial class Shell {
         try { Process.Start(new ProcessStartInfo(file,args){UseShellExecute=true}); }
         catch(Exception ex){Core.Error(ex); Core.Toast(Core.L("Açılamadı","Could not open"));}
     }
+    internal static void PruneIcons(){if(cache.Count>48)cache.Clear();}
     static Dictionary<string,ImageSource> cache=new Dictionary<string,ImageSource>(StringComparer.OrdinalIgnoreCase);
     public static ImageSource Icon(string path){
         if(!Local(path))return null;
@@ -163,7 +164,7 @@ static partial class Shell {
                 if(icon!=null){img=Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());img.Freeze();}
             }
         }catch{}
-        if(cache.Count>=180)cache.Clear();
+        if(cache.Count>=96)cache.Clear();
         cache[path]=img;return img;
     }
     [StructLayout(LayoutKind.Sequential)] struct Props {public int flags;public Box dest,src;public byte alpha;public int visible,client;}

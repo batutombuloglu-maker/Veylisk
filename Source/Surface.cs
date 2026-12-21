@@ -68,7 +68,7 @@ class Surface:Window {
         if(Handle==IntPtr.Zero||w<1||h<1)return;
         double r=Math.Min(Radius,Math.Min(w,h)/2);
         var cr=new CornerRadius(Edge==1||Edge==3?0:r,Edge==1||Edge==4?0:r,Edge==2||Edge==4?0:r,Edge==2||Edge==3?0:r);
-        pane.CornerRadius=glint.CornerRadius=cr;
+        if(pane.CornerRadius!=cr)pane.CornerRadius=glint.CornerRadius=cr;
         if(!AllowsTransparency||Composed)Shell.Clip(Handle,(int)Math.Round(w*Scale),(int)Math.Round(h*Scale),(int)Math.Round(r*Scale),Edge);
     }
     public void Paint(){
@@ -102,8 +102,40 @@ class Surface:Window {
             el.BeginAnimation(prop,null);el.SetValue(prop,to);return;
         }
         var a=new DoubleAnimation(old,to,TimeSpan.FromMilliseconds(ms)){EasingFunction=new QuarticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.HoldEnd,BeginTime=TimeSpan.FromMilliseconds(delay)};
-        if(C.Quality==0)Timeline.SetDesiredFrameRate(a,30);
+        Timeline.SetDesiredFrameRate(a,Displays.Rate);
         el.BeginAnimation(prop,a);
+    }
+    // Animate a retained rounded rectangle. Text, icons and sliders stay at their
+    // final size, rather than invalidating measure/arrange on every frame.
+    sealed class Transition:FrameworkElement {
+        internal RectangleGeometry Path;
+        internal Brush Fill,Shine;
+        internal Pen Stroke;
+        protected override void OnRender(DrawingContext dc){
+            dc.DrawGeometry(Fill,null,Path);dc.DrawGeometry(Shine,Stroke,Path);
+        }
+    }
+    Transition changing;
+    internal double RenderWidth {get{return changing==null?Frame.ActualWidth:changing.Path.Rect.Width;}}
+    void EndTransition(){
+        if(changing==null)return;
+        Frame.Children.Remove(changing);
+        changing=null;Body.Clip=null;
+        pane.Visibility=glint.Visibility=Visibility.Visible;
+    }
+    void MoveShape(double fromW,double fromH,double w,double h,int anchor,int ms){
+        var from=new Rect(anchor==1?0:anchor==2?w-fromW:(w-fromW)/2,anchor==0?0:(h-fromH)/2,fromW,fromH);
+        var to=new Rect(0,0,w,h);
+        var outline=new RectangleGeometry(to,Radius,Radius);
+        var view=changing=new Transition{Path=outline,Fill=pane.Background,Shine=glint.Background,
+            Stroke=new Pen(glint.BorderBrush,1),IsHitTestVisible=false};
+        Frame.Children.Insert(0,view);
+        pane.Visibility=glint.Visibility=Visibility.Hidden;Body.Clip=outline;
+        var motion=new RectAnimation(from,to,TimeSpan.FromMilliseconds(ms)){
+            EasingFunction=new QuarticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop};
+        Timeline.SetDesiredFrameRate(motion,Displays.Rate);
+        motion.Completed+=delegate{if(changing==view)EndTransition();};
+        outline.BeginAnimation(RectangleGeometry.RectProperty,motion);
     }
     // Alpha-zero pixels of a layered HWND pass through to windows below.
     // Only the material changes size. The host stays anchored for the entire gesture.
@@ -123,6 +155,8 @@ class Surface:Window {
         bool unchanged=Box==target&&Width==hw&&Height==hh&&Left==x&&Top==y;
         Box=target;
         if(unchanged&&(!Elastic||ms>0))return;
+        double oldWidth=RenderWidth,oldHeight=changing==null?Frame.ActualHeight:changing.Path.Rect.Height;
+        EndTransition();
         Frame.HorizontalAlignment=!Elastic?HorizontalAlignment.Stretch:anchor==0?HorizontalAlignment.Center:anchor==1?HorizontalAlignment.Left:HorizontalAlignment.Right;
         Frame.VerticalAlignment=!Elastic?VerticalAlignment.Stretch:anchor!=0?VerticalAlignment.Center:island?VerticalAlignment.Top:VerticalAlignment.Bottom;
         if(Width!=hw)Width=hw;if(Height!=hh)Height=hh;
@@ -131,7 +165,11 @@ class Surface:Window {
             Frame.BeginAnimation(WidthProperty,null);Frame.BeginAnimation(HeightProperty,null);
             Frame.Width=Frame.Height=double.NaN;return;
         }
-        if(!animated){
+        if(animated&&island&&Edge==0&&oldWidth>1&&oldHeight>1){
+            Frame.BeginAnimation(WidthProperty,null);Frame.BeginAnimation(HeightProperty,null);
+            Frame.Width=w;Frame.Height=h;
+            if(Math.Abs(w-oldWidth)>1||Math.Abs(h-oldHeight)>1)MoveShape(oldWidth,oldHeight,w,h,anchor,ms);
+        }else if(!animated){
             Frame.BeginAnimation(WidthProperty,null);Frame.BeginAnimation(HeightProperty,null);
             Frame.Width=w;Frame.Height=h;
         }else{
@@ -142,11 +180,12 @@ class Surface:Window {
         var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(ms)};
         timer.Tick+=delegate{timer.Stop();act();};timer.Start();return timer;
     }
+    static readonly FontFamily Symbols=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
     protected static TextBlock T(string s,double size=14,double opacity=1,bool bold=false){
         return new TextBlock{Text=s,FontSize=size,Foreground=ink,Opacity=opacity,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};
     }
     protected static TextBlock G(string glyph,double size=17){
-        var t=T(glyph,size);t.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");t.HorizontalAlignment=HorizontalAlignment.Center;return t;
+        var t=T(glyph,size);t.FontFamily=Symbols;t.HorizontalAlignment=HorizontalAlignment.Center;return t;
     }
     protected static StackPanel Row(params UIElement[] children){
         var s=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};

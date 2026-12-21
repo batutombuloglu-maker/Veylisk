@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 namespace Liquid {
 static partial class Shell {
     static string Flat(string value){
@@ -16,7 +17,10 @@ static partial class Shell {
         var clean=Flat(track);
         return clean.Length>=3&&Flat(caption).Contains(clean);
     }
-    static bool Tube(string title){return title.IndexOf(" - YouTube",StringComparison.OrdinalIgnoreCase)>=0||title.EndsWith("YouTube",StringComparison.OrdinalIgnoreCase);}
+    static readonly string[] Providers={"YouTube","Instagram","TikTok","Spotify","SoundCloud","Twitch","Netflix","Vimeo"};
+    static readonly string[] Browsers={"chrome","msedge","firefox","brave","opera","vivaldi","zen","librewolf","arc","msedgewebview2","waterfox","floorp"};
+    static readonly Regex Brand=new Regex(@"(?:^|[-–—|•·]\s*|\(\d+\)\s*)(YouTube|Instagram|TikTok|Spotify|SoundCloud|Twitch|Netflix|Vimeo)(?: Music)?(?=$|\s*[-–—|•·:])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static bool Tube(string caption){return Identify("",caption)=="YouTube";}
     public static bool SameVideo(IntPtr h,string title){
         if(h==IntPtr.Zero||!IsWindowVisible(h)||IsIconic(h))return false;
         var s=new StringBuilder(512);GetWindowText(h,s,512);
@@ -24,31 +28,61 @@ static partial class Shell {
     }
     internal static string Identify(string source,string caption){
         if(Spotify.Source(source))return "Spotify";
-        foreach(var name in new[]{"YouTube","Instagram","TikTok","Spotify","SoundCloud","Twitch","Netflix","Vimeo"}){
-            if(source.IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0||
-                System.Text.RegularExpressions.Regex.IsMatch(caption,@"(?:^|[-–—|•·]\s*)"+name+@"(?: Music)?(?:$|\s*[-–—|•·])",System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant))return name;
+        if(!string.IsNullOrEmpty(source))foreach(var name in Providers)
+            if(source.IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0)return name;
+        if(!string.IsNullOrWhiteSpace(caption)){
+            var matches=Brand.Matches(caption);
+            if(matches.Count>0){
+                string found=matches[matches.Count-1].Groups[1].Value;
+                return Providers.FirstOrDefault(p=>p.Equals(found,StringComparison.OrdinalIgnoreCase))??"";
+            }
         }
         return "";
     }
-    public static IntPtr VideoWindow(string title,string source,bool video,out bool youtube,out string provider){
-        provider=Identify(source,"");
-        youtube=false;
-        if(string.IsNullOrWhiteSpace(title)||Spotify.Source(source))return IntPtr.Zero;
-        var clean=Flat(title);
-        if(clean.Length<3)return IntPtr.Zero;
-        // Bind only to a visible window matching the current media title.
-        foreach(var item in Windows(caption=>Flat(caption).Contains(clean)&&(video||Tube(caption)||Identify("",caption)!=""))){
-            bool tube=Tube(item.Title);
-            string process=System.IO.Path.GetFileNameWithoutExtension(item.Path).ToLowerInvariant();
-            bool browser=new[]{"chrome","msedge","firefox","brave","opera","vivaldi","zen","librewolf","arc"}.Contains(process);
-            if(browser&&provider=="")provider=Identify("",item.Title);
-            if(tube&&!browser&&source.IndexOf("youtube",StringComparison.OrdinalIgnoreCase)<0)continue;
-            if(!tube&&(browser||process.Length<3||source.IndexOf(process,StringComparison.OrdinalIgnoreCase)<0))continue;
-            if(tube)provider="YouTube";
-            youtube=tube;
-            return IsIconic(item.H)?IntPtr.Zero:item.H;
+    static string BrowserFor(string id){
+        if(string.IsNullOrEmpty(id))return "";
+        if(id.IndexOf("MicrosoftEdge",StringComparison.OrdinalIgnoreCase)>=0)return "msedge";
+        foreach(var name in Browsers)if(id.IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0)return name;
+        return "";
+    }
+    internal static TaskItem MatchPlayer(TaskItem[] list,string source,string title,bool video,IntPtr foreground,out string provider){
+        string app=Identify(source,""),browser=BrowserFor(source);
+        provider=app;
+        int high=0;TaskItem selected=null;bool conflict=false,ambiguous=false;
+        string clean=Flat(title);
+        if(clean.Length<3)return null;
+        foreach(var item in list){
+            if(!Flat(item.Title).Contains(clean))continue;
+            string proc=(System.IO.Path.GetFileNameWithoutExtension(item.Path)??"").ToLowerInvariant();
+            bool web=Browsers.Contains(proc);
+            bool exact=!string.IsNullOrEmpty(item.AppId)&&string.Equals(item.AppId,source,StringComparison.OrdinalIgnoreCase);
+            string label=Identify("",item.Title);
+            if(web){
+                if(browser!=""&&browser!=proc&&!exact)continue;
+                if(label==""||app!=""&&app!=label)continue;
+            }else{
+                if(!exact&&(proc.Length<3||source.IndexOf(proc,StringComparison.OrdinalIgnoreCase)<0))continue;
+                if(!video&&app=="")continue;
+                label=app;
+            }
+            int rank=(exact?100:0)+(web&&browser==proc?40:0)+(item.H==foreground?10:0)+1;
+            if(rank<high)continue;
+            if(rank==high){ambiguous=true;if(provider!=label)conflict=true;continue;}
+            selected=item;high=rank;provider=label;ambiguous=conflict=false;
         }
-        return IntPtr.Zero;
+        if(conflict)provider=app;
+        return ambiguous?null:selected;
+    }
+    public static IntPtr VideoWindow(string title,string source,bool video,out bool youtube,out string provider){
+        provider=Identify(source,"");youtube=false;
+        string clean=Flat(title);
+        if(clean.Length<3||Spotify.Source(source))return IntPtr.Zero;
+        var candidates=Windows(caption=>Flat(caption).Contains(clean)).ToArray();
+        var match=MatchPlayer(candidates,source,title,video,GetForegroundWindow(),out provider);
+        youtube=provider=="YouTube";
+        if(match==null||IsIconic(match.H))return IntPtr.Zero;
+        if(!youtube&&(!video||Browsers.Contains((System.IO.Path.GetFileNameWithoutExtension(match.Path)??"").ToLowerInvariant())))return IntPtr.Zero;
+        return match.H;
     }
     public static bool LiveCrop(IntPtr token,int width,int height,bool tube){
         System.Drawing.Size s;
@@ -132,7 +166,7 @@ partial class Island {
         if(videoFrame==null||!videoFrame.IsLoaded||!videoFrame.IsVisible||!IsVisible||!C.LiveVideo||!Expanded||Page!=0||!Shell.SameVideo(Music.Video,Music.Title)){
             if(video!=null)StopVideo();return;
         }
-        if(Math.Abs(Frame.ActualWidth-Box.Width)>2)return;
+        if(Math.Abs(RenderWidth-Box.Width)>2)return;
         try{
             if(video==null){
                 video=new VideoView(this,Music.Video);video.Show();

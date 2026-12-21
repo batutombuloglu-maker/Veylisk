@@ -1,8 +1,8 @@
-![Veylisk 0.12.0](docs/banner.svg)
+![Veylisk 0.13.0](docs/banner.svg)
 
-# Veylisk 0.12.0
+# Veylisk 0.13.0
 
-Media controls move to a dedicated tab. A district forecast, illustrated calendar dates and battery power estimates join the capsule. Existing profiles keep the LiquidIsland folder.
+Each display remembers its layout and motion settings. The app can check for new versions and restore a verified previous installation when a matching backup exists.
 
 ## About this snapshot
 

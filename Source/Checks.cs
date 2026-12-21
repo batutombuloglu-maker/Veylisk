@@ -9,8 +9,48 @@ using System.Windows.Media.Imaging;
 namespace Liquid {
 static class Checks {
     public static bool PreviewOnly,TestForecast;
+    static void PerformanceReleaseChecks(){
+        Log("Screen "+Displays.Hz+" Hz · target "+Displays.Rate);
+        Verify("Refresh 120 / 144 / 240",Displays.Target(1,120)==120&&Displays.Target(1,144)==144&&Displays.Target(2,240)==240&&Displays.Target(0,144)==30);
+        var profile=new Config();
+        Displays.Activate(profile,"A",1);profile.Theme=5;profile.Width=315;profile.AutoHide=false;
+        Displays.Activate(profile,"B",2);profile.Theme=9;profile.Width=208;profile.AutoHide=true;profile.HiddenSections.Add(3);
+        Displays.Activate(profile,"A",1);
+        Verify("Display A",profile.Width==315&&!profile.AutoHide&&profile.Theme==5&&!profile.HiddenSections.Contains(3));
+        string data=new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(profile);
+        var config=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Config>(data);config.Validate();
+        Displays.Activate(config,"B",2);
+        Verify("Display B saved",config.Width==208&&config.Theme==9&&config.AutoHide&&config.HiddenSections.Contains(3));
+        Displays.Connect(Core.C);
+        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.14.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
+        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.14.0\"}")==new Version("0.14.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
+        string temp=Path.Combine(Core.Dir,"update-checks");
+        Directory.CreateDirectory(temp);
+        string current=Path.Combine(temp,"current.txt"),prior=Path.Combine(temp,"old.txt"),copy=Path.Combine(temp,"saved.txt");
+        File.WriteAllText(current,"new");File.WriteAllText(prior,"old");
+        string expected=Rollback.Digest(current),backup=Rollback.Digest(prior);
+        bool blocked=false;
+        try{Rollback.Replace(current,prior,expected,expected,copy);}catch(InvalidDataException){blocked=true;}
+        Verify("Rollback rejects unexpected file",blocked&&File.ReadAllText(current)=="new");
+        Rollback.Replace(current,prior,expected,backup,copy);
+        Verify("Rollback swap",File.ReadAllText(current)=="old"&&File.ReadAllText(copy)=="new");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.14.0-win-x64.zip"),"package name test");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.15.0-beta-win-x64.zip"),"ignore");
+        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.14.0"));
+        string site;
+        var items=new[]{
+            new TaskItem{H=(IntPtr)10,Title="Deneme 2026 - YouTube – Google Chrome",Path="chrome.exe"},
+            new TaskItem{H=(IntPtr)11,Title="Deneme 2026 • Instagram — Mozilla Firefox",Path="firefox.exe"}};
+        var hit=Shell.MatchPlayer(items,"firefox.exe","Deneme 2026",true,(IntPtr)10,out site);
+        Verify("Browser identity beats foreground",hit==items[1]&&site=="Instagram");
+        hit=Shell.MatchPlayer(items,"opaque","Deneme 2026",true,IntPtr.Zero,out site);
+        Verify("Ambiguity falls back",hit==null&&site=="");
+        hit=Shell.MatchPlayer(items,"chrome.exe","Deneme 2026",true,(IntPtr)11,out site);
+        Verify("Chrome provider",hit==items[0]&&site=="YouTube"&&Shell.Identify("browser","(1) TikTok | Web")=="TikTok");
+    }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.12");
+        Log("Veylisk 0.13");
+        PerformanceReleaseChecks();
         Verify("Spotify navigation",ChatWindow.CanNavigate("open.spotify.com","https://accounts.spotify.com/")&&!ChatWindow.CanNavigate("open.spotify.com","https://open.spotify.com.invalid/"));
         Verify("Media providers",Shell.Identify("browser","Example - YouTube - Mozilla Firefox")=="YouTube"&&Shell.Identify("browser","Example • Instagram - Browser")=="Instagram"&&Shell.Identify("TikTok.exe","")=="TikTok"&&Shell.Identify("Spotify.exe","")=="Spotify"&&Shell.Identify("browser","")=="");
         PreviewOnly=true;Music.Clear();Core.Top.Collapse();
@@ -118,12 +158,12 @@ static class Checks {
         for(int round=0;round<4;round++){
             var deltas=new System.Collections.Generic.List<double>();
             var sw=Stopwatch.StartNew();double prev=0,first=-1,final=0;
-            double width=Core.Top.Frame.ActualWidth;
+            double width=Core.Top.RenderWidth;
             EventHandler sample=delegate{
                 double now=sw.Elapsed.TotalMilliseconds;
-                if(Math.Abs(width-Core.Top.Frame.ActualWidth)>.001){
+                if(Math.Abs(width-Core.Top.RenderWidth)>.001){
                     if(first<0)first=now;else deltas.Add(now-prev);
-                    prev=now;width=Core.Top.Frame.ActualWidth;final=now;
+                    prev=now;width=Core.Top.RenderWidth;final=now;
                 }
             };
             CompositionTarget.Rendering+=sample;
@@ -316,7 +356,8 @@ static class Checks {
             if(index==1||index==2||index==4||index==5){
                 var done=chat.Completed;
                 Verify(Island.ChatNames[index]+" direct open",Core.Top.ActivePanel==chat&&chat.IsVisible);
-                Core.Top.SelectTab(8+index);await Task.Delay(120);
+                Core.Top.SelectTab(8+index);await Task.Delay(index==5?500:160);
+                if(index==5)Log("Spotify sleep attempted="+chat.SleepAttempted);
                 Verify(Island.ChatNames[index]+" toggle hide",!chat.IsVisible&&!Core.Top.Expanded);
                 Core.Top.SelectTab(8+index);await Task.Delay(180);
                 Verify(Island.ChatNames[index]+" toggle resume",Core.Top.ActivePanel==chat&&chat.IsVisible&&chat.Completed==done);
@@ -405,7 +446,7 @@ static class Checks {
                 Verify(name+" add saved",pref.TestApp(name)&&!Core.Read(Core.Settings).HiddenApps.Contains(j));
             }
             Verify("Spotify toggle",pref.TestApp("Spotify")&&!Core.C.SpotifyQuick&&pref.TestApp("Spotify")&&Core.C.SpotifyQuick);
-            for(int i=0;i<8;i++){Core.Pref.Select(i);await Task.Delay(100);Render(Core.Pref,"pref"+i);}
+            for(int i=0;i<9;i++){Core.Pref.Select(i);await Task.Delay(100);Render(Core.Pref,"pref"+i);}
             Core.Pref.Close();Core.C.AutoHide=false;
             Core.Launch();await Task.Delay(800);if(Core.Start!=null){var menu=Core.Start;Probe(menu);Render(menu,"launcher");
                 menu.PowerPanel(-1);await Task.Delay(245);Render(menu,"power");

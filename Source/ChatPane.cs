@@ -174,17 +174,23 @@ sealed class ChatWindow:Surface {
     System.Windows.Threading.DispatcherTimer sleepTimer;
     int sleepGeneration;
     void SleepLater(){
-        if(Vault||url!="https://chatgpt.com/"&&url!="https://gemini.google.com/app")return;
+        bool spotify=url=="https://open.spotify.com/";
+        if(Vault||!spotify&&url!="https://chatgpt.com/"&&url!="https://gemini.google.com/app")return;
         int ticket=++sleepGeneration;
         if(sleepTimer!=null)sleepTimer.Stop();
-        sleepTimer=Later(test?75:120000,async delegate{
+        sleepTimer=Later(test?75:spotify?30000:90000,async delegate{
             if(ticket!=sleepGeneration||!parked||closed||controller==null||!Ready)return;
             try{
                 var view=controller.CoreWebView2;
-                if(!view.IsDocumentPlayingAudio)await view.TrySuspendAsync();
+                if(!view.IsDocumentPlayingAudio){
+                    bool ok=await view.TrySuspendAsync();
+                    if(!parked&&!closed&&ok)view.Resume();
+                    if(test)SleepAttempted=true;
+                }
             }catch(NotImplementedException){}catch(Exception e){if(!closed)Core.Error(e);}
         });
     }
+    internal bool SleepAttempted;
     bool parked;
     int headerHeight=44;
     public bool Released {get{return closed&&controller==null;}}
@@ -312,6 +318,9 @@ sealed class ChatWindow:Surface {
             if(closed){ctrl.Close();return;}
             controller=ctrl;Fit();ApplyVisibility();
             var web=controller.CoreWebView2;
+            if(url=="https://open.spotify.com/")web.IsDocumentPlayingAudioChanged+=delegate{
+                if(parked&&!closed&&controller==ctrl&&!web.IsDocumentPlayingAudio)SleepLater();
+            };
             web.Settings.AreHostObjectsAllowed=false;web.Settings.IsWebMessageEnabled=false;
             web.Settings.IsPasswordAutosaveEnabled=false;web.Settings.IsGeneralAutofillEnabled=false;
             web.Settings.AreDevToolsEnabled=false;web.Settings.IsStatusBarEnabled=true;

@@ -95,7 +95,7 @@ partial class Dock {
         double from=show&&!reverse?offset:(double)slide.GetValue(axis);
         double alpha=show&&!reverse?0:Frame.Opacity;
         if(show&&!IsVisible){
-            Scan();Position(false);
+            AppCatalog.Warm();Scan();Position(false);
             slide.SetValue(axis,from);Frame.Opacity=alpha;
             Show(); // ShowActivated is false, and WS_EX_NOACTIVATE is set.
         }
@@ -109,6 +109,7 @@ partial class Dock {
             EasingFunction=new CubicEase{EasingMode=show?EasingMode.EaseOut:EasingMode.EaseIn}
         };
         var opacity=new DoubleAnimation(alpha,show?1:0,duration);
+        Timeline.SetDesiredFrameRate(motion,Displays.Rate);Timeline.SetDesiredFrameRate(opacity,Displays.Rate);
         motion.Completed+=delegate{
             if(token!=generation)return;
             if(!show&&IsVisible)Hide();
