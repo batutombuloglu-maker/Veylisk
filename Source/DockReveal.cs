@@ -45,6 +45,23 @@ partial class Dock {
         monitor=Core.Monitor.Bounds;
         edgeTimer.Start();PollEdge();
     }
+    // Build the hidden dock once after the shell is ready. Do not display a
+    // transparent input window or keep scanning tasks while the dock is hidden.
+    internal async void PrepareFirstReveal(){
+        try{
+            if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null)return;
+            await AppCatalog.Refresh();
+            if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null)return;
+            await Dispatcher.InvokeAsync(new Action(delegate{
+                if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null||IsVisible)return;
+                try{
+                    Scan();
+                    new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+                    Frame.Measure(new Size(Width,Height));
+                }catch(Exception ex){Core.Error(ex);}
+            }),DispatcherPriority.ContextIdle);
+        }catch(Exception ex){Core.Error(ex);}
+    }
     public void RefreshMonitor(){monitor=Core.Monitor.Bounds;AdjustPolling(false);}
     void AdjustPolling(bool nearby){
         int ms=Core.Low?40:nearby?Math.Max(8,(int)Math.Round(1000d/Displays.MotionRate)):30;

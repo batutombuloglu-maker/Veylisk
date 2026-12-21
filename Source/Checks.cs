@@ -60,7 +60,7 @@ static class Checks {
         Verify("Chrome provider",hit==items[0]&&site=="YouTube"&&Shell.Identify("browser","(1) TikTok | Web")=="TikTok");
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.15.0");
+        Log("Veylisk 0.15.1");
         PerformanceReleaseChecks();
         Verify("Spotify navigation",ChatWindow.CanNavigate("open.spotify.com","https://accounts.spotify.com/")&&!ChatWindow.CanNavigate("open.spotify.com","https://open.spotify.com.invalid/"));
         Verify("Media providers",Shell.Identify("browser","Example - YouTube - Mozilla Firefox")=="YouTube"&&Shell.Identify("browser","Example • Instagram - Browser")=="Instagram"&&Shell.Identify("TikTok.exe","")=="TikTok"&&Shell.Identify("Spotify.exe","")=="Spotify"&&Shell.Identify("browser","")=="");
@@ -257,7 +257,10 @@ static class Checks {
             await Task.Delay(480);sample("Edge");
             d.TestPoint=new System.Drawing.Point(edge.X,edge.Y-40);await Task.Delay(760);sample("OverDock");
             d.TestPoint=middle;await Task.Delay(180);sample("Grace");await Task.Delay(600);sample("Left");
-            d.TestPoint=edge;await Task.Delay(400);d.TestPoint=middle;await Task.Delay(450);d.TestPoint=edge;await Task.Delay(360);sample("Reenter");
+            edgeWatch.Restart();d.TestPoint=edge;
+            while(!d.Raised&&edgeWatch.ElapsedMilliseconds<900)await Task.Delay(4);
+            report.AppendLine("Dock repeat reveal ms="+edgeWatch.ElapsedMilliseconds);
+            await Task.Delay(400);d.TestPoint=middle;await Task.Delay(450);d.TestPoint=edge;await Task.Delay(360);sample("Reenter");
             d.TestPoint=middle;await Task.Delay(800);sample("Idle");
             c.AutoHide=false;WorkArea.Sync();d.Position(false);d.SetAvailable(true);await Task.Delay(800);sample("Fixed");
             c.AutoHide=true;WorkArea.Sync();d.Position(false);d.SetAvailable(true);await Task.Delay(900);sample("AutoAgain");

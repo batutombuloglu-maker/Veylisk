@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.15.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.15.1.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public string PreferredDisplay="";
@@ -298,7 +298,10 @@ static class Core {
                     var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=delegate{Tick();};timer.Start();
                     if(Testing)AppCatalog.Warm();
                     else{
-                        if(!C.AutoHide&&!C.NoDock)AppCatalog.Warm();
+                        if(!C.NoDock){
+                            if(C.AutoHide)app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(Bar.PrepareFirstReveal));
+                            else AppCatalog.Warm();
+                        }
                         Updates.Start();AlertHub.SyncDownloads();Connections.Changed();
                     }
                     if(Testing)Checks.Run();

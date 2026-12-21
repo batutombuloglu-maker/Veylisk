@@ -209,10 +209,14 @@ partial class Dock:Surface {
             var marker=(Border)content.Children[1];marker.Width=selected?17:5;marker.Background=selected?accent:ink;
         });
         bool pinned=C.Pins.Contains(k,StringComparer.OrdinalIgnoreCase);
-        b.ContextMenu=Menu(!AppCatalog.CanPin(k)?null:Item(pinned?L("Sabitlemeyi kaldır","Unpin"):L("Sabitle","Pin"),delegate{Pin(k);}),
-            !AppCatalog.CanPin(k)?null:Item(L("Yeni pencere","New window"),delegate{AppCatalog.Open(k);}),
-            list.Length==0?null:TaskAction(k,list,false),
-            list.Length==0?null:TaskAction(k,list,true));
+        b.ContextMenu=new ContextMenu();
+        b.ContextMenuOpening+=delegate{
+            bool canPin=AppCatalog.CanPin(k);
+            b.ContextMenu=Menu(!canPin?null:Item(pinned?L("Sabitlemeyi kaldır","Unpin"):L("Sabitle","Pin"),delegate{Pin(k);}),
+                !canPin?null:Item(L("Yeni pencere","New window"),delegate{AppCatalog.Open(k);}),
+                list.Length==0?null:TaskAction(k,list,false),
+                list.Length==0?null:TaskAction(k,list,true));
+        };
         b.MouseEnter+=delegate{
             Grow(index);if(hover!=null)hover.Stop();
             if(!C.NoPreview&&list.Length>0)hover=Later(420,delegate{if(b.IsMouseOver&&!b.ContextMenu.IsOpen){HidePreview();preview=new Preview(this,list,b);preview.Show();}});

@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.15.1 · Faster first reveal
+
+After startup, the auto-hidden dock prepares its layout once during idle time. Each app’s shortcut menu is built when you right-click it. This reduces the work triggered by the first trip to the screen edge. A verified 0.15.0 installation can now be restored from Settings after an upgrade.
+
+[Release notes](docs/releases/v0.15.1.md) · [Source tag](../../tree/v0.15.1)
+
 ## 0.15.0 · Separate Start pins and smoother scrolling
 
 Start keeps its own pages of pinned apps. Search includes additional local shortcuts and registered programs. Short gestures move the list in smaller steps, with three speed options under System. The launcher now draws only nearby rows, loads icons in the background and keeps the caret aligned with the search text.

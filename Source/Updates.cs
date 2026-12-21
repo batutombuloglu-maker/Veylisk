@@ -13,7 +13,7 @@ using System.Security.Cryptography;
 namespace Liquid {
 // Checks report availability only. No executable is downloaded or launched from a feed.
 static class Updates {
-    internal static readonly Version Current=Version.Parse("0.15.0");
+    internal static readonly Version Current=Version.Parse("0.15.1");
     public static string Local {get{return Path.Combine(Core.Dir,"Updates");}}
     static string Options {get{return Path.Combine(Core.Dir,"updates.txt");}}
     internal static bool Enabled=true,Busy;
@@ -109,11 +109,12 @@ static class Updates {
     }
 }
 static class Rollback {
+    internal const string StableBuild="8CC94AD417880F32538A645AD637272587BD383C833E15394F4F1A53231B5031";
     internal const string PublicBuild="E7CBF4C9B1BFFC3AE9BB75A35022C169A148F173F303B3F72672A9DD6879F98B";
     internal const string LocalBuild="8EAD064DA4E8877638CA4C4C29F3718F5B8A33BB8C51946EBC6C82E5342BFC6E";
-    internal static string Backup {get{return File.Exists(Path.Combine(Dir,"Veylisk-0.14.1.bak"))?"Veylisk-0.14.1.bak":"Veylisk-0.14.0.bak";}}
-    internal static string Previous {get{return Backup=="Veylisk-0.14.1.bak"?PublicBuild:LocalBuild;}}
-    internal static string PriorVersion {get{return Previous==PublicBuild?"0.14.1":"0.14.0";}}
+    internal static string Backup {get{return File.Exists(Path.Combine(Dir,"Veylisk-0.15.0.bak"))?"Veylisk-0.15.0.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.14.1.bak"))?"Veylisk-0.14.1.bak":"Veylisk-0.14.0.bak";}}
+    internal static string Previous {get{return Backup=="Veylisk-0.15.0.bak"?StableBuild:Backup=="Veylisk-0.14.1.bak"?PublicBuild:LocalBuild;}}
+    internal static string PriorVersion {get{return Previous==StableBuild?"0.15.0":Previous==PublicBuild?"0.14.1":"0.14.0";}}
     static string Dir {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","LiquidIsland");}}
     static string ProgramPath {get{return Path.Combine(Dir,"LiquidIsland.exe");}}
     static string Prior {get{return Path.Combine(Dir,Backup);}}
@@ -161,7 +162,7 @@ static class Rollback {
                     if(!string.Equals(parent.MainModule.FileName,ProgramPath,StringComparison.OrdinalIgnoreCase)||!parent.WaitForExit(12000))return;
                 }
             }catch(ArgumentException){}
-            Replace(ProgramPath,Prior,expected,Previous,Path.Combine(Dir,"Veylisk-0.15.0-"+DateTime.UtcNow.Ticks+".bak"));
+            Replace(ProgramPath,Prior,expected,Previous,Path.Combine(Dir,"Veylisk-0.15.1-"+DateTime.UtcNow.Ticks+".bak"));
             Process.Start(ProgramPath);
         }catch(Exception ex){
             Core.Error(ex);
@@ -202,7 +203,7 @@ partial class Preferences {
         ActionRow(L("Yerel paket klasörünü aç","Open local package folder"),Updates.OpenFolder);
         var back=Btn(L("Önceki sürüme dön  ·  ","Roll back to ")+Rollback.PriorVersion,Rollback.PriorVersion,Rollback.Request,455,40,true);
         back.IsEnabled=Rollback.CanRestore();back.Margin=new Thickness(4);list.Children.Add(back);
-        if(!back.IsEnabled)Info(L("Geri dönüş için kurulumda doğrulanmış bir 0.14.x yedeği gerekir.","Requires a verified 0.14.x installation backup."));
+        if(!back.IsEnabled)Info(L("Geri dönüş için kurulumda doğrulanmış bir 0.14.x veya 0.15.0 yedeği gerekir.","Requires a verified 0.14.x or 0.15.0 installation backup."));
     }
 }
 }
