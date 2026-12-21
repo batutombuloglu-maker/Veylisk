@@ -45,7 +45,7 @@ static class Music {
             }
         }
     }
-    static Task<T> Wait<T>(IAsyncOperation<T> op){
+    internal static Task<T> Wait<T>(IAsyncOperation<T> op){
         var t=new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         op.Completed=delegate(IAsyncOperation<T> a,AsyncStatus s){
             try{t.TrySetResult(a.GetResults());}catch(Exception e){t.TrySetException(e);}

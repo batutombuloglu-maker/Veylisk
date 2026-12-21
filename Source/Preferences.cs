@@ -151,7 +151,7 @@ class Preferences:Surface {
             ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Liquid Island",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Changed();}});
         }
         if(page==6){
-            Info("Liquid Island    0.9   /   Windows x64");
+            Info("Liquid Island    0.10   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Hesap, telemetri, ekran yakalama veya pano dinleme yok. Not, görevler, sabitlenen yollar ve tercihler yerel JSON dosyasındadır.","No account, telemetry, screen capture or clipboard monitoring. Notes, tasks, pins and preferences are stored in local JSON."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Alt + Q    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Alt + Q    Restore and exit"));

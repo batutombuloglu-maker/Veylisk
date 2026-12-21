@@ -102,7 +102,13 @@ static class Checks {
         Window test=null;
         try{
             d.TestPoint=middle;
-            await Task.Delay(1700);
+            report.AppendLine("OLED enabled="+Core.C.Oled+" actual idle before simulated input="+Shell.Idle());
+            Core.TestIdle=181;Core.ApplyIdle(181);
+            report.AppendLine("Simulated idle hides="+(!d.IsVisible&&!Core.Top.IsVisible));
+            Core.TestIdle=0;
+            await Task.Delay(270);
+            report.AppendLine("Simulated activity wakes="+Core.Top.IsVisible+" clock checks="+(Shell.IdleSeconds(2100,uint.MaxValue-900)==3&&Shell.IdleSeconds(15,16)==0&&Shell.IdleSeconds(183000,1000)==182));
+            await Task.Delay(1430);
             var c=Core.C;
             report.AppendLine("Hide request from process start ms="+Recovery.HiddenMs);
             report.AppendLine("WinKey installed="+StartKey.Installed);
@@ -131,6 +137,7 @@ static class Checks {
             report.AppendLine("Triggers bottom="+Dock.AtEdge(b,0,edge)+" left="+Dock.AtEdge(b,1,new System.Drawing.Point(b.Left,middle.Y))+" right="+Dock.AtEdge(b,2,new System.Drawing.Point(b.Right-1,middle.Y))+" outside="+Dock.AtEdge(b,0,new System.Drawing.Point(b.Right,b.Bottom-1)));
         }catch(Exception ex){report.AppendLine(ex.ToString());}
         finally{
+            Core.TestIdle=null;
             if(test!=null)test.Close();
             WorkArea.Release();Recovery.Restore();
             report.AppendLine("Restored="+Recovery.Visible+" Marker="+Recovery.Active);
@@ -151,6 +158,47 @@ static class Checks {
             report.AppendLine("Restored="+Recovery.Visible+" Area="+Core.Area.Bottom+" Marker="+Recovery.Active);
             File.WriteAllText(file,report.ToString());
         }finally{Core.Quitting=true;Application.Current.Shutdown();}
+    }
+    static async Task QuickChecks(){
+        var preview=new Surface("Battery examples"){Width=448,Height=86,Left=Core.Area.Left+20,Top=Core.Area.Top+80};
+        var strip=new System.Windows.Controls.StackPanel{Orientation=System.Windows.Controls.Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+        for(int i=0;i<4;i++){
+            var icon=new BatteryIcon();icon.Read(64,i==1,i==1||i==2,i==3);
+            var row=new System.Windows.Controls.StackPanel{Width=108};
+            var line=new System.Windows.Controls.StackPanel{Orientation=System.Windows.Controls.Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
+            line.Children.Add(icon);
+            line.Children.Add(new System.Windows.Controls.TextBlock{Text="  64%",FontSize=13,Foreground=i==3?BatteryIcon.Gold:Brushes.White});
+            row.Children.Add(line);
+            row.Children.Add(new System.Windows.Controls.TextBlock{Margin=new Thickness(0,7,0,0),Text=new[]{"Pilde","Şarj oluyor","Prize takılı","Pil tasarrufu"}[i],Foreground=Brushes.White,Opacity=.83,HorizontalAlignment=HorizontalAlignment.Center});
+            strip.Children.Add(row);
+        }
+        preview.Body.Children.Add(strip);preview.Show();await Task.Delay(200);Render(preview,"battery-states");preview.Close();
+        Log("Power source battery="+Stats.OnBattery+" charging="+Stats.Charging+" mains="+Stats.Plugged+" saver="+Stats.Saver+" percent="+Stats.Battery);
+        Log("Native WLAN adapters="+Wireless.AdapterCount()+" network structure="+Wireless.NetworkBytes);
+        Log("Power mode="+DeviceControls.Mode(Stats.OnBattery)+" brightness readable="+(await Task.Run(()=>DeviceControls.Brightness())>=0));
+        try{
+            var wifi=await Wireless.Find(Windows.Devices.Radios.RadioKind.WiFi);
+            var bt=await Wireless.Find(Windows.Devices.Radios.RadioKind.Bluetooth);
+            Log("WiFi radio="+(wifi==null?"missing":wifi.State.ToString())+" Bluetooth radio="+(bt==null?"missing":bt.State.ToString()));
+            var outputs=await DeviceControls.Outputs();
+            Log("Audio outputs="+outputs.Length+" default mapped="+outputs.Any(o=>string.Equals(o.Id,DeviceControls.DefaultOutput(),StringComparison.OrdinalIgnoreCase))+" parsed="+outputs.Count(o=>DeviceControls.Endpoint(o.Id)!=null));
+        }catch(Exception ex){Log("Device check "+ex.GetType().Name+" "+ex.HResult);}
+        Core.Top.OpenQuick(1);await Task.Delay(40);Core.Top.OpenQuick(3);await Task.Delay(550);
+        Log("Quick navigation "+Core.Top.QuickResult);
+        foreach(int id in new[]{0,1,2,3,4,5,7}){
+            Core.Top.OpenQuick(id);await Task.Delay(id==1?1400:550);
+            Log("Quick page "+id+" "+Core.Top.QuickResult);
+            Render(Core.Top,"quick"+id);
+        }
+        Core.Top.Open(4,true);await Task.Delay(580);Render(Core.Top,"controls");
+        bool charge=Stats.Charging,plug=Stats.Plugged,save=Stats.Saver;
+        try{
+            for(int i=0;i<4;i++){
+                Stats.Charging=i==1;Stats.Plugged=i==1||i==3;Stats.Saver=i==2;Core.Bar.UpdateBattery();
+                Log("Battery icon "+i+" "+Core.Bar.BatteryCheck());
+            }
+        }finally{Stats.Charging=charge;Stats.Plugged=plug;Stats.Saver=save;Core.Bar.UpdateBattery();}
+        Core.Top.Collapse();await Task.Delay(300);
     }
     public static async void Run(){
         try{
@@ -219,7 +267,7 @@ static class Checks {
                 menu.SearchTest("Hesap");await Task.Delay(280);
                 Log("Launcher match "+menu.ResultCount);if(Core.Start!=null){Render(menu,"search");menu.Close();}}
             for(int i=0;i<Widget.Names.Length;i++){
-                var w=new Widget(new WidgetData{Kind=i,X=Core.Area.Left+40,Y=Core.Area.Top+140});w.Show();await Task.Delay(60);Render(w,"w"+i);w.Close();
+                var w=new Widget(new WidgetData{Kind=i,X=Core.Area.Left+40,Y=Core.Area.Top+140});w.Show();await Task.Delay(60);if(w.Body.Children.Count==0)Log("Empty widget "+i);Render(w,"w"+i);w.Close();
             }
             await WindowTest();
             for(int k=0;k<4;k++){
@@ -255,6 +303,7 @@ static class Checks {
             Core.C.SpotifyFavorite="spotify:playlist:"+track;Core.Save();
             Log("Spotify shortcut persisted="+(Core.Read(Core.Settings).SpotifyFavorite==Core.C.SpotifyFavorite));
             Core.C.SpotifyFavorite="";
+            Core.Top.Paint();Core.Bar.Paint();await QuickChecks();
             Log("Done");
         }catch(Exception e){Log(e.ToString());}finally{Core.Quit();}
     }

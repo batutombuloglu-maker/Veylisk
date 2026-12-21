@@ -117,7 +117,7 @@ partial class Dock:Surface {
         var keys=tasks.Select(x=>x.Key).Distinct().ToList();
         order.RemoveAll(k=>!keys.Contains(k));foreach(var k in keys)if(!order.Contains(k))order.Add(k);
         var all=C.Pins.Select(x=>x.ToLowerInvariant()).Concat(order).Distinct().ToArray();
-        var available=(vertical?Core.Area.Height:Core.Area.Width)-450;
+        var available=(vertical?Core.Area.Height:Core.Area.Width)-480;
         int limit=Math.Max(2,(int)(available/47));
         foreach(var key in all.Take(limit)){section=C.Pins.Contains(key,StringComparer.OrdinalIgnoreCase)?1:2;AppButton(key);}
         section=2;
@@ -136,11 +136,12 @@ partial class Dock:Surface {
         }
         section=4;
         Push(Glyph("\uE70E",L("Sistem tepsisine odaklan","Focus system tray"),delegate{Shell.Keys(91,66);}),27);
-        section=5;network=Glyph("\uE774",L("Ağ","Network"),delegate{Pulse((TextBlock)network.Content);Shell.Run(Stats.Connection==2?"ms-settings:network-wifi":"ms-settings:network-status");});
+        section=5;network=Glyph("\uE774",L("Ağ","Network"),delegate{Pulse((TextBlock)network.Content);Core.Top.OpenQuick(0);});
         lastLink=-1;Push(network,31);
         section=6;Push(SpeakerButton(),34);
-        section=7;power=T(Stats.Power,11,1,true);
-        if(Stats.Power!="")Push(Btn(power,L("Pil","Battery"),delegate{Shell.Run("ms-settings:batterysaver");}),40);
+        section=7;
+        var batteryButton=BatteryButton();
+        if(Stats.Power!="")Push(batteryButton,vertical?49:71);
         section=8;hour=T(Core.Clock,vertical?10:13,1,true);date=T(Core.Date,11,.8);
         hour.TextAlignment=date.TextAlignment=TextAlignment.Center;
         Push(Btn(Col(hour,date),L("Takvim","Calendar"),delegate{Core.Top.Open(2,true);}),vertical?45:74);
@@ -206,8 +207,8 @@ partial class Dock:Surface {
     public void Tick(){
         if(hour==null)return;
         hour.Text=Core.Clock;date.Text=Core.Date;
-        if(power.Text!=Stats.Power&&(power.Text==""||Stats.Power=="")){Build();return;}
-        if(power.Text!=Stats.Power){power.Text=Stats.Power;Pulse(power);}
+        if((power.Text=="")!=(Stats.Power=="")){Build();return;}
+        UpdateBattery();
         UpdateConnection();
         if(media!=null){string glyph=Music.Playing?"\uE769":"\uE768";if(media.Text!=glyph){media.Text=glyph;Pulse(media);}}
         if(preview!=null&&!preview.IsMouseOver&&!IsMouseOver)Dismiss();

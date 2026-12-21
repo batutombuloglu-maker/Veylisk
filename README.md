@@ -1,8 +1,8 @@
-![Liquid Island 0.9.0](docs/banner.svg)
+![Liquid Island 0.10.0](docs/banner.svg)
 
-# Liquid Island 0.9.0
+# Liquid Island 0.10.0
 
-Start combines Windows app registrations with local shortcuts. Search for a packaged app such as Spotify, pin it and open it from the dock.
+The capsule gains Wi-Fi and Bluetooth lists, audio routing, brightness and power controls. Battery symbols distinguish charging, mains power and energy saver.
 
 ## About this snapshot
 

@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Liquid Island")]
-[assembly:System.Reflection.AssemblyVersion("0.9.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.10.0.0")]
 namespace Liquid {
 public class Config {
     public int Anchor=0;
@@ -78,7 +78,7 @@ static class Core {
     }
     public static void Save(){
         try{
-            C.Revision=9;string tmp=Settings+".tmp";
+            C.Revision=10;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
@@ -107,7 +107,7 @@ static class Core {
         foreach(var w in Widgets)w.Close();
         Widgets.Clear();foreach(var d in C.Widgets.ToArray())ShowWidget(d);
         if(!C.Media)Music.Clear();
-        Recovery.Sync();Bar.RefreshMonitor();Bar.Paint();Bar.Build();Top.Paint();Top.Rebuild();Hotkeys();UpdateTray();Tick();
+        Warmth.Locate();Recovery.Sync();Bar.RefreshMonitor();Bar.Paint();Bar.Build();Top.Paint();Top.Rebuild();Hotkeys();UpdateTray();Tick();
     }
     static void UpdateTray(){
         if(tray==null)return;
@@ -129,30 +129,49 @@ static class Core {
             if(w.ToInt32()==101)Quit();
             if(w.ToInt32()==102)Mic();
         }
-        if(msg==126||msg==0x218)Application.Current.Dispatcher.BeginInvoke(new Action(delegate{if(!Quitting)Recovery.Sync();}));
+        if(msg==0x218){Stats.ReadPower();if(Bar!=null)Bar.Tick();if(Top!=null)Top.PowerUpdated();}
+        if(msg==126||msg==0x218&&w.ToInt32()!=10)Application.Current.Dispatcher.BeginInvoke(new Action(delegate{if(!Quitting)Recovery.Sync();}));
         if(msg==126||msg==0x218||msg==26)Application.Current.Dispatcher.BeginInvoke(new Action(Reposition));
         return IntPtr.Zero;
     }
     public static void Mic(){int n=Sound.Change(-1,true,true);Toast(n<0?L("Mikrofon yok","No microphone"):n==0?L("Mikrofon sessiz","Mic muted"):L("Mikrofon açık","Mic on"));}
     static void Reposition(){
         if(Quitting||Bar==null)return;
-        Top.Layout(false);Bar.RefreshMonitor();Bar.Position(false);foreach(var w in Widgets)w.Locate();
+        Warmth.Locate();Top.Layout(false);Bar.RefreshMonitor();Bar.Position(false);foreach(var w in Widgets)w.Locate();
     }
     static int tick;
     public static int Shift;
     static bool lastLow;
     static int fullSamples;
     static int lastVolume=-1;
+    static DispatcherTimer wake;
+    internal static uint? TestIdle;
+    static uint IdleTime(){return TestIdle??(C.Oled?Shell.Idle():0);}
+    internal static void ApplyIdle(uint idle){
+        if(Quitting)return;
+        Top.Opacity=Bar.Opacity=idle>45?.48:C.Oled?.91:1;
+        Show(Top,(!Game||C.Game==2)&&idle<180);
+        Bar.SetAvailable(!Game&&!C.NoDock&&idle<180);
+        if(idle>45){
+            if(wake==null){
+                wake=new DispatcherTimer(DispatcherPriority.Input){Interval=TimeSpan.FromMilliseconds(120)};
+                wake.Tick+=delegate{
+                    uint current=IdleTime();
+                    if(Quitting||current<=45){wake.Stop();if(!Quitting)ApplyIdle(current);}
+                };
+            }
+            if(!wake.IsEnabled)wake.Start();
+        }else if(wake!=null)wake.Stop();
+    }
     static void Tick(){
         if(Quitting)return;
         tick++;
         bool game=C.Game!=0&&Shell.Full(Monitor);
         if(game==Game)fullSamples=0;else if(++fullSamples>=2){fullSamples=0;Game=game;Top.Collapse();Bar.HidePreview();}
-        uint idle=C.Oled?Shell.Idle():0;
+        uint idle=IdleTime();
         int offset=C.Oled?(int)((DateTime.Now.Ticks/TimeSpan.TicksPerMinute)%5)-2:0;
         if(offset!=Shift){Shift=offset;Reposition();}
-        Top.Opacity=Bar.Opacity=idle>45?.48:C.Oled?.91:1;
-        Show(Top,(!Game||C.Game==2)&&idle<180);Bar.SetAvailable(!Game&&!C.NoDock&&idle<180);
+        ApplyIdle(idle);
         if(!Testing)Recovery.Maintain();
         if(tick%2==1){
             Stats.Update();
@@ -198,7 +217,7 @@ static class Core {
             }
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.DispatcherUnhandledException+=delegate(object o,DispatcherUnhandledExceptionEventArgs e){Error(e.Exception);if(Testing)File.AppendAllText(Path.Combine(Dir,"fatal.txt"),e.Exception.ToString());e.Handled=true;WorkArea.Release();Recovery.Restore();if(Testing)Quit();};
-            app.Exit+=delegate{StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();};
+            app.Exit+=delegate{Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();};
             app.Startup+=delegate{
                 try{
                     Surface.Scale=SystemParameters.PrimaryScreenWidth>0?Forms.Screen.PrimaryScreen.Bounds.Width/SystemParameters.PrimaryScreenWidth:1;

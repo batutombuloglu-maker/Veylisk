@@ -20,7 +20,7 @@ partial class Island:Surface {
     Wave wave;
     Slider volume;
     TextBlock volumeSymbol;
-    Button wireless;
+
     StackPanel stats;
     DateTime month=DateTime.Today;
     List<string> shelf=new List<string>();
@@ -49,7 +49,7 @@ partial class Island:Surface {
         };
         Rebuild();
     }
-    protected override void Escape(){Collapse();}
+    protected override void Escape(){if(Expanded&&Page==4&&quickPage>=0)Open(4,pinned);else Collapse();}
     bool WithinMargin(){
         var p=System.Windows.Forms.Cursor.Position;
         var b=Box;b.Inflate(5,5);
@@ -60,11 +60,11 @@ partial class Island:Surface {
     }
     public void Open(int page,bool stay){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
-        Expanded=true;pinned=stay;Page=page;Rebuild();
+        quickPage=-1;Expanded=true;pinned=stay;Page=page;Rebuild();
     }
     public void Collapse(){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
-        pinned=false;Expanded=false;Rebuild();
+        quickPage=-1;pinned=false;Expanded=false;Rebuild();
     }
     public void Toast(string text){
         if(message!=null&&!Expanded&&compact!=null){
@@ -79,7 +79,7 @@ partial class Island:Surface {
     public void Layout(bool animate){
         var a=Core.Bounds;
         double w=C.Width,h=C.Mode==2?30:C.Height;
-        if(Expanded){w=new double[]{520,524,420,506,486,498,454,490}[Page];h=new double[]{Spotify.Visible?286:236,348,358,314,290,272,235,328}[Page];}
+        if(Expanded){w=new double[]{520,524,420,506,504,498,454,490}[Page];h=new double[]{Spotify.Visible?286:236,348,358,314,quickPage>=0?354:310,272,235,328}[Page];}
         else if(Core.Game){w=344;h=32;}
         else if(message!=null){w=Math.Max(w,294);h=44;}
         else if(C.Mode==3)h=4;
@@ -100,7 +100,7 @@ partial class Island:Surface {
         bool restoreQuery=spotifyField!=null&&spotifyField.IsKeyboardFocused;
         int caret=restoreQuery?spotifyField.CaretIndex:0;
         quick=null;spotifyField=null;
-        Body.Children.Clear();wave=null;volume=null;volumeSymbol=null;wireless=null;timer=compact=caption=battery=elapsed=left=lyric=toggle=now=null;stats=null;
+        Body.Children.Clear();wave=null;volume=null;volumeSymbol=null;quickVersion++;details=null;quickTiles=null;timer=compact=caption=battery=elapsed=left=lyric=toggle=now=null;stats=null;
         Layout(IsLoaded);
         UIElement content;
         if(!Expanded){
@@ -201,6 +201,7 @@ partial class Island:Surface {
         },32,29);
         volume=new Slider{Maximum=100,Width=164,Value=Math.Max(0,v),IsEnabled=v>=0,IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center};
         volume.ValueChanged+=delegate{if(volume.IsMouseOver||volume.IsKeyboardFocused)VolumeIndicator(Sound.Change((int)volume.Value));};
+        btn.MouseWheel+=delegate(object sender,MouseWheelEventArgs e){Sound.Wheel(e.Delta);e.Handled=true;Tick();};
         var row=Row(btn,volume);row.HorizontalAlignment=HorizontalAlignment.Center;return row;
     }
     UIElement Tiles(){
@@ -254,20 +255,6 @@ partial class Island:Surface {
         }
         return ScrollHeight(s,222);
     }
-    UIElement Quick(){
-        now=T(Core.Clock,14,.9,true);now.Width=165;
-        var top=Row(now,AudioRow(),Glyph("\uE720",L("Mikrofonu aç / kapat","Toggle microphone"),Core.Mic));
-        var wrap=new WrapPanel{Width=432};
-        string[] names={"Wi-Fi","Bluetooth",L("Ses çıkışı","Output"),L("Parlaklık","Brightness"),L("Gece ışığı","Night light"),L("Güç","Power"),L("Bildirimler","Notifications"),L("Pano","Clipboard"),L("Ekran alıntısı","Snipping Tool")};
-        string[] pages={"network-wifi","bluetooth","sound","display","nightlight","powersleep","notifications","clipboard","snip"};
-        string[] icons={"\uE701","\uE702","\uE767","\uE706","\uE708","\uE7E8","\uE7ED","\uE77F","\uE8C8"};
-        for(int i=0;i<names.Length;i++){
-            var page=pages[i];var b=Btn(Row(G(icons[i],15),Space(7),T(names[i],13)),names[i],delegate{Collapse();if(page=="clipboard"){Shell.Keys(91,86);return;}Shell.Run(page=="snip"?"ms-screenclip:":"ms-settings:"+page);},135,43,true);
-            if(i==0)wireless=b;
-            b.Margin=new Thickness(4);wrap.Children.Add(b);
-        }
-        return Col(top,Space(1,10),wrap);
-    }
     UIElement Performance(){stats=Col();return stats;}
     UIElement FocusPanel(){
         timer=T("",35,1,true);timer.Width=157;
@@ -281,17 +268,12 @@ partial class Island:Surface {
         if(!Expanded){
             compact.Text=Core.Game?"CPU  "+Stats.Cpu+"      RAM  "+Stats.Ram+"      ↓ "+Stats.Down:message??Core.Clock;
             caption.Text=Deadline.HasValue?Remaining:Music.Title!=""?Music.Title:DateTime.Now.ToString("ddd d MMM",Core.Culture);
-            battery.Text=C.NoBattery?"":Stats.Power;return;
+            battery.Text=C.NoBattery?"":(Stats.Charging?"ϟ ":"")+Stats.Power;
+            battery.Foreground=Stats.Saver?BatteryIcon.Gold:Stats.Charging?accent:ink;return;
         }
         if(now!=null)now.Text=message??Core.Clock;
         if(volume!=null&&!volume.IsMouseOver&&!volume.IsKeyboardFocused){int v=Sound.Change();if(v>=0)volume.Value=v;VolumeIndicator(v);}
-        if(wireless!=null){
-            bool connected=Stats.Connection==2;
-            if(!object.Equals(wireless.Tag,connected)){
-                wireless.Tag=connected;wireless.Background=connected?B("#6045BEB3"):mist;
-                wireless.ToolTip=connected?L("Wi-Fi bağlı","Wi-Fi connected"):L("Wi-Fi ayarları","Wi-Fi settings");Dock.Pulse(wireless);
-            }
-        }
+        if(Page==4)QuickTick();
         if(wave!=null){
             toggle.Text=Music.Playing?"\uE769":"\uE768";
             elapsed.Text=Time(Music.Current);left.Text=Music.Duration>0?"−"+Time(Music.Duration-Music.Current):"";

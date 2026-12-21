@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.10.0 · Quick settings and battery states
+
+The capsule gains Wi-Fi and Bluetooth lists, audio routing, brightness and power controls. Battery symbols distinguish charging, mains power and energy saver.
+
+[Source tag](../../tree/v0.10.0)
+
 ## 0.9.0 · Installed apps and Spotify shortcuts
 
 Start combines Windows app registrations with local shortcuts. Search for a packaged app such as Spotify, pin it and open it from the dock.

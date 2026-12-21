@@ -75,7 +75,7 @@ class Widget:Surface {
                 case 5:value=Stats.Ram;sub=L("Bellek kullanımı","Memory in use");break;
                 case 6:value="↓ "+Stats.Down;sub="↑ "+Stats.Up;break;
                 case 7:value=Stats.Disk;sub=Environment.SystemDirectory.Substring(0,2)+"   "+L("Dolu","Used");break;
-                case 8:value=Stats.Power==""?"—":Stats.Power;sub=L("Pil düzeyi","Battery level");break;
+                case 8:value=Stats.Power==""?"—":Stats.Power;sub=Stats.Power==""?L("Pil düzeyi","Battery level"):Stats.PowerLabel;break;
                 case 9:value=t.TimeOfDay.TotalDays.ToString("0.00%");sub=L("Gün ilerlemesi","Day progress");break;
                 case 10:value=((t.DayOfYear-1+t.TimeOfDay.TotalDays)/(DateTime.IsLeapYear(t.Year)?366:365)).ToString("0.00%");sub=t.Year.ToString();break;
                 case 11:value=Music.Title==""?L("Müzik yok","No music"):Music.Title;sub=Music.Artist;break;
@@ -87,7 +87,14 @@ class Widget:Surface {
             var big=T(value,i==11?17:i==14?15:i==6?25:32,1,true);big.Width=i==11?126:204;
             big.Foreground=InkForTile;if(i==14){big.TextWrapping=TextWrapping.Wrap;big.MaxHeight=58;}
             var small=T(sub,14,.78);small.Width=big.Width;small.Foreground=InkForTile;
-            UIElement panel=Col(big,small);
+            UIElement panel;
+            if(i==8&&Stats.Battery>=0){
+                var icon=new BatteryIcon();icon.Read(Stats.Battery,Stats.Charging,Stats.Plugged,Stats.Saver);
+                big.Width=154;small.Width=204;
+                if(Stats.Saver)big.Foreground=BatteryIcon.Gold;
+                panel=Col(Row(icon,Island.Space(10),big),small);
+            }
+            else panel=Col(big,small);
             if(i==11)panel=Row(Art(Music.Cover,66,14),Island.Space(10),panel);
             if(i==4)panel=Col(Row(T("CPU     ",13,.75),T(value,23,1,true)),Chart(198,39));
             if(i==1)panel=Dial(t);

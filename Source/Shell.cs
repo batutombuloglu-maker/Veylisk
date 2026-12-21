@@ -52,7 +52,16 @@ static class Shell {
     [DllImport(U)] public static extern bool UnregisterHotKey(IntPtr h,int id);
     [DllImport(U)] static extern bool GetLastInputInfo(ref LastInput l);
     struct LastInput {public int size;public uint tick;}
-    public static uint Idle(){var l=new LastInput{size=8};return GetLastInputInfo(ref l)?unchecked((uint)Environment.TickCount-l.tick)/1000:0;}
+    [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+    internal static uint IdleSeconds(uint now,uint last){
+        // LASTINPUTINFO uses the low 32 bits of the Windows boot clock.
+        uint elapsed=unchecked(now-last);
+        return elapsed>int.MaxValue?0:elapsed/1000;
+    }
+    public static uint Idle(){
+        var l=new LastInput{size=8};
+        return GetLastInputInfo(ref l)?IdleSeconds(unchecked((uint)GetTickCount64()),l.tick):0;
+    }
     public static void Keys(params byte[] k){
         foreach(var x in k)keybd_event(x,0,0,IntPtr.Zero);
         foreach(var x in k.Reverse())keybd_event(x,0,2,IntPtr.Zero);

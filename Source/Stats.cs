@@ -12,7 +12,28 @@ static class Stats {
     static long lastIdle,lastTotal,rx=-1,tx;
     static DateTime at;
     public static string Cpu="—",Ram="—",Power="",Down="—",Up="—",Disk="—";
-    public static bool Online,OnBattery;
+    public static bool Online,OnBattery,Charging,Plugged,Saver;
+    public static int Battery=-1;
+    [StructLayout(LayoutKind.Sequential)]struct PowerInfo {
+        public byte AC,Flags,Percent,EnergySaver;
+        public int Remaining,Full;
+    }
+    [DllImport("kernel32.dll")]static extern bool GetSystemPowerStatus(out PowerInfo status);
+    public static void ReadPower(){
+        PowerInfo p;
+        if(!GetSystemPowerStatus(out p))return;
+        OnBattery=p.AC==0;Plugged=p.AC==1;
+        Battery=p.Flags!=255&&(p.Flags&128)!=0||p.Percent>100?-1:p.Percent;
+        Power=Battery<0?"":Battery+"%";
+        Charging=Battery>=0&&p.Flags!=255&&(p.Flags&8)!=0&&!OnBattery;
+        Saver=p.EnergySaver==1;
+    }
+    public static string PowerLabel {
+        get{
+            var state=Charging?Core.L("Şarj oluyor","Charging"):Plugged?Core.L("Prize takılı","Plugged in"):Core.L("Pilde","On battery");
+            return state+(Saver?Core.L("  ·  Pil tasarrufu","  ·  Energy saver"):"");
+        }
+    }
     public static int Connection;
     public static Queue<double> Graph=new Queue<double>();
     static string Rate(double n){return n<0?"—":n>1048576?(n/1048576).ToString("0.0")+" MB/s":(n/1024).ToString("0")+" KB/s";}
@@ -27,9 +48,7 @@ static class Stats {
             lastTotal=k+u;lastIdle=idle;
         }
         var mem=new Mem{size=64};if(GlobalMemoryStatusEx(ref mem))Ram=mem.load+"%";
-        var p=Forms.SystemInformation.PowerStatus;
-        Power=(p.BatteryChargeStatus&Forms.BatteryChargeStatus.NoSystemBattery)!=0||p.BatteryLifePercent>1?"":p.BatteryLifePercent.ToString("0%");
-        OnBattery=p.PowerLineStatus==Forms.PowerLineStatus.Offline;
+        ReadPower();
         try{
             var d=new System.IO.DriveInfo(Environment.SystemDirectory.Substring(0,1));
             Disk=(1.0-d.TotalFreeSpace/(double)d.TotalSize).ToString("0%");
@@ -46,7 +65,7 @@ static class Stats {
     }
 }
 static class Sound {
-    public static bool Muted;
+    public static bool Muted,MicMuted;
     [ComImport,Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]class Enumerator{}
     [ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
     interface IEnum { void Unused(); void Get(int flow,int role,out IDev device); }
@@ -65,7 +84,7 @@ static class Sound {
             bool off;v.Muted(out off);
             if(mute){off=!off;v.Mute(off,ref z);}
             if(value>=0){v.Set(Math.Min(100,value)/100f,ref z);if(off)v.Mute(false,ref z);off=false;}
-            float now;v.Read(out now);if(!mic)Muted=off;return off?0:(int)Math.Round(now*100);
+            float now;v.Read(out now);if(!mic)Muted=off;else MicMuted=off;return off?0:(int)Math.Round(now*100);
         }catch{return -1;}
         finally{if(v!=null)Marshal.ReleaseComObject(v);if(d!=null)Marshal.ReleaseComObject(d);if(e!=null)Marshal.ReleaseComObject(e);}
     }

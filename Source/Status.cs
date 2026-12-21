@@ -7,6 +7,29 @@ using System.Windows.Threading;
 
 namespace Liquid {
 partial class Dock {
+    Button batteryButton;
+    BatteryIcon cell;
+    string lastPower;
+    Button BatteryButton(){
+        power=T(Stats.Power,11,1,true);
+        cell=new BatteryIcon();
+        var panel=vertical?Col(cell,power):Row(cell,Island.Space(5),power);
+        panel.HorizontalAlignment=HorizontalAlignment.Center;
+        batteryButton=Btn(panel,L("Pil","Battery"),delegate{Core.Top.OpenQuick(5);},69,42);
+        lastPower=null;UpdateBattery();return batteryButton;
+    }
+    internal string BatteryCheck(){return Stats.Power+" "+Stats.PowerLabel+" "+power.Foreground.ToString();}
+    public void UpdateBattery(){
+        if(batteryButton==null||cell==null)return;
+        string key=Stats.Power+Stats.PowerLabel+C.Theme;
+        if(lastPower==key)return;
+        power.Text=Stats.Power;
+        power.Foreground=Stats.Saver?BatteryIcon.Gold:ink;
+        cell.Read(Stats.Battery,Stats.Charging,Stats.Plugged,Stats.Saver);
+        batteryButton.ToolTip=Stats.Power+"  ·  "+Stats.PowerLabel;
+        if(lastPower!=null)Pulse(cell);
+        lastPower=key;
+    }
     Button speaker;
     TextBlock speakerIcon;
     Border level;
@@ -84,7 +107,7 @@ partial class Dock {
         var icon=(TextBlock)network.Content;
         icon.Text=LinkGlyph(link);
         icon.Foreground=link==0?B(C.Theme==4?"#AC364D":"#FFACB7"):ink;
-        network.ToolTip=link==2?L("Wi-Fi bağlı","Wi-Fi connected"):link==1?L("Kablolu ağ","Ethernet"):link==3?L("Ağ bağlantısı","Connected"):L("Bağlantı yok","Disconnected");
+        network.ToolTip=link==2?L("Wi-Fi bağlı · Ağları göster","Wi-Fi connected · Show networks"):link==1?L("Kablolu ağ","Ethernet"):link==3?L("Ağ bağlantısı","Connected"):L("Bağlantı yok","Disconnected");
         if(lastLink!=-1)Pulse(icon);
         lastLink=link;
     }
