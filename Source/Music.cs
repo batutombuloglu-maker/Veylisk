@@ -22,6 +22,11 @@ static class Music {
     public static bool Playing,Seek,Next,Prev,Toggle;
     public static int Count,Index;
     static bool manual;
+    static DateTime preferUntil;
+    public static void PreferSpotify(){
+        manual=false;preferUntil=DateTime.UtcNow.AddSeconds(45);
+        Refresh();
+    }
     public static BitmapSource Cover;
     public static Brush Hue;
     public static double Duration,Position;
@@ -65,13 +70,17 @@ static class Music {
         }catch(Exception ex){Core.Error(ex);}
     }
     public static async void Refresh(){
-        if(busy)return;busy=true;
+        if(busy||Core.Testing&&Checks.PreviewOnly)return;busy=true;
         string previous=Title+Artist+Source+Count+Next+Prev+Toggle;
         try{
             if(manager==null)manager=await Wait(Manager.RequestAsync());
             var list=manager.GetSessions();Count=list.Count;
             if(Index>=Count||Count<2){Index=0;manual=false;}
             session=Count==0?null:manual?list[Index]:manager.GetCurrentSession()??list[0];
+            if(!manual&&Core.C.SpotifyQuick&&Count>1){
+                var music=list.FirstOrDefault(s=>Spotify.Source(s.SourceAppUserModelId));
+                if(music!=null&&(DateTime.UtcNow<preferUntil||music.GetPlaybackInfo().PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing))session=music;
+            }
             if(!manual&&session!=null)for(int i=0;i<Count;i++)if(list[i].SourceAppUserModelId==session.SourceAppUserModelId){Index=i;break;}
             if(!Core.C.Media){Clear();return;}
             if(session==null){if(++misses>1)Clear();return;}
@@ -88,8 +97,9 @@ static class Music {
             var meta=await Wait(session.TryGetMediaPropertiesAsync());
             string src=session.SourceAppUserModelId;
             if(!Core.C.Media){Clear();return;}
-            if(meta.Title!=Title||meta.Artist!=Artist||Source!=src){
-                Title=meta.Title;Artist=meta.Artist;Source=src;
+            if(meta==null||Core.Testing&&Checks.PreviewOnly)return;
+            if((meta.Title??"")!=Title||(meta.Artist??"")!=Artist||Source!=src){
+                Title=meta.Title??"";Artist=meta.Artist??"";Source=src;
                 await ReadArt(meta.Thumbnail);
             }
         }catch(Exception e){Core.Error(e);manager=null;if(++misses>1)Clear();}

@@ -1,8 +1,8 @@
-![Liquid Island 0.8.0](docs/banner.svg)
+![Liquid Island 0.9.0](docs/banner.svg)
 
-# Liquid Island 0.8.0
+# Liquid Island 0.9.0
 
-The dock keeps its footprint as the pointer moves across icons. Optional icon magnification stays inside the dock.
+Start combines Windows app registrations with local shortcuts. Search for a packaged app such as Spotify, pin it and open it from the dock.
 
 ## About this snapshot
 

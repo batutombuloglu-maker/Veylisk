@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 namespace Liquid {
 static class Checks {
+    public static bool PreviewOnly;
     static void Log(string line){File.AppendAllText(Path.Combine(Core.Dir,"results.txt"),line+Environment.NewLine);}
     static void Render(Surface w,string name){
         w.UpdateLayout();
@@ -103,6 +104,7 @@ static class Checks {
             d.TestPoint=middle;
             await Task.Delay(1700);
             var c=Core.C;
+            report.AppendLine("Hide request from process start ms="+Recovery.HiddenMs);
             report.AppendLine("WinKey installed="+StartKey.Installed);
             report.AppendLine("AutoHide="+c.AutoHide+" Guard="+Recovery.Active+" NativeVisible="+Recovery.Visible+" ScreenHeight="+b.Height);
             test=new Window{Title="Liquid Island • Window size test",ShowActivated=false,ShowInTaskbar=false,
@@ -155,6 +157,10 @@ static class Checks {
             File.WriteAllText(Path.Combine(Core.Dir,"results.txt"),"");
             Log("OS "+Environment.OSVersion.Version+" x64 "+Environment.Is64BitProcess+" scale "+Surface.Scale);
             await Task.Delay(2650);
+            await AppCatalog.Refresh();
+            Log("Catalog Windows="+AppCatalog.Registered+" total="+AppCatalog.Items.Length+" unique="+AppCatalog.Items.Select(i=>i.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            var spotify=AppCatalog.Items.FirstOrDefault(i=>i.Name.Equals("Spotify",StringComparison.OrdinalIgnoreCase));
+            Log("Spotify found="+(spotify!=null)+" packaged="+(spotify!=null&&AppCatalog.IsApp(spotify.Key))+" icon="+(spotify!=null&&ShellImages.Load(spotify.Key)!=null));
             Log("Windows "+Shell.Windows().Count+" Audio endpoint "+(Sound.Change()>=0)+" sessions "+Music.Count+" has metadata "+(Music.Title!="")+" art "+(Music.Cover!=null));
             Log("CPU "+Stats.Cpu+" RAM "+Stats.Ram+" Disk "+Stats.Disk+" Battery "+Stats.Power);
             Log("Turkish "+(Launcher.Match("İstanbul","istanbul")&&Launcher.Match("Işık","ışık")));
@@ -187,6 +193,7 @@ static class Checks {
             Log("Settings Reduce motion "+pref.CheckSwitch(0,"Hareketi azalt",()=>Core.C.Reduced));
             Log("Settings auto-hide "+pref.CheckSwitch(2,"Görev çubuğunu otomatik gizle",()=>Core.C.AutoHide));
             Log("Settings WinKey "+pref.CheckSwitch(2,"Win tuşuyla Liquid Başlat",()=>Core.C.WinKey));
+            Log("Settings Spotify "+pref.CheckSwitch(3,"Üst panelde Spotify",()=>Core.C.SpotifyQuick));
             Log("Settings English "+pref.CheckSwitch(5,"English",()=>Core.C.English));
             Core.C.AutoHide=true;
             for(int i=0;i<7;i++){Core.Pref.Select(i);await Task.Delay(100);Render(Core.Pref,"pref"+i);}
@@ -194,6 +201,21 @@ static class Checks {
             Core.Launch();await Task.Delay(800);if(Core.Start!=null){var menu=Core.Start;Probe(menu);Render(menu,"launcher");
                 menu.PowerPanel(-1);await Task.Delay(245);Render(menu,"power");
                 menu.PowerPanel(2);await Task.Delay(245);Render(menu,"power-confirm");menu.EscapeTest();
+                Log(menu.TestList());
+                if(spotify!=null&&AppCatalog.IsApp(spotify.Key)&&AppCatalog.Existing(spotify.Key)==null){
+                    menu.SearchTest("Spotify");await Task.Delay(220);
+                    Log("Spotify results="+menu.ResultCount);
+                    if(Core.Start!=null){
+                        Render(menu,"spotify");
+                        bool hit=menu.TestPin();
+                        await Task.Delay(265);
+                        Log("Spotify pin="+hit+" persisted="+Core.Read(Core.Settings).Pins.Contains(spotify.Key)+" grouped="+(AppCatalog.WindowKey("test.exe",spotify.Key.Substring(AppCatalog.Prefix.Length))==spotify.Key));
+                        if(Core.Start!=null){
+                            Render(menu,"spotify-pin");
+                            Log("Spotify unpin="+menu.TestPin()+" removed="+!Core.Read(Core.Settings).Pins.Contains(spotify.Key));
+                        }
+                    }
+                }
                 menu.SearchTest("Hesap");await Task.Delay(280);
                 Log("Launcher match "+menu.ResultCount);if(Core.Start!=null){Render(menu,"search");menu.Close();}}
             for(int i=0;i<Widget.Names.Length;i++){
@@ -220,6 +242,19 @@ static class Checks {
             Core.C.English=false;Core.C.Theme=0;Core.C.Sections=Enumerable.Range(0,11).ToList();
             Core.C.HiddenSections.Clear();Core.Bar.Build();Core.Top.Collapse();await Task.Delay(420);
             Render(Core.Top,"clean-island");Render(Core.Bar,"clean-dock");
+            const string track="6rqhFgbbKwnb9MLmUQDhG6";
+            Log("Spotify search="+(Spotify.Destination("Işık & şarkı")=="spotify:search:I%C5%9F%C4%B1k%20%26%20%C5%9Fark%C4%B1")+
+                " link="+(Spotify.Destination("https://open.spotify.com/intl-tr/track/"+track+"?si=example")=="spotify:track:"+track)+
+                " foreign rejected="+(Spotify.Destination("https://example.org/song")==null)+
+                " session="+(Spotify.Source("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify")&&!Spotify.Source("browser.exe")));
+            PreviewOnly=true;Core.C.Media=true;Music.Clear();Core.Top.Rebuild(false);Core.Top.UpdateLayout();Render(Core.Top,"quick");
+            Core.Top.Open(0,true);
+            Log("Spotify quick="+Spotify.Visible+" field retained="+Core.Top.SpotifyFieldTest());
+            Core.Top.Layout(false);await Task.Delay(340);Core.Top.UpdateLayout();
+            if(Music.Source=="")Render(Core.Top,"spotify-tools");
+            Core.C.SpotifyFavorite="spotify:playlist:"+track;Core.Save();
+            Log("Spotify shortcut persisted="+(Core.Read(Core.Settings).SpotifyFavorite==Core.C.SpotifyFavorite));
+            Core.C.SpotifyFavorite="";
             Log("Done");
         }catch(Exception e){Log(e.ToString());}finally{Core.Quit();}
     }

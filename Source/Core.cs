@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Liquid Island")]
-[assembly:System.Reflection.AssemblyVersion("0.8.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.9.0.0")]
 namespace Liquid {
 public class Config {
     public int Anchor=0;
@@ -25,14 +25,16 @@ public class Config {
     public int Revision=0;
     public bool Replace=true,AutoHide=true,WinKey=true;
     public List<string> StartHidden=new List<string>();
-    public bool Media=true;
+    public bool Media=true,SpotifyQuick=true;
+    public string SpotifyFavorite="";
     public List<string> Pins=new List<string>{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")};
     public List<Reminder> Tasks=new List<Reminder>();
     public List<WidgetData> Widgets=new List<WidgetData>();
     public void Validate(){
         if(Anchor<0||Anchor>2||Sections.Count!=11||!Sections.OrderBy(x=>x).SequenceEqual(Enumerable.Range(0,11))||HiddenSections==null)throw new InvalidDataException();
         if(Theme<0||Theme>10||Opacity<60||Opacity>255||Blur<0||Blur>2||Mode<0||Mode>3||Side<0||Side>2||Gap<0||Gap>60||BarGap<0||BarGap>60||Radius<4||Radius>40||Width<170||Width>460||Height<30||Height>64||Zoom<0||Zoom>80||Quality<0||Quality>2||Game<0||Game>2||Screen<0||!System.Text.RegularExpressions.Regex.IsMatch(Custom,"^#[A-Fa-f0-9]{6}$"))throw new InvalidDataException();
-        Pins=Pins.Where(x=>Shell.Local(x)&&new[]{".lnk",".exe"}.Contains(Path.GetExtension(x).ToLowerInvariant())).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
+        Pins=(Pins??new List<string>()).Where(AppCatalog.CanPin).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
+        if(Spotify.Destination(SpotifyFavorite)==null)SpotifyFavorite="";
         if(StartHidden==null)StartHidden=new List<string>();
         Tasks=Tasks.Where(t=>t!=null&&!string.IsNullOrWhiteSpace(t.Text)&&t.Text.Length<=160&&t.Due>=0&&t.Due<DateTime.MaxValue.Ticks).Take(100).ToList();
         Widgets=Widgets.Where(w=>w!=null&&w.Valid()).Take(30).ToList();
@@ -76,7 +78,7 @@ static class Core {
     }
     public static void Save(){
         try{
-            C.Revision=8;string tmp=Settings+".tmp";
+            C.Revision=9;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
@@ -127,6 +129,7 @@ static class Core {
             if(w.ToInt32()==101)Quit();
             if(w.ToInt32()==102)Mic();
         }
+        if(msg==126||msg==0x218)Application.Current.Dispatcher.BeginInvoke(new Action(delegate{if(!Quitting)Recovery.Sync();}));
         if(msg==126||msg==0x218||msg==26)Application.Current.Dispatcher.BeginInvoke(new Action(Reposition));
         return IntPtr.Zero;
     }
@@ -173,6 +176,11 @@ static class Core {
     [STAThread]static void Main(string[] args){
         if(args.Length==1&&args[0]=="--fixture"){Checks.Fixture();return;}
         if(args.Length==3&&args[0]=="--guard"){Recovery.Watch(args);return;}
+        if(args.Length==1&&args[0]=="--upgrade-startup"){
+            try{Environment.ExitCode=Login.OwnLink(Binary)?(Login.Enable(Binary)?0:2):3;}
+            catch(Exception ex){Error(ex);Environment.ExitCode=4;}
+            return;
+        }
         if(args.Contains("--restore")){Recovery.Request();return;}
         Testing=args.Contains("--test");if(Testing){C.Game=0;C.AutoHide=false;}
         if(Testing){if(args.Length!=2)return;Dir=Path.GetFullPath(args[1]);if(Directory.Exists(Dir))return;}
@@ -184,13 +192,17 @@ static class Core {
                 Environment.ExitCode=Checks.ShellTest(args[1],args[0]=="--guard-test");return;
             }
             Recovery.Restore();
-            if(!Testing&&File.Exists(Settings))try{C=Read(Settings);}catch(Exception e){Error(e);}
+            if(!Testing&&File.Exists(Settings))try{C=Read(Settings);}catch(Exception e){
+                Error(e);
+                try{File.Copy(Settings,Settings+".invalid-"+DateTime.UtcNow.Ticks);}catch{return;}
+            }
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.DispatcherUnhandledException+=delegate(object o,DispatcherUnhandledExceptionEventArgs e){Error(e.Exception);if(Testing)File.AppendAllText(Path.Combine(Dir,"fatal.txt"),e.Exception.ToString());e.Handled=true;WorkArea.Release();Recovery.Restore();if(Testing)Quit();};
             app.Exit+=delegate{StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();};
             app.Startup+=delegate{
                 try{
                     Surface.Scale=SystemParameters.PrimaryScreenWidth>0?Forms.Screen.PrimaryScreen.Bounds.Width/SystemParameters.PrimaryScreenWidth:1;
+                    Recovery.Prime();
                     Top=new Island();Bar=new Dock();
                     Top.Show();
                     if(!Testing){
@@ -200,11 +212,12 @@ static class Core {
                         HwndSource.FromHwnd(Top.Handle).AddHook(Hook);
                         Shell.RegisterHotKey(Top.Handle,100,0x4003,73);
                         Shell.RegisterHotKey(Top.Handle,101,0x4003,81);Hotkeys();
-                        app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(Recovery.Sync));
+                        Recovery.Sync();
                     }
                     foreach(var data in C.Widgets.ToArray())ShowWidget(data);
                     Tick();
                     var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=delegate{Tick();};timer.Start();
+                    app.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(async delegate{await AppCatalog.Refresh();}));
                     if(Testing)Checks.Run();
                     else if(args.Length==2&&args[0]=="--overlay-check"&&!File.Exists(args[1]))Checks.Overlay(args[1]);
                     else if(args.Length==2&&args[0]=="--live-check"&&!File.Exists(args[1]))Checks.Live(args[1]);

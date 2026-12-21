@@ -10,8 +10,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 namespace Liquid {
 class Launcher:Surface {
-    static string[] apps;
-    static Task<string[]> loading;
+    bool loading;
+    int renderVersion;
     TextBox search;
     StackPanel list;
     Grid stage;
@@ -33,7 +33,7 @@ class Launcher:Surface {
         common.Add(e);return e;
     }
     Entry FileItem(string p){
-        return new Entry{Path=p,Name=System.IO.Path.GetFileNameWithoutExtension(p),Open=delegate{Shell.Run(p);}};
+        return new Entry{Path=p,Name=AppCatalog.Title(p),Open=delegate{AppCatalog.Open(p);}};
     }
     void CommonApps(){
         string sys=Environment.SystemDirectory+"\\";
@@ -69,7 +69,7 @@ class Launcher:Surface {
             Width=524,Height=43,Child=Row(Island.Space(16),G("\uE721",16),Island.Space(13),input)};
         glass.MouseLeftButtonDown+=delegate{search.Focus();};
         heading=T("",16,1,true);heading.Width=398;
-        mode=Btn("",L("Görünümü değiştir","Change view"),delegate{all=!all;search.Clear();Refresh();search.Focus();},112,31,true);
+        mode=Btn("",L("Görünümü değiştir","Change view"),delegate{all=search.Text.Trim().Length==0&&!all;search.Clear();Refresh();search.Focus();},112,31,true);
         var head=Row(heading,mode);head.HorizontalAlignment=HorizontalAlignment.Center;
         stage=new Grid{Width=536,Height=350};
         var power=Glyph("\uE7E8",L("Güç","Power"),null,40,37);
@@ -87,6 +87,7 @@ class Launcher:Surface {
         Deactivated+=delegate{if(!busy&&!closed)Dispatcher.BeginInvoke(new Action(delegate{if(!closed&&!busy&&!IsActive)Close();}));};
         PreviewKeyDown+=delegate(object o,KeyEventArgs e){
             if(powerLayer!=null)return;
+            if(e.Key==Key.F5){LoadApps(true);e.Handled=true;return;}
             if(e.Key==Key.Escape&&(all||search.Text.Length>0)){all=false;search.Clear();Refresh();e.Handled=true;return;}
             if(results.Length==0)return;
             if(e.Key==Key.Enter&&search.IsKeyboardFocused){Run(results[selected]);e.Handled=true;}
@@ -164,29 +165,40 @@ class Launcher:Surface {
     public static bool Match(string s,string term){
         return CultureInfo.GetCultureInfo("tr-TR").CompareInfo.IndexOf(s,term,CompareOptions.IgnoreCase|CompareOptions.IgnoreNonSpace)>=0||s.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0;
     }
-    static void Collect(string dir,List<string> paths){
-        try{
-            if(!Shell.Local(dir)||(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)return;
-            paths.AddRange(Directory.GetFiles(dir,"*.lnk"));foreach(var child in Directory.GetDirectories(dir))Collect(child,paths);
-        }catch{}
+    async void LoadApps(bool force=false){
+        loading=true;Refresh();
+        var before=AppCatalog.Items;
+        await AppCatalog.Refresh(force);
+        loading=false;
+        if(!closed&&(before!=AppCatalog.Items||results.Length==0&&(all||search.Text.Length>0)))Refresh();
     }
-    async void LoadApps(){
-        Refresh();
-        if(apps==null){
-            if(loading==null)loading=Task.Run(delegate{
-                var paths=new List<string>();
-                Collect(Environment.GetFolderPath(Environment.SpecialFolder.Programs),paths);
-                Collect(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),paths);
-                return paths.Distinct().OrderBy(s=>Path.GetFileNameWithoutExtension(s),StringComparer.Create(Core.Culture,true)).ToArray();
-            });
-            apps=await loading;if(!closed&&(all||search.Text.Length>0))Refresh();
+    IEnumerable<Entry> Available(){
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var builtNames=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var e in common){
+            var key=AppCatalog.PinKey(e.Path);
+            seen.Add(key);builtNames.Add(e.Name);yield return e;
         }
+        foreach(var item in AppCatalog.Items){
+            if(!seen.Add(item.Key)&&builtNames.Contains(item.Name))continue;
+            if(!AppCatalog.IsApp(item.Key)&&builtNames.Contains(item.Name))continue;
+            if(!string.IsNullOrEmpty(item.Target)&&seen.Contains(item.Target)&&builtNames.Contains(item.Name))continue;
+            yield return FileItem(item.Key);
+        }
+        foreach(var path in C.Pins)if(seen.Add(path))yield return FileItem(path);
+    }
+    void TogglePin(string key){
+        double y=scroll==null?0:scroll.VerticalOffset;
+        int old=selected;
+        Core.Bar.Pin(key);Refresh();
+        if(scroll!=null&&results.Length>0){selected=Math.Min(old,results.Length-1);Highlight();scroll.ScrollToVerticalOffset(y);}
+        search.Focus();
     }
     void Run(Entry e){if(!closed)Close();e.Open();}
     void Highlight(){
         if(list==null)return;
-        for(int j=0;j<list.Children.Count;j++)((Button)list.Children[j]).Background=j==selected?mist:Brushes.Transparent;
-        if(list.Children.Count>0)((Button)list.Children[selected]).BringIntoView();
+        for(int j=0;j<list.Children.Count;j++)((Button)((StackPanel)list.Children[j]).Children[0]).Background=j==selected?mist:Brushes.Transparent;
+        if(list.Children.Count>0)((FrameworkElement)list.Children[selected]).BringIntoView();
     }
     FrameworkElement ImageFor(Entry e,double size){
         var img=ShellImages.Load(e.Path);
@@ -197,8 +209,9 @@ class Launcher:Surface {
             Background=new LinearGradientBrush(Color.FromRgb((byte)Math.Min(255,c.R+42),(byte)Math.Min(255,c.G+35),(byte)Math.Min(255,c.B+26)),c,80)};
     }
     void Attach(Button b,Entry e,bool home){
-        bool pinned=C.Pins.Contains(e.Path,StringComparer.OrdinalIgnoreCase);
-        var dock=Shell.Local(e.Path)?Item(pinned?L("Çubuktan kaldır","Unpin from dock"):L("Çubuğa sabitle","Pin to dock"),delegate{Core.Bar.Pin(e.Path);Refresh();}):null;
+        var key=AppCatalog.PinKey(e.Path);
+        bool pinned=AppCatalog.Existing(key)!=null;
+        var dock=AppCatalog.CanPin(key)?Item(pinned?L("Çubuktan kaldır","Unpin from dock"):L("Çubuğa sabitle","Pin to dock"),delegate{TogglePin(key);}):null;
         var pin=e.Builtin?Item(C.StartHidden.Contains(e.Path)?L("Başlat'a ekle","Pin to Start"):L("Başlat'tan kaldır","Unpin from Start"),delegate{
             if(!C.StartHidden.Remove(e.Path))C.StartHidden.Add(e.Path);Core.Save();Refresh();
         }):null;
@@ -206,7 +219,7 @@ class Launcher:Surface {
     }
     void Home(){
         var tiles=new WrapPanel{Width=528,Height=178};
-        var defaults=common.Where(e=>!C.StartHidden.Contains(e.Path));
+        var defaults=common.Where(e=>!C.StartHidden.Contains(e.Path)&&!C.Pins.Any(p=>AppCatalog.IsApp(p)&&string.Equals(p,AppCatalog.PinKey(e.Path),StringComparison.OrdinalIgnoreCase)));
         var pins=C.Pins.Where(p=>!common.Any(e=>string.Equals(e.Path,p,StringComparison.OrdinalIgnoreCase))).Select(FileItem).Concat(defaults);
         foreach(var e in pins.Take(12)){
             var label=T(e.Name,e.Name.Length>=13?11:12,1,false);label.Width=84;label.TextAlignment=TextAlignment.Center;
@@ -227,12 +240,27 @@ class Launcher:Surface {
         }
         stage.Children.Add(Col(tiles,Island.Space(1,9),subtitle,Island.Space(1,9),picks));
     }
+    internal string TestList(){
+        if(!Core.Testing)return "";
+        all=true;Refresh();
+        int found=AppCatalog.Items.Count(i=>AppCatalog.IsApp(i.Key)&&results.Any(e=>string.Equals(e.Name,i.Name,StringComparison.OrdinalIgnoreCase)));
+        int total=results.Length;
+        if(total>0){selected=total-1;Highlight();}
+        all=false;Refresh();
+        return "All apps Windows names="+found+"/"+AppCatalog.Registered+" rows="+total;
+    }
+    internal bool TestPin(){
+        if(!Core.Testing||results.Length!=1||list==null)return false;
+        var row=(StackPanel)list.Children[0];
+        if(row.Children.Count!=3)return false;
+        ((Button)row.Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));return true;
+    }
     internal void EscapeTest(){HidePower();}
-    public void SearchTest(string text){search.Text=text;}
+    public void SearchTest(string text){search.Text=text;search.CaretIndex=text.Length;}
     public int ResultCount {get{return results.Length;}}
     void Refresh(){
         if(closed)return;
-        stage.Children.Clear();selected=0;results=new Entry[0];list=null;
+        stage.Children.Clear();selected=0;results=new Entry[0];list=null;scroll=null;int version=++renderVersion;
         var q=search.Text.Trim();
         bool home=!all&&q.Length==0;
         hint.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Hidden;
@@ -241,24 +269,41 @@ class Launcher:Surface {
         if(home){Home();return;}
         list=new StackPanel();
         scroll=Scroll(list);scroll.Width=510;scroll.Height=348;stage.Children.Add(scroll);
-        results=common.Concat((apps??new string[0]).Select(FileItem)).Where(e=>Match(e.Name,q))
-          .GroupBy(e=>e.Name,StringComparer.OrdinalIgnoreCase).Select(g=>g.First())
-          .OrderBy(e=>e.Name,StringComparer.Create(Core.Culture,true)).ToArray();
+        results=Available().Where(e=>Match(e.Name,q))
+          .OrderBy(e=>q.Length==0?0:string.Equals(e.Name,q,StringComparison.OrdinalIgnoreCase)?0:Match(e.Name.Substring(0,Math.Min(q.Length,e.Name.Length)),q)?1:2)
+          .ThenBy(e=>e.Name,StringComparer.Create(Core.Culture,true)).ToArray();
+        heading.Text+="  ·  "+results.Length;
+        var icons=new List<Border>();
         foreach(var e in results){
-            var label=T(e.Name,14);label.Width=415;
-            var art=new Border{Width=26,Height=26};
-            var b=Btn(Row(art,Island.Space(16),label),e.Name,delegate{Run(e);},490,43);
-            b.IsVisibleChanged+=delegate{if(b.IsVisible&&art.Child==null&&list!=null&&list.Children.IndexOf(b)<12)art.Child=ImageFor(e,24);};
-            Attach(b,e,false);list.Children.Add(b);
-        }
-        scroll.ScrollChanged+=delegate{if(list==null)return;int i=Math.Max(0,(int)(scroll.VerticalOffset/43)-1);
-            for(int j=i;j<Math.Min(i+12,results.Length);j++){
-                var holder=(Border)((StackPanel)((Button)list.Children[j]).Content).Children[0];
-                if(holder.Child==null)holder.Child=ImageFor(results[j],24);
+            var label=T(e.Name,14);label.Width=299;label.TextTrimming=TextTrimming.CharacterEllipsis;
+            var art=new Border{Width=26,Height=26};icons.Add(art);
+            var b=Btn(Row(art,Island.Space(14),label),e.Name,delegate{Run(e);},360,43);
+            Attach(b,e,false);
+            var key=AppCatalog.PinKey(e.Path);
+            var row=Row(b,Island.Space(8));
+            if(AppCatalog.CanPin(key)){
+                bool pinned=AppCatalog.Existing(key)!=null;
+                string help=pinned?L("Çubuktan kaldır","Unpin from dock"):L("Çubuğa sabitle","Pin to dock");
+                var glyph=G(pinned?"\uE73E":"\uE718",13);
+                if(pinned)glyph.Foreground=accent;
+                var tag=T(pinned?L("Sabitlendi","Pinned"):L("Sabitle","Pin"),12,1,true);
+                var pin=Btn(Row(glyph,Island.Space(7),tag),help,delegate{TogglePin(key);},112,32,true);
+                System.Windows.Automation.AutomationProperties.SetName(pin,help+" "+e.Name);
+                if(pinned)pin.Background=B("#4051BFB9");
+                row.Children.Add(pin);
             }
+            list.Children.Add(row);
+        }
+        Action show=delegate{
+            if(closed||version!=renderVersion||scroll==null)return;
+            int i=Math.Max(0,(int)(scroll.VerticalOffset/43)-1);
+            for(int j=i;j<Math.Min(i+11,results.Length);j++)
+                if(icons[j].Child==null)icons[j].Child=ImageFor(results[j],24);
         };
+        scroll.ScrollChanged+=delegate{show();};
         Highlight();scroll.ScrollToTop();
-        if(results.Length==0)list.Children.Add(T(apps==null?L("Yükleniyor…","Loading…"):L("Eşleşme yok","No matches"),15,.75));
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,show);
+        if(results.Length==0)list.Children.Add(T(loading?L("Uygulamalar yükleniyor…","Loading apps…"):L("Eşleşme yok. F5 ile listeyi yenile.","No matches. Refresh with F5."),15,.75));
     }
 }
 }

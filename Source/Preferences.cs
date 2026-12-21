@@ -100,6 +100,8 @@ class Preferences:Surface {
         }
         if(page==3){
             Switch(L("Windows medya oturumları","Windows media sessions"),C.Media,x=>C.Media=x);
+            Switch(L("Üst panelde Spotify","Spotify in top panel"),C.SpotifyQuick,x=>C.SpotifyQuick=x);
+            if(C.SpotifyQuick)Info(L("Müzik bölümünden Spotify’da ara. Yıldız, kutudaki aramayı veya bağlantıyı bu bilgisayarda saklar. Kaldırmak için yıldıza sağ tıkla.","Search Spotify in Music. The star saves one search or link locally. Right-click it to remove."));
             Switch(L("Mikrofon kısayolu  ·  Ctrl + Alt + M","Microphone  ·  Ctrl + Alt + M"),C.MicKey,x=>C.MicKey=x);
             Info(L("Dalga dekoratiftir. Yerel eşzamanlı şarkı sözleri için çalan parçanın LRC düğmesini kullan.","The wave is decorative. Use LRC on the current track to load synchronized lyrics."));
             ActionRow(L("Giriş ve çıkış cihazları","Input and output devices"),delegate{Shell.Run("ms-settings:sound");});
@@ -123,11 +125,21 @@ class Preferences:Surface {
             Choice(L("Performans","Performance"),new[]{L("Ekonomik","Eco"),L("Dengeli","Balanced"),L("Kalite","Quality")},C.Quality,x=>C.Quality=x);
             var screens=System.Windows.Forms.Screen.AllScreens;
             Choice(L("Ekran","Display"),new[]{L("Ana","Primary")}.Concat(Enumerable.Range(1,screens.Length).Select(x=>x.ToString())).ToArray(),C.Screen,x=>C.Screen=x);
-            string shortcut=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"LiquidIsland.lnk");
-            Switch(L("Windows ile başlat","Start with Windows"),File.Exists(shortcut),x=>{
-                if(x){dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));dynamic link=shell.CreateShortcut(shortcut);link.TargetPath=Core.Binary;link.Save();}
-                else if(File.Exists(shortcut))File.Delete(shortcut);
+            bool early=!Core.Testing&&Login.Early(Core.Binary);
+            bool enabled=early||(!Core.Testing&&Login.Enabled(Core.Binary));
+            Switch(L("Windows ile başlat","Start with Windows"),enabled,x=>{
+                if(Core.Testing)return;
+                try{if(x)Login.Enable(Core.Binary);else Login.Disable(Core.Binary);}
+                catch(Exception ex){Core.Error(ex);Core.Toast(L("Başlangıç değiştirilemedi","Startup setting could not be changed"));}
             });
+            if(early)Info(L("Hızlı başlangıç açık. Yalnızca kendi oturumunda, yönetici izni olmadan çalışır.","Fast startup is on for your account, without elevation."));
+            else if(enabled){
+                Info(L("Başlangıç klasörü kullanılıyor. Windows açılışı geciktirebilir.","Using the Startup folder. Windows may delay launch."));
+                ActionRow(L("Hızlı başlangıcı dene","Try fast startup"),delegate{
+                    try{if(!Login.Enable(Core.Binary))Core.Toast(L("Windows standart başlangıcı kullanıyor","Windows is using standard startup"));}catch(Exception ex){Core.Error(ex);}
+                    Select(5);
+                });
+            }
             ActionRow(L("Ayarları dışa aktar","Export settings"),delegate{
                 var d=new SaveFileDialog{Filter="JSON|*.json",FileName="LiquidIsland.json"};
                 if(d.ShowDialog()==true){Core.Save();File.Copy(Core.Settings,d.FileName,true);}
@@ -139,7 +151,7 @@ class Preferences:Surface {
             ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Liquid Island",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Changed();}});
         }
         if(page==6){
-            Info("Liquid Island    0.8   /   Windows x64");
+            Info("Liquid Island    0.9   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Hesap, telemetri, ekran yakalama veya pano dinleme yok. Not, görevler, sabitlenen yollar ve tercihler yerel JSON dosyasındadır.","No account, telemetry, screen capture or clipboard monitoring. Notes, tasks, pins and preferences are stored in local JSON."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Alt + Q    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Alt + Q    Restore and exit"));

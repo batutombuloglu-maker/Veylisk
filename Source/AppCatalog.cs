@@ -1,0 +1,128 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Liquid {
+sealed class CatalogItem {
+    public string Key,Name,Target;
+}
+static class AppCatalog {
+    public const string Prefix=@"shell:AppsFolder\";
+    static readonly StringComparer Ignore=StringComparer.OrdinalIgnoreCase;
+    static Task<CatalogItem[]> pending;
+    static DateTime updated;
+    public static CatalogItem[] Items=new CatalogItem[0];
+    public static int Registered;
+    public static bool Ready {get{return updated!=default(DateTime);}}
+    public static bool IsApp(string key){
+        return !string.IsNullOrWhiteSpace(key)&&key.StartsWith(Prefix,StringComparison.OrdinalIgnoreCase)
+            &&key.Length>Prefix.Length&&key.Length<=1024&&!key.Any(c=>c=='"'||char.IsControl(c));
+    }
+    public static bool CanPin(string key){
+        return IsApp(key)||(Shell.Local(key)&&(key.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)||key.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)));
+    }
+    public static CatalogItem Find(string key){return Items.FirstOrDefault(i=>Ignore.Equals(i.Key,key));}
+    public static string Title(string key){
+        var row=Find(key);
+        if(row!=null)return row.Name;
+        if(IsApp(key))return key.Substring(Prefix.Length).Split('!').Last();
+        return Path.GetFileNameWithoutExtension(key);
+    }
+    public static string PinKey(string key){
+        if(IsApp(key))return key;
+        var id=ShellImages.Package(key);
+        if(id!=null&&Find(Prefix+id)!=null)return Prefix+id;
+        return key;
+    }
+    public static string Existing(string key){
+        var item=Find(key);
+        return Core.C.Pins.FirstOrDefault(p=>Ignore.Equals(p,key)||(item!=null&&!string.IsNullOrEmpty(item.Target)&&Ignore.Equals(p,item.Target)));
+    }
+    public static string WindowKey(string path,string id){
+        var pins=Core.C.Pins;
+        if(!string.IsNullOrEmpty(path)&&pins.Contains(path,Ignore))return path;
+        if(!string.IsNullOrEmpty(id)&&Find(Prefix+id)!=null)return Prefix+id;
+        if(!string.IsNullOrEmpty(path)){
+            var pin=Items.FirstOrDefault(i=>Ignore.Equals(i.Target,path)&&pins.Contains(i.Key,Ignore));
+            if(pin!=null)return pin.Key;
+        }
+        return path;
+    }
+    public static void Open(string key){
+        if(Ignore.Equals(key,Core.Binary)){Core.OpenSettings();return;}
+        if(!IsApp(key)){if(CanPin(key))Shell.Run(key);return;}
+        // Only dispatch identifiers that Windows returned for the current account.
+        var row=Find(key);
+        if(row==null){Core.Toast(Core.L("Uygulama bulunamadı. Başlat’ta F5 ile yenile.","App not found. Refresh Start with F5."));return;}
+        if(Ignore.Equals(row.Target,Core.Binary)){Core.OpenSettings();return;}
+        Shell.Run(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"\""+row.Key+"\"");
+    }
+    static void Release(object obj){if(obj!=null&&Marshal.IsComObject(obj))Marshal.ReleaseComObject(obj);}
+    static void Collect(string dir,List<CatalogItem> rows,HashSet<string> known){
+        try{
+            if(!Shell.Local(dir)||(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)return;
+            foreach(var p in Directory.GetFiles(dir,"*.lnk")){
+                string name=Path.GetFileNameWithoutExtension(p);
+                if(!CanPin(p)||!known.Add(name))continue;
+                rows.Add(new CatalogItem{Key=p,Name=name});
+            }
+            foreach(var child in Directory.GetDirectories(dir))Collect(child,rows,known);
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+    }
+    static CatalogItem[] Read(){
+        var rows=new List<CatalogItem>();
+        var ids=new HashSet<string>(Ignore);
+        dynamic shell=null,folder=null,entries=null;
+        try{
+            shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+            folder=shell.NameSpace("shell:AppsFolder");entries=folder.Items();
+            int count=entries.Count;
+            for(int n=0;n<count;n++){
+                dynamic item=null;
+                try{
+                    item=entries.Item(n);
+                    string name=item.Name,key=Prefix+(string)item.Path;
+                    if(!IsApp(key)||string.IsNullOrWhiteSpace(name)||!ids.Add(key))continue;
+                    var row=new CatalogItem{Key=key,Name=name.Trim()};
+                    rows.Add(row);
+                    row.Target=item.ExtendedProperty("System.Link.TargetParsingPath") as string;
+                }catch(COMException){}catch(Exception ex){Core.Error(ex);}
+                finally{Release((object)item);}
+            }
+        }catch(Exception ex){Core.Error(ex);}
+        finally{Release((object)entries);Release((object)folder);Release((object)shell);}
+        var known=new HashSet<string>(rows.Select(r=>r.Name),Ignore);
+        Collect(Environment.GetFolderPath(Environment.SpecialFolder.Programs),rows,known);
+        Collect(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),rows,known);
+        return rows.ToArray();
+    }
+    // Called from the dispatcher. Shell enumeration has its own STA and never blocks typing.
+    public static async Task Refresh(bool force=false){
+        if(!force&&Registered>0&&DateTime.UtcNow-updated<TimeSpan.FromSeconds(25))return;
+        if(pending==null){
+            var source=new TaskCompletionSource<CatalogItem[]>();
+            pending=source.Task;
+            var worker=new Thread(new ThreadStart(delegate{
+                try{source.SetResult(Read());}catch(Exception ex){Core.Error(ex);source.SetResult(new CatalogItem[0]);}
+            })){IsBackground=true,Name="Windows apps"};
+            worker.SetApartmentState(ApartmentState.STA);worker.Start();
+        }
+        var request=pending;
+        var result=await request;
+        if(request!=pending)return;
+        pending=null;
+        int count=result.Count(i=>IsApp(i.Key));
+        if(count==0&&Registered>0)return;
+        bool hadSpotify=Spotify.Visible;
+        Items=result;Registered=count;updated=DateTime.UtcNow;
+        if(Core.Quitting||Core.Bar==null)return;
+        if(hadSpotify!=Spotify.Visible&&(!Core.Top.Expanded||Core.Top.Page==0))Core.Top.Rebuild(false);
+        Core.Bar.Scan();
+        if(Core.C.Pins.Any(IsApp))Core.Bar.Build();
+    }
+}
+}

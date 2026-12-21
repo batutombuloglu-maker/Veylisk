@@ -23,6 +23,29 @@ static class Recovery {
     static Process helper;
     static string target;
     static int lastAttempt;
+    static System.Windows.Threading.DispatcherTimer retry;
+    static int attempts;
+    public static long HiddenMs=-1;
+    static void StopRetry(){
+        if(retry!=null){retry.Stop();retry=null;}
+        attempts=0;
+    }
+    // At sign-in Explorer can create Shell_TrayWnd after the app has started.
+    static void WaitForShell(){
+        if(retry!=null)return;
+        retry=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(110)};
+        retry.Tick+=delegate{
+            if(Core.Quitting||!Core.C.Replace||Core.C.NoDock||target!=null){StopRetry();return;}
+            if(++attempts==25)retry.Interval=TimeSpan.FromMilliseconds(600);
+            if(attempts>100){StopRetry();Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;}
+            if(Visible)Sync();
+        };
+        retry.Start();
+    }
+    public static void Prime(){
+        if(Core.Testing||!Core.C.Replace||Core.C.NoDock||Active)return;
+        try{if(Visible)Start();}catch(Exception e){Core.Error(e);Restore();}
+    }
     static IntPtr observed,subscription;
     delegate void WindowEvent(IntPtr hook,uint evt,IntPtr h,int obj,int child,uint tid,uint stamp);
     [DllImport("user32")]static extern IntPtr SetWinEventHook(uint first,uint last,IntPtr dll,WindowEvent cb,uint process,uint thread,uint flags);
@@ -68,7 +91,9 @@ static class Recovery {
         if(!Active||helper==null||helper.HasExited){
             target=null;WorkArea.Release();Restore();Core.C.Replace=false;Core.Bar.Position(false);return;
         }
-        var h=Tray(target);Observe(h);
+        var h=Tray(target);
+        bool changed=observed!=h;Observe(h);
+        if(changed&&h!=IntPtr.Zero){lastAttempt=unchecked(Environment.TickCount-1000);WorkArea.Sync();Core.Bar.RefreshMonitor();Core.Bar.Position(false);}
         if(h!=IntPtr.Zero&&IsWindowVisible(h)&&unchecked(Environment.TickCount-lastAttempt)>850){
             ShowWindowAsync(h,0);lastAttempt=Environment.TickCount;
         }
@@ -78,7 +103,9 @@ static class Recovery {
         if(!Core.C.Replace||Core.C.NoDock||target!=Core.Monitor.DeviceName){
             WorkArea.Release();Restore();
         }
-        if(!Core.C.Replace||Core.C.NoDock)return;
+        if(!Core.C.Replace||Core.C.NoDock){StopRetry();return;}
+        if(!Active&&!Visible){WaitForShell();return;}
+        StopRetry();
         if(!Active&&!Start()){
             Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;
         }
@@ -91,7 +118,7 @@ static class Recovery {
         };settle.Start();
     }
     public static void Disable(){
-        Core.C.Replace=false;WorkArea.Release();Restore();Core.Save();
+        StopRetry();Core.C.Replace=false;WorkArea.Release();Restore();Core.Save();
         if(Core.Bar!=null)Core.Bar.Position(false);
     }
     public static bool Start(){
@@ -105,6 +132,7 @@ static class Recovery {
                 helper=Process.Start(Core.Binary,"--guard "+Process.GetCurrentProcess().Id+" "+tag);
                 if(!ready.WaitOne(4000)||helper.HasExited)throw new Exception("Recovery unavailable");
                 if(!ShowWindowAsync(h,0))throw new Exception("Shell unavailable");
+                HiddenMs=(long)(DateTime.UtcNow-Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalMilliseconds;
                 target=screen;lastAttempt=Environment.TickCount-100;Observe(h);
                 return true;
             }catch(Exception e){Core.Error(e);Restore(tag);return false;}

@@ -18,6 +18,7 @@ static class ShellImages {
     static Dictionary<string,ImageSource> images=new Dictionary<string,ImageSource>(StringComparer.OrdinalIgnoreCase);
     const string apps=@"shell:AppsFolder\";
     public static string Package(string path){
+        if(AppCatalog.IsApp(path))return path.Substring(AppCatalog.Prefix.Length);
         switch(path.ToLowerInvariant()){
             case "ms-settings:":return "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
             case "ms-screenclip:":return "Microsoft.ScreenSketch_8wekyb3d8bbwe!App";
@@ -40,13 +41,18 @@ static class ShellImages {
         if(string.IsNullOrEmpty(name))return null;
         ImageSource icon;
         if(images.TryGetValue(name,out icon))return icon;
+        if(AppCatalog.IsApp(name)){
+            var row=AppCatalog.Find(name);
+            if(row==null)return null;
+            name=row.Key;
+        }
         var app=Package(name);
         if(app!=null)icon=Read(apps+app);
         if(icon==null&&name=="mspaint.exe")icon=Read(System.IO.Path.Combine(Environment.SystemDirectory,name));
         if(icon==null&&(Shell.Local(name)||name.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)))icon=Read(name);
         if(icon==null&&Shell.Local(name))icon=Shell.Icon(name);
         if(images.Count>=240)images.Clear();
-        images[name]=icon;return icon;
+        if(icon!=null)images[name]=icon;return icon;
     }
     static ImageSource Read(string name){
         IntPtr handle=IntPtr.Zero;

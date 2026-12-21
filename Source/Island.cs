@@ -33,7 +33,7 @@ partial class Island:Surface {
         MouseEnter+=delegate{
             if(leave!=null)leave.Stop();
             if(enter!=null)enter.Stop();
-            if(!Expanded&&!Core.Game)enter=Later(125,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game)Open(Page,false);});
+            if(!Expanded&&!Core.Game)enter=Later(125,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game&&(quick==null||!quick.IsMouseOver))Open(Page,false);});
         };
         MouseLeave+=delegate{if(enter!=null)enter.Stop();Schedule();};
         MouseLeftButtonUp+=delegate{if(!Expanded&&!Core.Game)Open(Page,false);};
@@ -56,7 +56,7 @@ partial class Island:Surface {
         return b.Contains(p.X/Scale,p.Y/Scale);
     }
     void Schedule(){
-        if(leave!=null)leave.Stop();leave=Later(465,delegate{if(Expanded&&!pinned&&!IsMouseOver&&WithinMargin()){Schedule();return;}if(!IsMouseOver&&!pinned&&!dialog&&Expanded&&!(Page==7&&draft!=null&&draft.IsKeyboardFocused))Collapse();});
+        if(leave!=null)leave.Stop();leave=Later(465,delegate{if(Expanded&&!pinned&&!IsMouseOver&&WithinMargin()){Schedule();return;}if(!IsMouseOver&&!pinned&&!dialog&&Expanded&&!(Page==0&&spotifyField!=null&&spotifyField.IsKeyboardFocused)&&!(Page==7&&draft!=null&&draft.IsKeyboardFocused))Collapse();});
     }
     public void Open(int page,bool stay){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
@@ -79,7 +79,7 @@ partial class Island:Surface {
     public void Layout(bool animate){
         var a=Core.Bounds;
         double w=C.Width,h=C.Mode==2?30:C.Height;
-        if(Expanded){w=new double[]{520,524,420,506,486,498,454,490}[Page];h=new double[]{236,348,358,314,290,272,235,328}[Page];}
+        if(Expanded){w=new double[]{520,524,420,506,486,498,454,490}[Page];h=new double[]{Spotify.Visible?286:236,348,358,314,290,272,235,328}[Page];}
         else if(Core.Game){w=344;h=32;}
         else if(message!=null){w=Math.Max(w,294);h=44;}
         else if(C.Mode==3)h=4;
@@ -97,6 +97,9 @@ partial class Island:Surface {
     }
     public void Rebuild(bool fade=true){
         if(!C.Media&&Page==0)Page=1;
+        bool restoreQuery=spotifyField!=null&&spotifyField.IsKeyboardFocused;
+        int caret=restoreQuery?spotifyField.CaretIndex:0;
+        quick=null;spotifyField=null;
         Body.Children.Clear();wave=null;volume=null;volumeSymbol=null;wireless=null;timer=compact=caption=battery=elapsed=left=lyric=toggle=now=null;stats=null;
         Layout(IsLoaded);
         UIElement content;
@@ -111,7 +114,14 @@ partial class Island:Surface {
                 glyph.Cursor=Cursors.Hand;glyph.ToolTip=L("Ayarlar","Settings");
                 glyph.MouseLeftButtonDown+=delegate(object o,MouseButtonEventArgs e){e.Handled=true;Core.OpenSettings();};
                 UIElement cover=Music.Cover==null?(UIElement)G(Music.Source!=""?"\uE8D6":"\uE917",16):Art(Music.Cover,24,6);
-                var row=Row(cover,Space(9),caption,Space(14),compact,Space(10),battery,Space(8),glyph);
+                var row=Row();
+                if(Spotify.Visible){
+                    quick=Btn(SpotifyMark(21),L("Spotify’ı aç","Open Spotify"),delegate{Spotify.Launch();},26,27);
+                    quick.MouseLeave+=delegate{if(!Expanded&&IsMouseOver)enter=Later(135,delegate{if(IsMouseOver&&!Expanded&&quick!=null&&!quick.IsMouseOver)Open(Page,false);});};
+                    row.Children.Add(quick);row.Children.Add(Space(5));
+                    if(Music.Cover!=null){row.Children.Add(cover);row.Children.Add(Space(6));caption.MaxWidth=Math.Max(36,C.Width-168);}
+                }else{row.Children.Add(cover);row.Children.Add(Space(9));}
+                row.Children.Add(Row(caption,Space(12),compact,Space(9),battery,Space(7),glyph));
                 var box=new Viewbox{Child=row,StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(9,2,9,2)};
                 content=box;
             }
@@ -125,6 +135,7 @@ partial class Island:Surface {
                 int j=i;var tab=Glyph(icons[i],names[i],delegate{Open(j,pinned);},34,32);
                 tab.Opacity=Page==i?1:.59;
                 if(i==Page){tab.Background=mist;((TextBlock)tab.Content).Foreground=accent;}
+                if(i==0&&Spotify.Visible)tab.Content=SpotifyMark(19);
                 tabs.Children.Add(tab);
             }
             tabs.Children.Add(Space(10));
@@ -134,12 +145,14 @@ partial class Island:Surface {
             tabs.Children.Add(Glyph("\uE70D",L("Daralt","Collapse"),Collapse,32,32));
             tabs.HorizontalAlignment=HorizontalAlignment.Center;
             UIElement part=Page==0?Player():Page==1?Tiles():Page==2?CalendarPage():Page==3?Shelf():Page==4?Quick():Page==5?Performance():Page==7?Agenda():FocusPanel();
+            if(Page==0&&Spotify.Visible)part=Col(SpotifyTools(),Space(0,14),part);
             var header=new Viewbox{Child=tabs,StretchDirection=StretchDirection.DownOnly,Height=34};
             var page=Col(header,Space(0,8),part);
             page.HorizontalAlignment=HorizontalAlignment.Center;
             content=new Viewbox{Child=page,StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(12,9,12,10)};
         }
         Body.Children.Add(content);
+        if(restoreQuery&&spotifyField!=null){spotifyField.Focus();spotifyField.CaretIndex=Math.Min(query.Length,caret);}
         var element=(FrameworkElement)content;
         if(fade&&IsLoaded&&!C.Reduced){element.Opacity=.05;Animate(element,OpacityProperty,1,Expanded?270:170);}
         Tick();
@@ -147,11 +160,11 @@ partial class Island:Surface {
     public static Border Space(double w,double h=1){return new Border{Width=w,Height=h};}
     UIElement Player(){
         if(Music.Source==""){
-            var intro=T(L("Çalan bir şey yok","Nothing playing"),21,1,true);
-            var hint=T(L("Bir oynatıcıda müzik veya video başlat.","Play music or video in a media app."),14,.72);
+            var intro=T(Spotify.Visible?L("Spotify’da müzik bul","Find music on Spotify"):L("Çalan bir şey yok","Nothing playing"),21,1,true);
+            var hint=T(Spotify.Visible?L("Yukarıya bir şarkı yaz ve Enter’a bas.","Enter a song above and press Enter."):L("Bir oynatıcıda müzik veya video başlat.","Play music or video in a media app."),14,.72);
             var icon=TileIcon("\uE8D6",78,22);
             icon.Background=new LinearGradientBrush(ColorOf("#646B9DFF"),ColorOf("#5579EBDC"),45);
-            return Col(Space(1,16),Row(icon,Space(17),Col(intro,Space(1,7),hint)),Space(1,18),AudioRow());
+            return Col(Space(1,16),Row(Spotify.Visible?SpotifyMark(72):icon,Space(17),Col(intro,Space(1,7),hint)),Space(1,18),AudioRow());
         }
         var title=T(Music.Title,19,1,true);title.Width=188;title.ToolTip=Music.Title;
         var artist=T(string.IsNullOrEmpty(Music.Artist)?L("Medya oturumu","Media session"):Music.Artist,15,.92);artist.Width=188;
@@ -160,10 +173,12 @@ partial class Island:Surface {
             dialog=true;try{var d=new Microsoft.Win32.OpenFileDialog{Filter="LRC|*.lrc"};if(d.ShowDialog()==true)Music.Load(d.FileName);}finally{dialog=false;Schedule();}
         },42,25,true);
         var sessions=Row(lrc,Space(6));
+        if(Spotify.Source(Music.Source)){var badge=T("Spotify",12,1,true);badge.Foreground=B(C.Theme==4?"#08732F":"#59E994");sessions.Children.Add(badge);sessions.Children.Add(Space(7));}
         if(Music.Count>1)sessions.Children.Add(Btn((Music.Index+1)+" / "+Music.Count,L("Sonraki oturum","Next session"),delegate{Music.Cycle();},52,25,true));
         var prev=Glyph("\uE892",L("Önceki","Previous"),delegate{Music.Control(-1);},38,42);prev.IsEnabled=Music.Prev;
         toggle=G("\uE768",25);
         var play=Btn(toggle,L("Oynat / Duraklat","Play / Pause"),delegate{Music.Control(0);},50,48,true);play.IsEnabled=Music.Toggle;
+        if(Spotify.Source(Music.Source)){play.Background=B("#1ED760");toggle.Foreground=Brushes.Black;}
         var next=Glyph("\uE893",L("Sonraki","Next"),delegate{Music.Control(1);},38,42);next.IsEnabled=Music.Next;
         var row=Row(Art(Music.Cover,88,17),Space(15),Col(title,artist,Space(0,5),sessions),Space(20),prev,play,next);
         row.HorizontalAlignment=HorizontalAlignment.Center;

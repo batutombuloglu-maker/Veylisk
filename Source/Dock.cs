@@ -42,8 +42,11 @@ partial class Dock:Surface {
         else if(fg!=front){front=fg;foreach(var update in indicators)update();}
     }
     public void Pin(string path){
-        if(C.Pins.Contains(path,StringComparer.OrdinalIgnoreCase))C.Pins.RemoveAll(x=>string.Equals(x,path,StringComparison.OrdinalIgnoreCase));
+        if(!AppCatalog.CanPin(path))return;
+        var existing=AppCatalog.Existing(path);
+        if(existing!=null)C.Pins.Remove(existing);
         else if(C.Pins.Count<50)C.Pins.Add(path);
+        else{Core.Toast(L("En fazla 50 uygulama sabitlenebilir","Pin up to 50 apps"));return;}
         Core.Save();Build();
     }
     public void Position(bool motion){
@@ -104,7 +107,7 @@ partial class Dock:Surface {
     }
     void Divide(){Push(new Border{Background=B("#4F9CAEC6"),Margin=vertical?new Thickness(10,5,10,5):new Thickness(5,10,5,10),Height=vertical?1:24,MaxHeight=vertical?1:24,MaxWidth=vertical?24:1},11);}
     public void Build(){
-        if(hover!=null)hover.Stop();
+        HidePreview();media=null;
         Body.Children.Clear();indicators.Clear();buttons.Clear();length=23;
         track=new StackPanel{Orientation=vertical?Orientation.Vertical:Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         var logo=new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,0H10V10H0Z M12,0H22V10H12Z M0,12H10V22H0Z M12,12H22V22H12Z"),Fill=ink};
@@ -150,11 +153,11 @@ partial class Dock:Surface {
         Position(IsLoaded);Tick();
     }
     string NameFor(string k){
-        var t=tasks.FirstOrDefault(a=>a.Key==k);return t==null?Path.GetFileNameWithoutExtension(k):t.Title;
+        var t=tasks.FirstOrDefault(a=>a.Key==k);return t==null?AppCatalog.Title(k):t.Title;
     }
     void Select(string key){
         var list=tasks.Where(t=>t.Key==key).ToList();
-        if(list.Count==0){if(Shell.Local(key))Shell.Run(key);return;}
+        if(list.Count==0){AppCatalog.Open(key);return;}
         var target=list.Count>1&&list[0].H==Shell.GetForegroundWindow()?list[1]:list[0];
         Shell.Switch(target.H,list.Count==1);
     }
@@ -176,8 +179,8 @@ partial class Dock:Surface {
             var marker=(Border)content.Children[1];marker.Width=selected?17:5;marker.Background=selected?accent:ink;
         });
         bool pinned=C.Pins.Contains(k,StringComparer.OrdinalIgnoreCase);
-        b.ContextMenu=Menu(!Shell.Local(k)?null:Item(pinned?L("Sabitlemeyi kaldır","Unpin"):L("Sabitle","Pin"),delegate{Pin(k);}),
-            !Shell.Local(k)?null:Item(L("Yeni pencere","New window"),delegate{Shell.Run(k);}),
+        b.ContextMenu=Menu(!AppCatalog.CanPin(k)?null:Item(pinned?L("Sabitlemeyi kaldır","Unpin"):L("Sabitle","Pin"),delegate{Pin(k);}),
+            !AppCatalog.CanPin(k)?null:Item(L("Yeni pencere","New window"),delegate{AppCatalog.Open(k);}),
             list.Length==0?null:Item(L("Pencereyi kapat","Close window"),delegate{Shell.Close(list[0].H);}));
         b.MouseEnter+=delegate{
             Grow(index);if(hover!=null)hover.Stop();
@@ -194,6 +197,7 @@ partial class Dock:Surface {
                 var from=e.Data.GetData("Liquid.Pin") as string;
                 int i=C.Pins.FindIndex(x=>string.Equals(x,from,StringComparison.OrdinalIgnoreCase));
                 if(i<0)return;int j=C.Pins.FindIndex(x=>string.Equals(x,k,StringComparison.OrdinalIgnoreCase));
+                if(j<0||j==i)return;
                 var p=C.Pins[i];C.Pins.RemoveAt(i);C.Pins.Insert(j,p);Core.Save();Build();e.Handled=true;
             };
         }

@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs"/>
+    <Compile Include="Packaging\Login.cs"/>
     <Refs Include="$(F)\Microsoft.CSharp.dll;$(F)\WPF\WindowsBase.dll;$(F)\WPF\PresentationFramework.dll;$(F)\WPF\PresentationCore.dll;$(F)\System.Xaml.dll;$(F)\System.Runtime.dll;$(F)\System.Runtime.InteropServices.WindowsRuntime.dll;$(F)\System.Web.Extensions.dll;$(F)\System.Windows.Forms.dll;$(F)\System.Drawing.dll;$(F)\System.Management.dll;$(M)\Windows.Foundation.winmd;$(M)\Windows.Media.winmd;$(M)\Windows.Storage.winmd;$(M)\Windows.ApplicationModel.winmd;$(M)\Windows.UI.winmd"/>
   </ItemGroup>
   <Target Name="Build">

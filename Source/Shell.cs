@@ -90,9 +90,17 @@ static class Shell {
         var r=screen.Bounds;
         return b.L<=r.Left&&b.R>=r.Right&&b.B>=r.Bottom&&b.T<=r.Top&&(GetWindowLong(h,-16)&0xc00000)==0;
     }
-    static string Exe(int pid){
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    static extern int GetApplicationUserModelId(IntPtr process,ref int length,StringBuilder id);
+    static string Exe(int pid,out string id){
+        id=null;
         var h=OpenProcess(0x1000,false,pid);if(h==IntPtr.Zero)return "";
-        try{int n=2048;var b=new StringBuilder(n);return QueryFullProcessImageName(h,0,b,ref n)?b.ToString():"";}
+        try{
+            int n=2048;var b=new StringBuilder(n);
+            if(GetApplicationUserModelId(h,ref n,b)==0)id=b.ToString();
+            b.Clear();n=b.Capacity;
+            return QueryFullProcessImageName(h,0,b,ref n)?b.ToString():"";
+        }
         finally {CloseHandle(h);}
     }
     public static List<TaskItem> Windows(){
@@ -106,9 +114,10 @@ static class Shell {
             var title=new StringBuilder(512);if(GetWindowText(h,title,512)==0)return true;
             var c=new StringBuilder(128);GetClassName(h,c,128);
             if(new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd"}.Contains(c.ToString()))return true;
-            string path=Exe(pid);
+            string id;string path=Exe(pid,out id);
             if(path.EndsWith("ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))path="";
-            items.Add(new TaskItem{H=h,Title=title.ToString(),Path=path,Key=path==""?"#"+h:path.ToLowerInvariant()});
+            string key=AppCatalog.WindowKey(path,id);
+            items.Add(new TaskItem{H=h,Title=title.ToString(),Path=path,Key=string.IsNullOrEmpty(key)?"#"+h:key.ToLowerInvariant()});
             return true;
         },IntPtr.Zero);
         return items;
@@ -127,7 +136,7 @@ static class Shell {
         SetForegroundWindow(h);
     }
     public static void Close(IntPtr h){PostMessage(h,16,IntPtr.Zero,IntPtr.Zero);}
-    public static bool Local(string file){return !string.IsNullOrEmpty(file)&&file.Length>3&&file[1]==':'&&file[2]=='\\'&&new System.IO.DriveInfo(file.Substring(0,1)).DriveType==DriveType.Fixed;}
+    public static bool Local(string file){return !string.IsNullOrEmpty(file)&&file.Length>3&&((file[0]>='A'&&file[0]<='Z')||(file[0]>='a'&&file[0]<='z'))&&file[1]==':'&&file[2]=='\\'&&new System.IO.DriveInfo(file.Substring(0,1)).DriveType==DriveType.Fixed;}
     public static void Run(string file,string args=""){
         try { Process.Start(new ProcessStartInfo(file,args){UseShellExecute=true}); }
         catch(Exception ex){Core.Error(ex); Core.Toast(Core.L("Açılamadı","Could not open"));}
