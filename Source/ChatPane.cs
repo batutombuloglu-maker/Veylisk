@@ -220,16 +220,18 @@ sealed class ChatWindow:Surface {
         Locate();
         Deactivated+=delegate{anchor.CheckPanelFocus();};
         Loaded+=delegate{Connect();};SizeChanged+=delegate{Fit();};LocationChanged+=delegate{if(controller!=null&&!closed)controller.NotifyParentWindowPositionChanged();};
-        Closed+=delegate{closed=true;if(sleepTimer!=null)sleepTimer.Stop();ReleaseController();if(title=="Spotify")anchor.DropSpotifyField();};
+        Closed+=delegate{if(Vault&&!test)ClipPolicy.Vault(false);closed=true;if(sleepTimer!=null)sleepTimer.Stop();ReleaseController();if(title=="Spotify")anchor.DropSpotifyField();};
     }
     public void MinimizePanel(){if(anchor.ActivePanel==this)anchor.Collapse();}
     protected override void Escape(){MinimizePanel();}
     internal void Present(){
+        if(Vault&&!test)ClipPolicy.Vault(true);
         if(sleepTimer!=null)sleepTimer.Stop();sleepGeneration++;parked=false;Locate();
         if(!IsVisible)Show();
         ApplyVisibility();Activate();
     }
     internal void Park(){
+        if(Vault&&!test)ClipPolicy.Vault(false);
         parked=true;ApplyVisibility();Hide();SleepLater();
         if(!Vault||closed||reloadingVault)return;
         // Bitwarden documents refresh as a lock, while tab closure logs out.
@@ -332,11 +334,35 @@ sealed class ChatWindow:Surface {
                 web.Settings.AreDefaultContextMenusEnabled=false;
                 web.Settings.IsBuiltInErrorPageEnabled=false;
             }
+            if(!Vault&&(origin=="web.whatsapp.com"||origin=="mail.google.com")){
+                try{
+                    web.NotificationReceived+=delegate(object sender,CoreWebView2NotificationReceivedEventArgs e){
+                        try{
+                        if(!AlertHub.Allowed(origin,e.SenderOrigin)||closed||controller!=ctrl)return;
+                        e.Handled=true;
+                        if(test)return;
+                        var n=e.Notification;
+                        bool wa=origin=="web.whatsapp.com";
+                        string message=Core.C.PrivateAlerts?"":(n.Title+"  ·  "+n.Body);
+                        AlertHub.Add(wa?"whatsapp":"gmail",wa?"WhatsApp":"Gmail",message,true);
+                        n.ReportShown();n.ReportClosed();
+                        }catch(Exception failure){Core.Error(failure);}
+                    };
+                }catch(NotImplementedException){}catch(System.Runtime.InteropServices.COMException){}
+            }
             web.PermissionRequested+=delegate(object sender,CoreWebView2PermissionRequestedEventArgs e){
                 if(Vault||!CanNavigate(origin,e.Uri))e.State=CoreWebView2PermissionState.Deny;
             };
             web.DownloadStarting+=delegate(object sender,CoreWebView2DownloadStartingEventArgs e){
-                if(Vault||test){e.Cancel=true;e.Handled=true;}
+                if(Vault||test){e.Cancel=true;e.Handled=true;return;}
+                var operation=e.DownloadOperation;
+                EventHandler<object> changed=null;
+                changed=delegate{
+                    if(operation.State==CoreWebView2DownloadState.InProgress)return;
+                    operation.StateChanged-=changed;
+                    if(operation.State==CoreWebView2DownloadState.Completed&&!Core.Quitting)AlertHub.Download(operation.ResultFilePath);
+                };
+                operation.StateChanged+=changed;
             };
             web.LaunchingExternalUriScheme+=delegate(object sender,CoreWebView2LaunchingExternalUriSchemeEventArgs e){
                 e.Cancel=true;

@@ -132,7 +132,7 @@ static class Wireless {
         var rows=new List<DeviceInformation>();
         foreach(bool low in new[]{false,true}){
             var selector=low?BluetoothLEDevice.GetDeviceSelectorFromPairingState(!nearby):BluetoothDevice.GetDeviceSelectorFromPairingState(!nearby);
-            var op=DeviceInformation.FindAllAsync(selector,new[]{"System.Devices.Aep.IsConnected"},DeviceInformationKind.AssociationEndpoint);
+            var op=DeviceInformation.FindAllAsync(selector,new[]{"System.Devices.Aep.IsConnected","System.Devices.BatteryLife","System.Devices.Aep.DeviceAddress"},DeviceInformationKind.AssociationEndpoint);
             var work=Music.Wait(op);
             if(await Task.WhenAny(work,Task.Delay(nearby?10000:3500))!=work){op.Cancel();continue;}
             rows.AddRange(await work);

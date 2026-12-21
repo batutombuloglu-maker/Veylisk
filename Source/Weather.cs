@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 namespace Liquid {
 static class Forecast {
     public class Place {
@@ -18,17 +19,19 @@ static class Forecast {
         public string Label {get{return string.Join(" · ",new[]{name,admin2,admin1}.Where(t=>!string.IsNullOrWhiteSpace(t)).Distinct());}}
     }
     class Places { public Place[] results{get;set;} }
-    public class Current { public double temperature_2m{get;set;} public int weather_code{get;set;} public int is_day{get;set;} public string time{get;set;} }
+    public class Current { public double? relative_humidity_2m{get;set;} public double? apparent_temperature{get;set;} public double? wind_speed_10m{get;set;} public int? european_aqi{get;set;} public double temperature_2m{get;set;} public int weather_code{get;set;} public int is_day{get;set;} public string time{get;set;} }
     public class Series {
+        public double?[] uv_index{get;set;} public double?[] rain{get;set;} public double?[] showers{get;set;}
+        public string[] sunrise{get;set;} public string[] sunset{get;set;}
         public string[] time{get;set;} public double[] temperature_2m{get;set;} public int[] weather_code{get;set;}
         public int?[] precipitation_probability{get;set;} public double[] temperature_2m_max{get;set;} public double[] temperature_2m_min{get;set;}
     }
-    public class Report {public Current current{get;set;} public Series hourly{get;set;} public Series daily{get;set;}}
+    public class Report {public Series minutely_15{get;set;} public Current current{get;set;} public Series hourly{get;set;} public Series daily{get;set;}}
     static T Read<T>(string url){
         // The legacy Framework host otherwise requests older TLS defaults.
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var req=(HttpWebRequest)WebRequest.Create(url);req.Timeout=9500;req.ReadWriteTimeout=9500;
-        req.AllowAutoRedirect=false;req.UserAgent="Veylisk/0.12";req.AutomaticDecompression=DecompressionMethods.GZip;
+        req.AllowAutoRedirect=false;req.UserAgent="Veylisk/0.14";req.AutomaticDecompression=DecompressionMethods.GZip;
         using(var resp=(HttpWebResponse)req.GetResponse())
         using(var reader=new StreamReader(resp.GetResponseStream(),Encoding.UTF8)){
             var buf=new char[131072];int n=reader.ReadBlock(buf,0,buf.Length);
@@ -42,11 +45,27 @@ static class Forecast {
     }
     internal static string Key(double lat,double lon){return string.Format(CultureInfo.InvariantCulture,"latitude={0:F3}&longitude={1:F3}",lat,lon);}
     internal static Report Get(string key){
-        var data=Read<Report>("https://api.open-meteo.com/v1/forecast?"+key+"&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=4&timezone=Europe%2FIstanbul");
+        var data=Read<Report>("https://api.open-meteo.com/v1/forecast?"+key+"&current=temperature_2m,weather_code,is_day,relative_humidity_2m,apparent_temperature,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&minutely_15=rain,showers&forecast_days=4&timezone=Europe%2FIstanbul");
         var d=data.daily;var h=data.hourly;
         if(data.current.time.Length<16||d.time.Length<4||d.weather_code.Length<4||d.temperature_2m_min.Length<4||d.temperature_2m_max.Length<4||h.time.Length<24||h.weather_code.Length<24||h.temperature_2m.Length<24||h.precipitation_probability.Length<24)throw new InvalidDataException();
         for(int i=0;i<4;i++)DateTime.ParseExact(d.time[i],"yyyy-MM-dd",CultureInfo.InvariantCulture);
+        try{
+            var air=Read<Report>("https://air-quality-api.open-meteo.com/v1/air-quality?"+key+"&current=european_aqi&timezone=Europe%2FIstanbul");
+            data.current.european_aqi=air.current.european_aqi;
+        }catch{} // A missing air-quality reading should not hide the weather.
         return data;
+    }
+    internal static DateTime? RainStart(Series quarter,DateTime now){
+        if(quarter==null||quarter.rain==null||quarter.showers==null||quarter.time==null)return null;
+        for(int j=0;j<Math.Min(quarter.time.Length,Math.Min(quarter.rain.Length,quarter.showers.Length));j++){
+            DateTime end;
+            if(!DateTime.TryParseExact(quarter.time[j],"yyyy-MM-dd'T'HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out end))continue;
+            DateTime start=end.AddMinutes(-15);
+            if(end<=now)continue;
+            if(start>now.AddMinutes(75))break;
+            if(quarter.rain[j].GetValueOrDefault()+quarter.showers[j].GetValueOrDefault()>=.1)return start>now?(DateTime?)start:null;
+        }
+        return null;
     }
     internal static DateTime Now {get{return DateTime.UtcNow.AddHours(3);}}
 }
@@ -95,12 +114,44 @@ partial class Island {
         }
         return new Viewbox{Width=size,Height=size,Child=sky};
     }
+    DateTime rainSilence;
+    string lastRainKey="";
+    void RainCheck(){
+        if(!C.RainAlerts||forecast==null||Core.Testing||Core.Quitting||DateTime.UtcNow-forecastAt>TimeSpan.FromMinutes(16))return;
+        var now=Forecast.Now;
+        var rain=Forecast.RainStart(forecast.minutely_15,now);
+        if(!rain.HasValue||lastRainKey==weatherKey&&now<rainSilence)return;
+        lastRainKey=weatherKey;rainSilence=rain.Value.AddMinutes(60);
+        AlertHub.Add("rain",L("Yağmur bekleniyor","Rain expected"),C.WeatherLocation+"  ·  "+rain.Value.ToString("HH:mm"),true);
+    }
+    static string Degrees(double? value,string unit){
+        return value.HasValue?Math.Round(value.Value).ToString("0",Core.Culture)+unit:"—";
+    }
+    static string Solar(string[] time){return time!=null&&time.Length>0&&time[0]!=null&&time[0].Length>=16?time[0].Substring(11,5):"—";}
+    static UIElement WeatherFact(string title,string value){
+        var text=T(value,14,1,true);text.Width=95;text.ToolTip=value;
+        var label=T(title,11,.72);label.Width=95;
+        return Tile(Col(label,text),116,48,12);
+    }
+    static UIElement MovingWeather(int code,bool day){
+        var icon=(FrameworkElement)SkyIcon(code,36,day);
+        if(C.Reduced||Core.Low)return icon;
+        var shift=new TranslateTransform();icon.RenderTransform=shift;
+        var axis=code==0||code>48?TranslateTransform.YProperty:TranslateTransform.XProperty;
+        var move=new DoubleAnimation(-2.0,2.0,TimeSpan.FromSeconds(code>=50?1.15:2.3)){
+            EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut},AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever};
+        Timeline.SetDesiredFrameRate(move,24);
+        icon.IsVisibleChanged+=delegate{shift.BeginAnimation(axis,icon.IsVisible?move:null);};
+        return icon;
+    }
+    internal bool HasDetails {get{return forecast!=null&&forecast.current.apparent_temperature.HasValue&&forecast.hourly.uv_index!=null&&forecast.minutely_15!=null;}}
+    internal bool HasAir {get{return forecast!=null&&forecast.current.european_aqi.HasValue;}}
     async void FetchWeather(){
-        if(fetching||string.IsNullOrEmpty(C.WeatherLocation))return;
+        if(fetching||string.IsNullOrEmpty(C.WeatherLocation)||Core.Quitting)return;
         var key=Forecast.Key(C.Latitude,C.Longitude);fetching=true;weatherError="";
         try{
             var result=await Task.Run(()=>Forecast.Get(key));
-            if(key==Forecast.Key(C.Latitude,C.Longitude)){forecast=result;weatherKey=key;forecastAt=DateTime.UtcNow;hourStart=-1;}
+            if(key==Forecast.Key(C.Latitude,C.Longitude)){forecast=result;weatherKey=key;forecastAt=DateTime.UtcNow;hourStart=-1;retryAt=DateTime.MinValue;RainCheck();}
         }catch{weatherError=L("Tahmin alınamadı. Bağlantını kontrol et.","Forecast unavailable. Check your connection.");retryAt=DateTime.UtcNow.AddMinutes(2);}
         finally{fetching=false;if(!Core.Quitting&&Expanded&&Page==14&&!choosing)Rebuild(false);}
     }
@@ -126,9 +177,9 @@ partial class Island {
     }
     static string Deg(double v){return Math.Round(v).ToString("0")+"°";}
     UIElement WeatherPage(){
-        var body=Col();body.Width=502;body.HorizontalAlignment=HorizontalAlignment.Center;body.Height=314;
-        var note=T("Open-Meteo  ·  CC BY 4.0     /     GeoNames",11,.69);
-        var source=Btn(note,L("Veri kaynağı","Data provider"),delegate{if(!Core.Testing)Shell.Run("https://open-meteo.com/");},255,23);
+        var body=Col();body.Width=502;body.HorizontalAlignment=HorizontalAlignment.Center;body.Height=forecast!=null&&!choosing?391:314;
+        var note=T("Open-Meteo  ·  CAMS  ·  GeoNames  /  CC BY 4.0",11,.69);
+        var source=Btn(note,L("Veri kaynağı","Data provider"),delegate{if(!Core.Testing)Shell.Run("https://open-meteo.com/");},294,22);
         source.HorizontalAlignment=HorizontalAlignment.Center;
         if(choosing||string.IsNullOrEmpty(C.WeatherLocation)){
             var results=Col();var field=weatherField=Field("",364);field.MaxLength=64;
@@ -156,8 +207,21 @@ partial class Island {
             else{
                 var c=forecast.current;var d=forecast.daily;var h=forecast.hourly;
                 string noteTime=weatherError!=""?L("Çevrimdışı · ","Offline · ")+c.time.Replace("T"," "):fetching?L("Güncelleniyor…","Updating…"):c.time.Substring(11,5)+"  ·  UTC+3";
-                var current=Row(SkyIcon(c.weather_code,34,c.is_day==1),Space(13),T(Deg(c.temperature_2m)+"C",32,1,true),Space(18),Col(T(SkyText(c.weather_code),16,1,true),T(noteTime,11,.74)),Space(24),T("↑ "+Deg(d.temperature_2m_max[0])+"   ↓ "+Deg(d.temperature_2m_min[0]),15,.85));
-                body.Children.Add(Tile(current,490,67,18));
+                var current=Row(MovingWeather(c.weather_code,c.is_day==1),Space(13),T(Deg(c.temperature_2m)+"C",32,1,true),Space(18),Col(T(SkyText(c.weather_code),16,1,true),T(noteTime,11,.74)),Space(24),T("↑ "+Deg(d.temperature_2m_max[0])+"   ↓ "+Deg(d.temperature_2m_min[0]),15,.85));
+                body.Children.Add(Tile(current,490,59,16));
+                double? uv=h.uv_index!=null&&h.uv_index.Length>Forecast.Now.Hour?h.uv_index[Forecast.Now.Hour]:null;
+                body.Children.Add(Row(WeatherFact(L("Hissedilen","Feels like"),Degrees(c.apparent_temperature,"°C")),
+                    WeatherFact(L("Nem","Humidity"),Degrees(c.relative_humidity_2m,"%")),
+                    WeatherFact(L("Rüzgâr","Wind"),Degrees(c.wind_speed_10m," km/h")),
+                    WeatherFact(L("UV indeksi","UV index"),uv.HasValue?uv.Value.ToString("0.0",Core.Culture):"—")));
+                var air=c.european_aqi;
+                string quality=!air.HasValue?"—":air+" · "+(air<=20?L("İyi","Good"):air<=40?L("Makul","Fair"):air<=60?L("Orta","Moderate"):air<=80?L("Kötü","Poor"):air<=100?L("Çok kötü","Very poor"):L("Çok yüksek","Severe"));
+                var aq=T("EU AQI  "+quality,12,.95,true);aq.Width=155;aq.ToolTip=L("Avrupa hava kalitesi indeksi","European air quality index");
+                body.Children.Add(Row(Space(12),aq,T("↑ "+Solar(d.sunrise)+"   ↓ "+Solar(d.sunset),13,.9),Space(18),
+                    Btn(Row(G("\uE7ED",14),Space(5),T(C.RainAlerts?L("Uyarı açık","Alerts on"):L("Yağmur uyarısı","Rain alert"),12,1,true)),
+                    L("Yağmur uyarısı · Seçili konum için arka planda 15 dakikada bir günceller.","Rain alerts · Updates in the background every 15 minutes."),
+                    delegate{C.RainAlerts=!C.RainAlerts;Core.Save();RainCheck();Rebuild(false);},152,31,true)));
+                body.Children.Add(Space(1,9));
                 if(hourStart<0)hourStart=Forecast.Now.Hour/6*6;
                 var hours=Row();
                 for(int j=hourStart;j<hourStart+6;j++){
@@ -166,7 +230,7 @@ partial class Island {
                     b.ToolTip=SkyText(h.weather_code[j])+L(" · Yağış olasılığı"," · Precipitation probability");b.Width=71;hours.Children.Add(b);
                 }
                 body.Children.Add(Row(Glyph("\uE76B","−6 h",delegate{hourStart=(hourStart+18)%24;Rebuild(false);},32),hours,Glyph("\uE76C","+6 h",delegate{hourStart=(hourStart+6)%24;Rebuild(false);},32)));
-                body.Children.Add(Space(1,10));
+                body.Children.Add(Space(1,6));
                 body.Children.Add(T(L("Sonraki 3 gün","Next 3 days"),13,.84,true));
                 var days=Row();
                 for(int j=1;j<=3;j++){

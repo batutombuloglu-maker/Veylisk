@@ -159,14 +159,18 @@ partial class Preferences:Surface {
             });
             ActionRow(L("Ayarları içe aktar","Import settings"),delegate{
                 var d=new OpenFileDialog{Filter="JSON|*.json"};
-                if(d.ShowDialog()==true)try{var p=Core.Read(d.FileName);if(MessageBox.Show(L("Yalnızca güvendiğin dosyaları aç. Sabitlenmiş uygulamalar ve not değişecek.","Use trusted profiles only. Replace pins and note?"),"Veylisk",MessageBoxButton.OKCancel)==MessageBoxResult.OK){p.MicKey=C.MicKey;p.VaultRemember=C.VaultRemember;p.VaultEurope=C.VaultEurope;Core.C=p;Displays.Connect(p);Changed();}}catch{MessageBox.Show(L("Geçersiz dosya","Invalid file"));}
+                if(d.ShowDialog()==true)try{var p=Core.Read(d.FileName);if(MessageBox.Show(L("Yalnızca güvendiğin dosyaları aç. Sabitlenmiş uygulamalar ve not değişecek.","Use trusted profiles only. Replace pins and note?"),"Veylisk",MessageBoxButton.OKCancel)==MessageBoxResult.OK){p.MicKey=C.MicKey;p.VaultRemember=C.VaultRemember;p.VaultEurope=C.VaultEurope;p.WatchDownloads=C.WatchDownloads;p.RainAlerts=false;p.PrivateAlerts=C.PrivateAlerts;Core.C=p;Displays.Connect(p);Changed();}}catch{MessageBox.Show(L("Geçersiz dosya","Invalid file"));}
             });
             ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Veylisk",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Displays.Connect(C);Changed();}});
         }
         if(page==6){
-            Info("Veylisk    0.13.0   /   Windows x64");
+            Switch(L("Bildirim gizliliği","Notification privacy"),C.PrivateAlerts,AlertHub.Privacy);
+            Switch(L("İndirilenler klasörü uyarıları","Downloads folder alerts"),C.WatchDownloads,x=>C.WatchDownloads=x);
+            if(C.RainAlerts||!string.IsNullOrEmpty(C.WeatherLocation))Switch(L("Yağmur uyarıları · 15 dakikada bir","Rain alerts · every 15 min"),C.RainAlerts,x=>C.RainAlerts=x);
+            Info(L("Gizlilik açıkken mesajlar, dosya adları ve konum gizlenir. Geçmiş ekran kilidinde temizlenir. İndirilenler seçeneği, tarayıcının geçici dosyayı yeniden adlandırmasını izler.","Privacy hides messages, file names and location. History clears on lock. Downloads watches completed browser file renames."));
+            Info("Veylisk    0.14.0   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
-            Info(L("Hesap, telemetri, ekran yakalama veya pano dinleme yok. Not, görevler, sabitlenen yollar ve tercihler yerel JSON dosyasındadır.","No account, telemetry, screen capture or clipboard monitoring. Notes, tasks, pins and preferences are stored in local JSON."));
+            Info(L("Pano yalnızca panel açıldığında okunur. Metinler ve görseller diske kopyalanmaz. Pil grafiği için son 24 saatin ölçümleri yerel olarak saklanır.","Clipboard access is limited to the open panel. No text or images are saved to disk. Power samples stay local for 24 hours."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Shift + F11    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Shift + F11    Restore and exit"));
             ActionRow(L("Yerel veri klasörünü aç","Open local data"),delegate{Shell.Run(Core.Dir);});
             ActionRow(L("Windows çubuğunu geri getir ve çık","Restore taskbar and exit"),Core.Quit);

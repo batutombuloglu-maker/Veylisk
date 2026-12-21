@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.14.0 · Notifications, sound and battery history
+
+A private notification list, per-app volume, 24-hour battery chart, weather alerts and a Windows clipboard view join the quick controls. Sensor readings depend on the hardware.
+
+[Source tag](../../tree/v0.14.0)
+
 ## 0.13.0 · Display profiles and rollback
 
 Each display remembers its layout and motion settings. The app can check for new versions and restore a verified previous installation when a matching backup exists.

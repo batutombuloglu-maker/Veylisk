@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.13.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.14.0.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public string PreferredDisplay="";
@@ -21,6 +21,9 @@ public class Config : DisplayOptions {
     public int Screen;
     public string Note="";
     public bool English,Clock12,Native,MicKey;
+    public bool RainAlerts,WatchDownloads;
+    public bool PrivateAlerts=true;
+    public int ClipboardHours=24;
     public bool LiveVideo=true;
     public bool VaultEurope,VaultRemember;
     public List<int> HiddenApps=new List<int>();
@@ -89,7 +92,7 @@ static class Core {
     public static void Save(){
         try{
             Displays.Remember(C);
-            C.Revision=13;string tmp=Settings+".tmp";
+            C.Revision=14;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
@@ -119,7 +122,7 @@ static class Core {
         foreach(var w in Widgets)w.Close();
         Widgets.Clear();foreach(var d in C.Widgets.ToArray())ShowWidget(d);
         if(!C.Media)Music.Clear();
-        Displays.RefreshHz();Warmth.Locate();Recovery.Sync();Bar.RefreshMonitor();Bar.Paint();Bar.Build();Top.Paint();Top.Rebuild();Hotkeys();UpdateTray();Tick();
+        AlertHub.SyncDownloads();Displays.RefreshHz();Warmth.Locate();Recovery.Sync();Bar.RefreshMonitor();Bar.Paint();Bar.Build();Top.Paint();Top.Rebuild();Hotkeys();UpdateTray();Tick();
     }
     static void UpdateTray(){
         if(tray==null)return;
@@ -147,6 +150,7 @@ static class Core {
             if(w.ToInt32()==101)Quit();
             if(w.ToInt32()==102)Mic();
         }
+        if(msg==0x219||msg==0x218&&w.ToInt32()==18)Connections.Changed();
         if(msg==0x218){Stats.ReadPower();if(Bar!=null)Bar.Tick();if(Top!=null)Top.PowerUpdated();}
         if(msg==126){Displays.RequestReconnect();return IntPtr.Zero;}
         if(msg==0x218&&w.ToInt32()!=10)Application.Current.Dispatcher.BeginInvoke(new Action(delegate{if(!Quitting)Recovery.Sync();}));
@@ -155,10 +159,13 @@ static class Core {
     }
     public static void Mic(){int n=Sound.Change(-1,true,true);Toast(n<0?L("Mikrofon yok","No microphone"):n==0?L("Mikrofon sessiz","Mic muted"):L("Mikrofon açık","Mic on"));}
     static void OnSessionSwitch(object sender,SessionSwitchEventArgs e){
+        if(e.Reason==SessionSwitchReason.SessionUnlock||e.Reason==SessionSwitchReason.RemoteConnect||e.Reason==SessionSwitchReason.ConsoleConnect){
+            if(Top!=null&&!Quitting)Top.Dispatcher.BeginInvoke(new Action(delegate{AlertHub.Session(false);}));return;
+        }
         if(e.Reason!=SessionSwitchReason.SessionLock&&e.Reason!=SessionSwitchReason.RemoteDisconnect&&e.Reason!=SessionSwitchReason.ConsoleDisconnect)return;
         var top=Top;
         if(top!=null&&!Quitting)top.Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{
-            if(!Quitting){top.EndVault();if(top.ActivePanel!=null)top.Collapse();}
+            if(!Quitting){AlertHub.Session(true);top.EndVault();if(top.ActivePanel!=null)top.Collapse();}
         }));
     }
     static void Reposition(){
@@ -212,7 +219,7 @@ static class Core {
             if(C.Media&&(!Game||C.Game==2))Music.Refresh();
             if(Bar.IsVisible)Bar.Scan();
         }
-        Top.Tick();if(Bar.IsVisible)Bar.Tick();
+        AlertHub.Pump();Consumption.Tick();Top.Tick();if(Bar.IsVisible)Bar.Tick();
         foreach(var w in Widgets)if(w.IsVisible){w.ReturnToDesktop();w.Refresh();}
     }
     static void Show(Window w,bool visible){if(visible&&!w.IsVisible)w.Show();if(!visible&&w.IsVisible)w.Hide();}
@@ -286,7 +293,7 @@ static class Core {
                     if(Testing)AppCatalog.Warm();
                     else{
                         if(!C.AutoHide&&!C.NoDock)AppCatalog.Warm();
-                        Updates.Start();
+                        Updates.Start();AlertHub.SyncDownloads();Connections.Changed();
                     }
                     if(Testing)Checks.Run();
                     else if(args.Length==2&&args[0]=="--overlay-check"&&!File.Exists(args[1]))Checks.Overlay(args[1]);

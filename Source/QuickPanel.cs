@@ -40,15 +40,14 @@ partial class Island {
     static readonly string[] quickGlyphs={"\uE701","\uE702","\uE767","\uE706","\uE708","\uE7E8","\uE7ED","\uE77F","\uE8C8"};
     public void OpenQuick(int page){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
-        quickPage=page;Expanded=true;pinned=true;Page=4;Rebuild();
+        quickPage=page;Expanded=true;HideBanner();pinned=true;Page=4;Paint();Rebuild();
     }
     bool Current(int v){return v==quickVersion&&Expanded&&Page==4&&!Core.Quitting;}
     async void ShowQuick(int i){
-        if(i==6||i==8){
+        if(i==8){
             Collapse();
             if(!Core.Testing){
-                if(i==6)Shell.Keys(91,(byte)(Environment.OSVersion.Version.Build>=22000?78:65));
-                else{await Task.Delay(C.Reduced?50:265);if(!Core.Quitting&&!Expanded)Shell.Keys(91,16,83);}
+                await Task.Delay(C.Reduced?50:265);if(!Core.Quitting&&!Expanded)Shell.Keys(91,16,83);
             }
             return;
         }
@@ -65,7 +64,7 @@ partial class Island {
             int k=i;
             var label=T(QuickTitles[i],13,1,true);label.Width=93;
             var sub=quickLabels[i]=T("",11,.74);sub.Width=93;
-            var arrow=G(i==6||i==8?"\uE8A7":"\uE76C",10);arrow.Opacity=.63;
+            var arrow=G(i==8?"\uE8A7":"\uE76C",10);arrow.Opacity=.63;
             var b=quickTiles[i]=Btn(Row(G(quickGlyphs[i],16),Space(9),Col(label,sub),arrow),QuickTitles[i],delegate{ShowQuick(k);},146,54,true);
             b.Margin=new Thickness(4);wrap.Children.Add(b);
         }
@@ -81,6 +80,7 @@ partial class Island {
     string StateName(bool? on){return !on.HasValue?L("Cihazlar","Devices"):on.Value?L("Açık","On"):L("Kapalı","Off");}
     void QuickTick(){
         if(!Expanded)return;
+        if(quickPage==7&&details!=null&&DateTime.UtcNow>=clipExpiry)Fetch(false);
         if(quickPage==5&&details!=null&&powerSignature!=null&&powerSignature!=Stats.PowerLabel+Stats.Power)Fetch(false);
         if(quickPage<0||quickPage==3)RefreshReadings(quickVersion);
         if(quickTiles==null||quickPage!=-1)return;
@@ -91,7 +91,7 @@ partial class Island {
         string[] text={Stats.Connection==2?L("Bağlı","Connected"):StateName(wifiOn),StateName(btOn),
             L("Cihaz seç","Choose device"),light>=0?light+"%":L("Ekran","Display"),Warmth.Amount==0?L("Kapalı","Off"):Warmth.Amount+"%",
             Stats.Saver?L("Tasarruf","Saver"):Stats.Charging?L("Şarj oluyor","Charging"):Stats.Power==""?L("Mod seç","Mode"):Stats.Power,
-            L("Merkezi aç","Open center"),L("Geçmiş","History"),L("Alan seç","Select area")};
+            AlertHub.History.Count+L(" bildirim"," alerts"),L("Geçmiş","History"),L("Alan seç","Select area")};
         for(int i=0;i<9;i++){
             string signature=text[i]+(i==5?Stats.PowerLabel:"");
             if((string)quickLabels[i].Tag==signature)continue;
@@ -116,7 +116,7 @@ partial class Island {
         var refresh=Glyph("\uE72C",L("Yenile","Refresh"),delegate{Fetch(true);},34,32);
         var head=Row(back,Space(10),title,statusLine,Space(10),refresh);
         details=Col();details.VerticalAlignment=VerticalAlignment.Top;
-        var scroll=ScrollHeight(details,229);scroll.Width=463;
+        var scroll=ScrollHeight(details,quickPage==6||quickPage==7||quickPage==2?316:229);scroll.Width=463;
         scroll.Margin=new Thickness(3,0,0,0);
         var panel=Col(head,Space(1,9),scroll);
         Dispatcher.BeginInvoke(new Action(delegate{if(Current(v))Fetch(false);}));
@@ -156,6 +156,7 @@ partial class Island {
                 case 3:await Brightness(v);break;
                 case 4:Night();break;
                 case 5:PowerPanel();break;
+                case 6:ShowAlerts();break;
                 case 7:await History(v);break;
             }
         }catch(Exception ex){
@@ -228,12 +229,15 @@ partial class Island {
         }else{
             Notice(L("Cihazlar…","Devices…"));
             var devices=await Wireless.Bluetooth(false);
+            var levels=await Task.Run(()=>Connections.Levels());
             if(!Current(v))return;
             Notice(devices.Length+L(" eşleşmiş"," paired"));
             Line("\uE710",L("Yeni cihaz eşleştir","Pair new device"),L("Yakındaki cihazları ara","Find nearby devices"),L("Tara","Scan"),delegate{FindBluetooth(v);});
             foreach(var d in devices){
                 bool connected=Wireless.Connected(d);
-                Line("\uE702",Core.Testing?"Bluetooth":d.Name,connected?L("Bağlı","Connected"):L("Eşleşmiş","Paired"),connected?"✓":"",null,connected);
+                int? charge=connected?Connections.Battery(d,levels):null;
+                string batteryText=charge.HasValue?L("Pil ","Battery ")+charge.Value+"%":connected&&Connections.IsHeadphones(d.Name)?L("Pil verisi yok","No battery data"):connected?"✓":"";
+                Line("\uE702",Core.Testing?"Bluetooth":d.Name,connected?L("Bağlı","Connected"):L("Eşleşmiş","Paired"),batteryText,null,connected);
             }
             if(devices.Length==0)Note(L("Eşleşmiş cihaz yok.","No paired devices."));
             WindowsLink(L("Diğer cihaz seçenekleri","Other device options"),"ms-settings:bluetooth");
@@ -275,6 +279,7 @@ partial class Island {
         }
         if(devices.Length==0)AudioFallback();
         details.Children.Add(Space(1,10));details.Children.Add(AudioRow());
+        await MixerRows(v);
     }
     Slider Level(int value,int min){
         return new Slider{Width=309,Maximum=100,Minimum=min,Value=Math.Max(min,value),IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center};
@@ -347,32 +352,6 @@ partial class Island {
     }
     void NativeHistory(){
         Line("\uE77F",L("Windows panosu","Windows clipboard"),"Win + V",L("Aç","Open"),delegate{Collapse();if(!Core.Testing)Shell.Keys(91,86);});
-    }
-    async Task History(int v){
-        if(Core.Testing||!ClipboardAPI.IsHistoryEnabled()){
-            Notice(L("Geçmiş kapalı","History off"));NativeHistory();return;
-        }
-        Activate();
-        var history=await Music.Wait(ClipboardAPI.GetHistoryItemsAsync());
-        if(!Current(v))return;
-        if(history.Status!=Windows.ApplicationModel.DataTransfer.ClipboardHistoryItemsResultStatus.Success){NativeHistory();Notice("Windows");return;}
-        Notice(L("Son öğeler","Recent items"));
-        NativeHistory();
-        foreach(var item in history.Items.Take(12)){
-            if(!Current(v))return;
-            var format=Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text;
-            if(!item.Content.Contains(format))continue;
-            string value=await Music.Wait(item.Content.GetTextAsync());
-            if(!Current(v))return;
-            string label=new string(value.Take(80).Select(c=>char.IsControl(c)?' ':c).ToArray());
-            Line("\uE8C8",label,item.Timestamp.ToLocalTime().ToString("HH:mm"),L("Kopyala","Copy"),delegate{
-                try{
-                    var result=ClipboardAPI.SetHistoryItemAsContent(item);
-                    if(result==Windows.ApplicationModel.DataTransfer.SetHistoryItemAsContentStatus.Success)Collapse();
-                    else Notice(L("Kopyalanamadı","Copy failed"));
-                }catch{Notice(L("Kopyalanamadı","Copy failed"));}
-            });
-        }
     }
 }
 }

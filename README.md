@@ -1,8 +1,8 @@
-![Veylisk 0.13.0](docs/banner.svg)
+![Veylisk 0.14.0](docs/banner.svg)
 
-# Veylisk 0.13.0
+# Veylisk 0.14.0
 
-Each display remembers its layout and motion settings. The app can check for new versions and restore a verified previous installation when a matching backup exists.
+A private notification list, per-app volume, 24-hour battery chart, weather alerts and a Windows clipboard view join the quick controls. Sensor readings depend on the hardware.
 
 ## About this snapshot
 

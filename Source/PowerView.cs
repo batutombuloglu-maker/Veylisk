@@ -13,7 +13,7 @@ sealed class BatterySample {
     public Dictionary<int,Tuple<string,long>> Cpu=new Dictionary<int,Tuple<string,long>>();
     public long Stamp;
     public double FullWh,RemainingWh;
-    double? Flow(){
+    internal double? Flow(){
         try{
             var report=Windows.Devices.Power.Battery.AggregateBattery.GetReport();
             FullWh=report.FullChargeCapacityInMilliwattHours.GetValueOrDefault()/1000d;
@@ -76,7 +76,7 @@ partial class Island {
     BatterySample previousSample;
     TextBlock[] metrics;
     Border chartBox;
-    TextBlock powerSummary,powerState,etaFirst,etaSecond,etaHint;
+    TextBlock powerSummary,powerState,etaFirst,etaSecond,etaHint,etaEmpty;
     readonly Queue<Tuple<long,double>> flows=new Queue<Tuple<long,double>>();
     string TimeTo(BatterySample sample,double watts,int target){
         int? minutes=sample.Minutes(watts,target);
@@ -95,11 +95,12 @@ partial class Island {
         bool charging=rate>0;
         etaFirst.Text=TimeTo(sample,mean,charging?80:20);
         etaSecond.Text=TimeTo(sample,mean,charging?100:10);
+        etaEmpty.Text=charging?L("Şarj oluyor","Charging"):TimeTo(sample,mean,0);
         etaHint.Text=!sample.Minutes(mean,charging?100:10).HasValue?L("Süre için yeterli sensör verisi yok.","Not enough sensor data for an estimate."):
             charging?L("Tahmini süre · Şarj yavaşladıkça değişebilir.","Estimated time · Charging may slow down."):
             L("Tahmini süre · Son tüketim ortalamasına göre","Estimated time · Based on recent usage");
     }
-    internal string Estimates {get{return etaFirst.Text+" / "+etaSecond.Text;}}
+    internal string Estimates {get{return etaFirst.Text+" / "+etaSecond.Text+" / "+etaEmpty.Text;}}
     StackPanel usage;
     UIElement Metric(string title,int i){
         metrics[i]=T("—",18,1,true);
@@ -112,7 +113,7 @@ partial class Island {
         box.MouseLeftButtonUp+=delegate{ShowPower();};
         return box;
     }
-    internal void ShowPower(){powerDetail=true;Rebuild(false);}
+    internal void ShowPower(){powerArchive=false;powerDetail=true;Rebuild(false);}
     internal string Measurement {get{return powerSummary==null?"":powerSummary.Text;}}
     UIElement Performance(){
         if(!powerDetail){
@@ -121,16 +122,17 @@ partial class Island {
                 Row(Metric("↓",3),Metric("↑",4),Metric(L("Pil","Battery"),5)),chartBox);
             return panel;
         }
+        if(powerArchive)return PowerArchive();
         previousSample=null;sampleAfter=DateTime.MinValue;
         powerSummary=T("— W",24,1,true);powerSummary.Width=166;powerSummary.Foreground=accent;
         powerState=T(Stats.PowerLabel,14,1,true);powerState.Width=252;
-        etaFirst=T("—",16,1,true);etaSecond=T("—",16,1,true);
-        etaFirst.HorizontalAlignment=etaSecond.HorizontalAlignment=HorizontalAlignment.Center;
+        etaFirst=T("—",14,1,true);etaSecond=T("—",14,1,true);etaEmpty=T("—",14,1,true);
+        etaEmpty.HorizontalAlignment=etaFirst.HorizontalAlignment=etaSecond.HorizontalAlignment=HorizontalAlignment.Center;
         etaHint=T("",12,.78);
         usage=Col(T(L("İşlemci kullanımı ölçülüyor…","Sampling CPU usage…"),13,.7));usage.Height=92;
-        return Col(Row(Glyph("\uE72B",L("Geri","Back"),delegate{Open(5,pinned);},33,29),T(L("Pil ve güç","Battery and power"),17,1,true)),
+        return Col(Row(Glyph("\uE72B",L("Geri","Back"),delegate{Open(5,pinned);},33,29),T(L("Pil ve güç","Battery and power"),17,1,true),Space(60),Btn(L("Pil sağlığı ve 24 saat","Health and 24 hours"),"24 h",ShowArchive,175,31,true)),
             Tile(Row(powerSummary,powerState),450,56,14),Space(1,3),etaHint,
-            Row(Tile(etaFirst,221,43,13),Tile(etaSecond,221,43,13)),Space(1,8),
+            Row(Tile(etaFirst,145,43,13),Tile(etaSecond,145,43,13),Tile(etaEmpty,145,43,13)),Space(1,8),
             T(L("En yüksek işlemci kullanımı  ·  Son örnek","Highest CPU use  ·  Latest sample"),14,1,true),
             T(L("Watt değeri yalnızca pilin net enerji akışıdır.","Watts measure only net battery power."),12,.72),Space(1,7),usage,
             Btn(L("Windows’ta pil kullanım geçmişi","Battery usage in Windows"),L("Geçmiş","History"),delegate{if(!Core.Testing)Shell.Run("ms-settings:batterysaver-usagedetails");},260,30,true));

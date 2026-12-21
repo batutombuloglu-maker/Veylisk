@@ -22,8 +22,8 @@ static class Checks {
         Displays.Activate(config,"B",2);
         Verify("Display B saved",config.Width==208&&config.Theme==9&&config.AutoHide&&config.HiddenSections.Contains(3));
         Displays.Connect(Core.C);
-        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.14.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
-        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.14.0\"}")==new Version("0.14.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
+        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.15.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
+        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.15.0\"}")==new Version("0.15.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
         string temp=Path.Combine(Core.Dir,"update-checks");
         Directory.CreateDirectory(temp);
         string current=Path.Combine(temp,"current.txt"),prior=Path.Combine(temp,"old.txt"),copy=Path.Combine(temp,"saved.txt");
@@ -34,9 +34,9 @@ static class Checks {
         Verify("Rollback rejects unexpected file",blocked&&File.ReadAllText(current)=="new");
         Rollback.Replace(current,prior,expected,backup,copy);
         Verify("Rollback swap",File.ReadAllText(current)=="old"&&File.ReadAllText(copy)=="new");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.14.0-win-x64.zip"),"package name test");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.15.0-beta-win-x64.zip"),"ignore");
-        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.14.0"));
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.15.0-win-x64.zip"),"package name test");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.16.0-beta-win-x64.zip"),"ignore");
+        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.15.0"));
         string site;
         var items=new[]{
             new TaskItem{H=(IntPtr)10,Title="Deneme 2026 - YouTube – Google Chrome",Path="chrome.exe"},
@@ -49,7 +49,7 @@ static class Checks {
         Verify("Chrome provider",hit==items[0]&&site=="YouTube"&&Shell.Identify("browser","(1) TikTok | Web")=="TikTok");
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.13");
+        Log("Veylisk 0.14");
         PerformanceReleaseChecks();
         Verify("Spotify navigation",ChatWindow.CanNavigate("open.spotify.com","https://accounts.spotify.com/")&&!ChatWindow.CanNavigate("open.spotify.com","https://open.spotify.com.invalid/"));
         Verify("Media providers",Shell.Identify("browser","Example - YouTube - Mozilla Firefox")=="YouTube"&&Shell.Identify("browser","Example • Instagram - Browser")=="Instagram"&&Shell.Identify("TikTok.exe","")=="TikTok"&&Shell.Identify("Spotify.exe","")=="Spotify"&&Shell.Identify("browser","")=="");
@@ -65,8 +65,37 @@ static class Checks {
         Core.Top.CalendarTest(new DateTime(2026,12,27));await Task.Delay(420);Render(Core.Top,"ankara");
         Core.Top.Open(5,true);await Task.Delay(480);Render(Core.Top,"metrics");
         Core.Top.ShowPower();await Task.Delay(3450);Render(Core.Top,"watts");Log("Battery rate "+Core.Top.Measurement+" · "+Core.Top.Estimates);
+        var stamp=Consumption.Minute;
+        Consumption.Record(stamp-1440,-30);Consumption.Record(stamp-60,-9);Consumption.Record(stamp-40,-11);Consumption.Record(stamp,12);
+        Verify("Battery history rolling day",Consumption.Snapshot(stamp).Length==2&&Consumption.Snapshot(stamp).Average(k=>k.Value)==10);
+        Core.Top.ShowArchive();await Task.Delay(1650);Render(Core.Top,"health");
+        var testNow=new DateTime(2026,12,19,10,0,0);
+        Verify("Rain before onset",Forecast.RainStart(new Forecast.Series{time=new[]{"2026-12-19T10:45"},rain=new double?[]{.2},showers=new double?[]{0}},testNow)==testNow.AddMinutes(30));
+        Verify("No rain when dry",Forecast.RainStart(new Forecast.Series{time=new[]{"2026-12-19T10:45"},rain=new double?[]{0},showers=new double?[]{0}},testNow)==null);
+        Verify("Clipboard exclusions",!ClipPolicy.Allow("Bitwarden",new string[0])&&!ClipPolicy.Allow("",new[]{"ExcludeClipboardContentFromMonitorProcessing"})&&ClipPolicy.Allow("Paint",new[]{"Bitmap"}));
+        ClipPolicy.Vault(true);var copyStamp=DateTime.UtcNow;ClipPolicy.Vault(false);
+        Verify("Embedded vault excluded",ClipPolicy.Protected(copyStamp)&&!ClipPolicy.Protected(copyStamp.AddMinutes(-1)));
+        var preview=Island.DecodePreview(File.ReadAllBytes(Path.Combine(Core.Dir,"health.png")));
+        Verify("Bounded preview",preview.PixelWidth<=88&&preview.PixelHeight<=88&&preview.IsFrozen);
+        var clipKey=ClipPolicy.Key("test-only-id");
+        File.WriteAllLines(ClipPolicy.FileName,new[]{clipKey});
+        Verify("Pin by ID",ClipPolicy.Pins().Contains(clipKey)&&clipKey.Length==64);
+        Verify("Clipboard expiry",ClipPolicy.Keep(testNow,testNow.AddHours(25),24,true)&&!ClipPolicy.Keep(testNow,testNow.AddHours(24),24,false));
+        Verify("Notification origin",AlertHub.Allowed("mail.google.com","https://mail.google.com/")&&!AlertHub.Allowed("web.whatsapp.com","https://web.whatsapp.com.example.org/"));
+        Verify("Battery alerts",AlertHub.Threshold(5)==5&&AlertHub.Threshold(10)==10&&AlertHub.Threshold(19)==20&&AlertHub.Threshold(80)==101&&AlertHub.Threshold(-1)==101);
+        Verify("Download completion",AlertHub.CompletedName("x.part","x.zip")&&!AlertHub.CompletedName("x.part","x.crdownload"));
+        Verify("Headphones",Connections.IsHeadphones("AirPods")&&!Connections.IsHeadphones("Monitor"));
+        Core.C.PrivateAlerts=false;AlertHub.Add("download","İndirme tamamlandı","Örnek dosya.pdf",true);
+        AlertHub.Add("gmail","Gmail","Örnek bildirim  ·  Toplantı daveti",true);
+        AlertHub.Add("whatsapp","WhatsApp","Örnek mesaj  ·  Yarın görüşürüz!",true);
+        Core.Top.Collapse();await Task.Delay(400);Core.Top.Banner(AlertHub.History.First());await Task.Delay(450);Render(Core.Top,"banner");
+        Core.Top.OpenQuick(6);await Task.Delay(400);Render(Core.Top,"alerts");
+        AlertHub.Privacy(true);Verify("Privacy purges previews",AlertHub.History.Count==0);
+        for(int j=0;j<40;j++)AlertHub.Add("test","Test"+j,"secret",true);
+        Verify("History bounded and masked",AlertHub.History.Count==32&&AlertHub.History.All(x=>!x.Text.Contains("secret")));
+        AlertHub.Clear();
         var capacity=new BatterySample{FullWh=60,RemainingWh=36};
-        Verify("Battery discharge ETA",capacity.Minutes(-12,20)==120&&capacity.Minutes(-12,10)==150);
+        Verify("Battery discharge ETA",capacity.Minutes(-12,0)==180&&capacity.Minutes(-12,20)==120&&capacity.Minutes(-12,10)==150);
         Verify("Battery charge ETA",capacity.Minutes(24,80)==30&&capacity.Minutes(24,100)==60);
         Verify("Battery ETA boundaries",capacity.Minutes(0,20)==null&&capacity.Minutes(-10,70)==0&&new BatterySample().Minutes(-10,10)==null);
         var a=new BatterySample{Stamp=1};var b=new BatterySample{Stamp=Stopwatch.Frequency+1};
@@ -80,13 +109,16 @@ static class Checks {
                 Core.C.WeatherLocation=p.Label;Core.C.Latitude=p.latitude;Core.C.Longitude=p.longitude;Core.Save();
                 Verify("Weather district saved",Core.Read(Core.Settings).WeatherLocation==p.Label);
                 Core.Top.Open(14,true);
-                for(int j=0;j<110&&!Core.Top.HasForecast;j++)await Task.Delay(100);
+                for(int j=0;j<230&&!Core.Top.HasForecast;j++)await Task.Delay(100);
                 Verify("Weather hourly and daily",Core.Top.HasForecast);
-                await Task.Delay(220);Render(Core.Top,"weather");
+                Verify("Weather details",Core.Top.HasDetails);Log("CAMS AQI="+Core.Top.HasAir);
+                await Task.Delay(420);Render(Core.Top,"weather");
             }catch(Exception e){Log("Forecast test "+e.Message+" "+(e.InnerException==null?"":e.InnerException.Message));Environment.ExitCode=1;}
         }
         Core.Top.Collapse();Music.Clear();PreviewOnly=false;
     }
+    internal static void MixerLog(int count){Log("Audio sessions "+count);}
+    internal static void ArchiveLog(string h,string wh,bool cycle,bool temp){Log("Health "+h+" capacity "+wh+" cycles="+cycle+" temperature="+temp);}
     static void Log(string line){File.AppendAllText(Path.Combine(Core.Dir,"results.txt"),line+Environment.NewLine);}
     static void Render(Surface w,string name){
         w.UpdateLayout();
