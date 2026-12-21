@@ -1,0 +1,11 @@
+# Release history
+
+The timeline starts with the earliest complete source archive available. Versions through 0.14.0 were imported in release order. Git timestamps record the import, not the original development dates. The original two-part version labels have a trailing zero in Git tags.
+
+Historical snapshots are provided for comparison. Use the current release for desktop use.
+
+## 0.5.0 · A desktop capsule and dock
+
+The first surviving snapshot combines a top panel, a dock for open windows, desktop widgets and an agenda. The Windows taskbar stays visible on first launch.
+
+[Source tag](../../tree/v0.5.0)

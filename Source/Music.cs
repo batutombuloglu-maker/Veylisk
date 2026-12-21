@@ -1,0 +1,146 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Globalization;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Windows.Foundation;
+using Windows.Media.Control;
+using Windows.Storage.Streams;
+using Session=Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
+using Manager=Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager;
+namespace Liquid {
+static class Music {
+    static Manager manager;
+    static Session session;
+    static bool busy;
+    public static string Title="",Artist="",Source="",LyricsFor="";
+    public static bool Playing,Seek,Next,Prev,Toggle;
+    public static int Count,Index;
+    static bool manual;
+    public static BitmapSource Cover;
+    public static Brush Hue;
+    public static double Duration,Position;
+    static double rate;
+    static DateTime stamp;
+    static System.Collections.Generic.SortedDictionary<double,string> lyrics=new System.Collections.Generic.SortedDictionary<double,string>();
+    public static double Current {get{return Math.Max(0,Math.Min(Duration,Position+(Playing?(DateTime.UtcNow-stamp).TotalSeconds*rate:0)));}}
+    public static string Line {get{return LyricsFor==Title+Artist?lyrics.LastOrDefault(x=>x.Key<=Current).Value??"":"";}}
+    public static void Load(string file){
+        if(new FileInfo(file).Length>1024*1024)return;
+        lyrics.Clear();LyricsFor=Title+Artist;
+        foreach(var line in File.ReadAllLines(file)){
+            foreach(Match m in Regex.Matches(line,@"\[(\d{1,3}):(\d\d(?:\.\d{1,3})?)\]")){
+                double t=int.Parse(m.Groups[1].Value)*60+double.Parse(m.Groups[2].Value,CultureInfo.InvariantCulture);
+                lyrics[t]=line.Substring(line.LastIndexOf(']')+1).Trim();
+            }
+        }
+    }
+    static Task<T> Wait<T>(IAsyncOperation<T> op){
+        var t=new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        op.Completed=delegate(IAsyncOperation<T> a,AsyncStatus s){
+            try{t.TrySetResult(a.GetResults());}catch(Exception e){t.TrySetException(e);}
+        };return t.Task;
+    }
+    static async Task ReadArt(IRandomAccessStreamReference art){
+        Cover=null;Hue=null;if(art==null)return;
+        try{
+            using(var s=await Wait(art.OpenReadAsync())){
+                if(s.Size==0||s.Size>8388608)return;
+                using(var r=new DataReader(s.GetInputStreamAt(0))){
+                    uint count=await Wait(r.LoadAsync((uint)s.Size));
+                    var bytes=new byte[count];r.ReadBytes(bytes);
+                    using(var stream=new MemoryStream(bytes)){
+                        var bmp=new BitmapImage();bmp.BeginInit();bmp.CacheOption=BitmapCacheOption.OnLoad;bmp.DecodePixelWidth=240;bmp.StreamSource=stream;bmp.EndInit();bmp.Freeze();Cover=bmp;
+                        var small=new TransformedBitmap(bmp,new ScaleTransform(1d/bmp.PixelWidth,1d/bmp.PixelHeight));
+                        var bgra=new FormatConvertedBitmap(small,PixelFormats.Bgra32,null,0);byte[] pix=new byte[4];bgra.CopyPixels(pix,4,0);
+                        Hue=new SolidColorBrush(Color.FromRgb((byte)(130+pix[2]/2),(byte)(130+pix[1]/2),(byte)(130+pix[0]/2)));
+                    }
+                }
+            }
+        }catch(Exception ex){Core.Error(ex);}
+    }
+    public static async void Refresh(){
+        if(busy)return;busy=true;
+        string previous=Title+Artist+Source+Count+Next+Prev+Toggle;
+        try{
+            if(manager==null)manager=await Wait(Manager.RequestAsync());
+            var list=manager.GetSessions();Count=list.Count;
+            if(Index>=Count||Count<2){Index=0;manual=false;}
+            session=Count==0?null:manual?list[Index]:manager.GetCurrentSession()??list[0];
+            if(!manual&&session!=null)for(int i=0;i<Count;i++)if(list[i].SourceAppUserModelId==session.SourceAppUserModelId){Index=i;break;}
+            if(session==null||!Core.C.Media){Clear();return;}
+            var play=session.GetPlaybackInfo();var controls=play.Controls;
+            Next=controls.IsNextEnabled;Prev=controls.IsPreviousEnabled;Seek=controls.IsPlaybackPositionEnabled;
+            Toggle=controls.IsPlayPauseToggleEnabled||controls.IsPauseEnabled||controls.IsPlayEnabled;
+            Playing=play.PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            rate=play.PlaybackRate??1;
+            var time=session.GetTimelineProperties();
+            Duration=Math.Max(0,time.EndTime.TotalSeconds);
+            Position=time.Position.TotalSeconds;stamp=time.LastUpdatedTime.UtcDateTime;
+            if(stamp.Year<2000)stamp=DateTime.UtcNow;
+            var meta=await Wait(session.TryGetMediaPropertiesAsync());
+            string src=session.SourceAppUserModelId;
+            if(!Core.C.Media){Clear();return;}
+            if(meta.Title!=Title||meta.Artist!=Artist||Source!=src){
+                Title=meta.Title;Artist=meta.Artist;Source=src;
+                await ReadArt(meta.Thumbnail);
+            }
+        }catch(Exception e){Core.Error(e);manager=null;Clear();}
+        finally{busy=false;if(previous!=Title+Artist+Source+Count+Next+Prev+Toggle)Core.MediaChanged();}
+    }
+    public static void Cycle(){if(Count<2)return;manual=true;Index=(Index+1)%Count;Refresh();}
+    public static void Clear(){Title=Artist=Source="";Cover=null;Hue=null;Playing=Seek=Next=Prev=Toggle=false;Count=0;Duration=Position=0;session=null;}
+    public static async void Control(int action,double seconds=0){
+        if(session==null)return;
+        try{
+            var caps=session.GetPlaybackInfo().Controls;
+            var op=action==2?session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(seconds).Ticks):
+                action==1?session.TrySkipNextAsync():action==-1?session.TrySkipPreviousAsync():
+                caps.IsPlayPauseToggleEnabled?session.TryTogglePlayPauseAsync():Playing?session.TryPauseAsync():session.TryPlayAsync();
+            if(!await Wait(op))Core.Toast(Core.L("Oynatıcı desteklemiyor","Unsupported control"));
+            Refresh();
+        }catch(Exception ex){Core.Error(ex);}
+    }
+}
+class Wave:FrameworkElement {
+    double phase,amp;
+    public Wave(){
+        Height=22;ToolTip=Core.L("Dekoratif dalga • Konuma atla","Decorative wave • Seek");
+        MouseLeftButtonDown+=delegate{if(Music.Seek&&Music.Duration>0)CaptureMouse();};
+        MouseMove+=delegate{if(IsMouseCaptured)InvalidateVisual();};
+        MouseLeftButtonUp+=delegate{if(IsMouseCaptured){double target=Fraction();ReleaseMouseCapture();Music.Control(2,target*Music.Duration);}};
+        IsVisibleChanged+=delegate{Update();};
+        Unloaded+=delegate{CompositionTarget.Rendering-=Frame;};
+    }
+    double Fraction(){return Math.Min(1,Math.Max(0,System.Windows.Input.Mouse.GetPosition(this).X/ActualWidth));}
+    public void Update(){
+        CompositionTarget.Rendering-=Frame;
+        if(IsVisible&&!Core.C.Reduced&&(Music.Playing||amp>.1))CompositionTarget.Rendering+=Frame;
+        InvalidateVisual();
+    }
+    double last;
+    void Frame(object sender,EventArgs e){
+        double now=((RenderingEventArgs)e).RenderingTime.TotalSeconds;
+        if(Core.Low&&now-last<.04)return;
+        last=now;phase=now*5; amp=Music.Playing?3.6:amp*.85;
+        if(amp<.1)CompositionTarget.Rendering-=Frame;
+        InvalidateVisual();
+    }
+    protected override void OnRender(DrawingContext dc){
+        double w=ActualWidth;double x=IsMouseCaptured?Fraction()*w:Music.Duration>0?w*Music.Current/Music.Duration:0;
+        dc.DrawRectangle(Brushes.Transparent,null,new Rect(RenderSize));
+        dc.DrawLine(new Pen(Surface.B("#638996AC"),3),new Point(Math.Min(w,x+5),11),new Point(w,11));
+        var g=new StreamGeometry();
+        using(var c=g.Open()){
+            c.BeginFigure(new Point(0,11),false,false);
+            for(int i=1;i<=x;i+=2)c.LineTo(new Point(i,11+Math.Sin(i*.235-phase)*amp),true,false);
+        }
+        dc.DrawGeometry(null,new Pen(Music.Hue??Surface.B("#7CE7D5"),3){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round},g);
+        if(Music.Duration>0)dc.DrawRoundedRectangle(Core.C.Theme==4?Brushes.Black:Brushes.White,null,new Rect(x-2,4,4,14),2,2);
+    }
+}
+}

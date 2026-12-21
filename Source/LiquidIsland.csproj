@@ -1,0 +1,17 @@
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>LiquidIsland</AssemblyName>
+    <RootNamespace>Liquid</RootNamespace>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <F>$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319</F>
+    <M>$(SystemRoot)\System32\WinMetadata</M>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs"/>
+    <Refs Include="$(F)\Microsoft.CSharp.dll;$(F)\WPF\WindowsBase.dll;$(F)\WPF\PresentationFramework.dll;$(F)\WPF\PresentationCore.dll;$(F)\System.Xaml.dll;$(F)\System.Runtime.dll;$(F)\System.Runtime.InteropServices.WindowsRuntime.dll;$(F)\System.Web.Extensions.dll;$(F)\System.Windows.Forms.dll;$(F)\System.Drawing.dll;$(F)\System.Management.dll;$(M)\Windows.Foundation.winmd;$(M)\Windows.Media.winmd;$(M)\Windows.Storage.winmd;$(M)\Windows.ApplicationModel.winmd;$(M)\Windows.UI.winmd"/>
+  </ItemGroup>
+  <Target Name="Build">
+    <Csc Sources="@(Compile)" References="@(Refs)" TargetType="winexe" Platform="x64" CodePage="65001" Optimize="true" Win32Manifest="app.manifest" Win32Icon="Liquid.ico" OutputAssembly="..\LiquidIsland.exe"/>
+  </Target>
+</Project>

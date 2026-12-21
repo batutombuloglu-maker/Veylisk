@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 256" width="1080" height="256" role="img" aria-label="Liquid Island 0.5.0">
+ <defs>
+  <linearGradient id="bg" x2="1" y2=".4"><stop stop-color="#0a1121"/><stop offset="1" stop-color="#1b2744"/></linearGradient>
+  <linearGradient id="mark" x2=".8" y2="1"><stop stop-color="#66f5d4"/><stop offset="1" stop-color="#8695ff"/></linearGradient>
+  <linearGradient id="line"><stop stop-color="#60cffe" stop-opacity="0"/><stop offset=".6" stop-color="#63ebda"/><stop offset="1" stop-color="#9f85ff"/></linearGradient>
+  <radialGradient id="bloom"><stop stop-color="#385c9e" stop-opacity=".62"/><stop offset="1" stop-color="#263768" stop-opacity="0"/></radialGradient>
+  <clipPath id="edge"><rect width="1080" height="256" rx="24"/></clipPath>
+ </defs>
+ <g clip-path="url(#edge)">
+  <rect width="1080" height="256" fill="url(#bg)"/>
+  <ellipse cx="863" cy="104" rx="370" ry="231" fill="url(#bloom)"/>
+  <g fill="none" stroke="url(#line)">
+   <path opacity="0.22" d="M 500 166 C 685 332 808 -22 1090 83"/><path opacity="0.26" d="M 500 171 C 685 323 808 -3 1090 92"/><path opacity="0.30" d="M 500 176 C 685 314 808 16 1090 101"/><path opacity="0.35" d="M 500 181 C 685 305 808 35 1090 110"/><path opacity="0.39" d="M 500 186 C 685 296 808 54 1090 119"/><path opacity="0.43" d="M 500 191 C 685 287 808 73 1090 128"/><path opacity="0.47" d="M 500 196 C 685 278 808 92 1090 137"/><path opacity="0.51" d="M 500 201 C 685 269 808 111 1090 146"/><path opacity="0.56" d="M 500 206 C 685 260 808 130 1090 155"/><path opacity="0.60" d="M 500 211 C 685 251 808 149 1090 164"/><path opacity="0.64" d="M 500 216 C 685 242 808 168 1090 173"/><path opacity="0.68" d="M 500 221 C 685 233 808 187 1090 182"/><path opacity="0.72" d="M 500 226 C 685 224 808 206 1090 191"/><path opacity="0.77" d="M 500 231 C 685 215 808 225 1090 200"/><path opacity="0.81" d="M 500 236 C 685 206 808 244 1090 209"/><path opacity="0.85" d="M 500 241 C 685 197 808 263 1090 218"/>
+  </g>
+  <g font-family="Segoe UI,Arial,sans-serif" fill="#f5f8ff">
+   <text x="58" y="59" font-size="15" letter-spacing="3" font-weight="600" fill="#8aeddc">WINDOWS  /  X64</text>
+   <text x="54" y="140" font-size="70" font-weight="700" letter-spacing="-2">Liquid Island</text>
+   <text x="58" y="197" font-size="25" fill="#d7e2f7">A desktop capsule and dock</text>
+   <rect x="857" y="39" width="165" height="43" rx="21" fill="#11203d" stroke="#597298"/>
+   <circle cx="883" cy="61" r="5" fill="#70e7d5"/>
+   <text x="945" y="67" font-size="18" text-anchor="middle" font-weight="600">v0.5.0</text>
+  </g>
+ </g>
+</svg>

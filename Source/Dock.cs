@@ -1,0 +1,207 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+namespace Liquid {
+class Dock:Surface {
+    List<TaskItem> tasks=new List<TaskItem>();
+    List<Button> buttons=new List<Button>();
+    List<string> order=new List<string>();
+    string signature="";
+    TextBlock hour,date,power,media;
+    Button network;
+    StackPanel track;
+    Preview preview;
+    DispatcherTimer hover,exit;
+    double length=340,extra;
+    IntPtr front;
+    bool vertical {get{return C.Side!=0;}}
+    public Dock():base("Dock"){
+        MouseLeave+=delegate{Grow(-1);Dismiss();};
+        AllowDrop=true;
+        DragOver+=delegate(object o,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop))e.Effects=DragDropEffects.Copy;};
+        Drop+=delegate(object o,DragEventArgs e){
+            var files=e.Data.GetData(DataFormats.FileDrop) as string[];
+            if(files!=null)foreach(string f in files)if(Shell.Local(f)&&(f.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)||f.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))&&!C.Pins.Contains(f,StringComparer.OrdinalIgnoreCase))Pin(f);
+        };
+        Scan();
+    }
+    public void Scan(){
+        var next=Shell.Windows();var fg=Shell.GetForegroundWindow();
+        string id=string.Join("|",next.OrderBy(x=>x.H.ToInt64()).Select(x=>x.H+x.Key));
+        tasks=next;
+        if(id!=signature||fg!=front||track==null){signature=id;front=fg;Build();}
+    }
+    public void Pin(string path){
+        if(C.Pins.Contains(path,StringComparer.OrdinalIgnoreCase))C.Pins.RemoveAll(x=>string.Equals(x,path,StringComparison.OrdinalIgnoreCase));
+        else if(C.Pins.Count<50)C.Pins.Add(path);
+        Core.Save();Build();
+    }
+    public void Position(bool motion){
+        var a=WorkArea.DockBounds;double gap=C.Edge?0:C.BarGap,thick=56+extra*.55;
+        Edge=C.Edge?(vertical?C.Side+2:2):0;Radius=C.Edge?19:32;
+        var n=Math.Min(length+extra,Math.Max(120,(vertical?a.Height:a.Width)-12));
+        double x=vertical?(C.Side==1?a.Left+gap:a.Right-gap-thick):a.Left+(a.Width-n)*.5+Core.Shift;
+        double y=vertical?a.Top+(a.Height-n)*.5+Core.Shift:a.Bottom-gap-thick;
+        Place(x,y,vertical?thick:n,vertical?n:thick,motion?170:0);ClipPane();
+    }
+    void Grow(int index){
+        if(C.Reduced||C.Zoom==0)return;
+        double zoom=C.Zoom/100d;
+        for(int j=0;j<buttons.Count;j++){
+            int distance=Math.Abs(index-j);
+            double factor=1+(index<0||distance>2?0:zoom*(distance==0?1:distance==1?.45:.13));
+            var s=(ScaleTransform)buttons[j].RenderTransform;
+            foreach(var p in new[]{ScaleTransform.ScaleXProperty,ScaleTransform.ScaleYProperty}){
+                double from=(double)s.GetValue(p);s.BeginAnimation(p,new DoubleAnimation(from,factor,TimeSpan.FromMilliseconds(135)){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
+            }
+            Panel.SetZIndex(buttons[j],index==j?3:1);
+        }
+        double n=index<0?0:zoom*47;
+        if(n!=extra){extra=n;Position(true);}
+    }
+    int section;
+    void Push(FrameworkElement e,double size){
+        if(C.HiddenSections.Contains(section))return;
+        e.Tag=section;
+        if(vertical){e.Height=size;e.Width=46;}else e.Width=size;
+        length+=size;track.Children.Add(e);
+    }
+    void Divide(){Push(new Border{Background=B("#4F9CAEC6"),Margin=vertical?new Thickness(10,5,10,5):new Thickness(5,10,5,10),Height=vertical?1:24,MaxHeight=vertical?1:24,MaxWidth=vertical?24:1},11);}
+    public void Build(){
+        if(hover!=null)hover.Stop();
+        Body.Children.Clear();buttons.Clear();extra=0;length=23;
+        track=new StackPanel{Orientation=vertical?Orientation.Vertical:Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
+        var logo=new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,0H10V10H0Z M12,0H22V10H12Z M0,12H10V22H0Z M12,12H22V22H12Z"),Fill=ink};
+        var start=Btn(logo,L("Başlat","Start"),Core.Launch,43,42);
+        start.ContextMenu=Menu(Item(L("Ayarlar","Settings"),Core.OpenSettings),Item(L("Masaüstünü göster","Show desktop"),delegate{Shell.Keys(91,68);}),Item(L("Çıkış","Exit"),Core.Quit));
+        section=0;Push(start,43);
+        var keys=tasks.Select(x=>x.Key).Distinct().ToList();
+        order.RemoveAll(k=>!keys.Contains(k));foreach(var k in keys)if(!order.Contains(k))order.Add(k);
+        var all=C.Pins.Select(x=>x.ToLowerInvariant()).Concat(order).Distinct().ToArray();
+        var available=(vertical?Core.Area.Height:Core.Area.Width)-450;
+        int limit=Math.Max(2,(int)(available/47));
+        foreach(var key in all.Take(limit)){section=C.Pins.Contains(key,StringComparer.OrdinalIgnoreCase)?1:2;AppButton(key);}
+        section=2;
+        if(all.Length>limit){
+            var b=Glyph("\uE712",L("Diğer","More"),null);
+            b.ContextMenu=Menu(all.Skip(limit).Select(k=>Item(NameFor(k),delegate{Select(k);})).ToArray());
+            b.Click+=delegate{b.ContextMenu.IsOpen=true;};Push(b,38);
+        }
+        section=3;
+        if(C.Media&&Music.Source!=""){
+            Divide();
+            Push(Btn(Art(Music.Cover,30),Music.Title,delegate{Core.Top.Open(0,true);}),37);
+            media=G(Music.Playing?"\uE769":"\uE768",13);
+            if(Music.Toggle)Push(Btn(media,L("Oynat / Duraklat","Play / Pause"),delegate{Music.Control(0);}),25);
+            Divide();
+        }
+        section=4;
+        Push(Glyph("\uE70E",L("Sistem tepsisine odaklan","Focus system tray"),delegate{Shell.Keys(91,66);}),27);
+        section=5;network=Glyph("\uE774",L("Ağ","Network"),delegate{Shell.Run("ms-settings:network-status");});
+        Push(network,29);
+        section=6;var audio=Glyph("\uE767",L("Ses • Tekerlekle değiştir","Volume • Scroll to change"),delegate{Core.Top.Open(4,true);});
+        audio.MouseWheel+=delegate(object o,MouseWheelEventArgs e){Sound.Wheel(e.Delta);};
+        audio.MouseRightButtonUp+=delegate{Sound.Change(-1,false,true);};Push(audio,32);
+        section=7;power=T(Stats.Power,11,1,true);
+        if(Stats.Power!="")Push(Btn(power,L("Pil","Battery"),delegate{Shell.Run("ms-settings:batterysaver");}),40);
+        section=8;hour=T(Core.Clock,vertical?10:13,1,true);date=T(Core.Date,11,.8);
+        hour.TextAlignment=date.TextAlignment=TextAlignment.Center;
+        Push(Btn(Col(hour,date),L("Takvim","Calendar"),delegate{Core.Top.Open(2,true);}),vertical?45:74);
+        section=9;Push(Glyph("\uEA8F",L("Windows bildirimleri","Windows notifications"),delegate{Shell.Keys(91,(byte)(Environment.OSVersion.Version.Build>=22000?78:65));}),33);
+        section=10;Push(Btn(new Border{Width=3,Height=18,CornerRadius=new CornerRadius(2),Background=mist},L("Masaüstünü göster","Show desktop"),delegate{Shell.Keys(91,68);}),14);
+        var sorted=track.Children.Cast<FrameworkElement>().OrderBy(e=>C.Sections.IndexOf((int)e.Tag)).ToArray();
+        track.Children.Clear();foreach(var e in sorted)track.Children.Add(e);
+        if(sorted.Length==0){section=0;track.Children.Add(Glyph("\uE713",L("Ayarlar","Settings"),Core.OpenSettings));length=65;}
+        Body.Children.Add(new Viewbox{Child=track,StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(6,3,6,3)});
+        Position(IsLoaded);Tick();
+    }
+    string NameFor(string k){
+        var t=tasks.FirstOrDefault(a=>a.Key==k);return t==null?Path.GetFileNameWithoutExtension(k):t.Title;
+    }
+    void Select(string key){
+        var list=tasks.Where(t=>t.Key==key).ToList();
+        if(list.Count==0){if(Shell.Local(key))Shell.Run(key);return;}
+        var target=list.Count>1&&list[0].H==Shell.GetForegroundWindow()?list[1]:list[0];
+        Shell.Switch(target.H,list.Count==1);
+    }
+    void AppButton(string k){
+        var list=tasks.Where(t=>t.Key==k).ToArray();
+        var active=list.Any(t=>t.H==front);
+        var img=Shell.Icon(k);var content=new Grid();
+        content.Children.Add(img==null?(UIElement)G("\uE737",25):new Image{Source=img,Width=30,Height=30});
+        content.Height=41;content.Width=40;
+        if(list.Length>0)content.Children.Add(new Border{Height=3,Width=active?17:5,Background=active?accent:ink,CornerRadius=new CornerRadius(3),VerticalAlignment=VerticalAlignment.Bottom});
+        int index=buttons.Count;
+        var b=Btn(content,NameFor(k),delegate{HidePreview();Select(k);},46,44,active);
+        if(!C.NoPreview&&list.Length>0)b.ToolTip=null;
+        b.RenderTransformOrigin=new Point(.5,.5);b.RenderTransform=new ScaleTransform();
+        bool pinned=C.Pins.Contains(k,StringComparer.OrdinalIgnoreCase);
+        b.ContextMenu=Menu(!Shell.Local(k)?null:Item(pinned?L("Sabitlemeyi kaldır","Unpin"):L("Sabitle","Pin"),delegate{Pin(k);}),
+            !Shell.Local(k)?null:Item(L("Yeni pencere","New window"),delegate{Shell.Run(k);}),
+            list.Length==0?null:Item(L("Pencereyi kapat","Close window"),delegate{Shell.Close(list[0].H);}));
+        b.MouseEnter+=delegate{
+            Grow(index);if(hover!=null)hover.Stop();
+            if(!C.NoPreview&&list.Length>0)hover=Later(420,delegate{if(b.IsMouseOver&&!b.ContextMenu.IsOpen){HidePreview();preview=new Preview(this,list,b);preview.Show();}});
+        };
+        b.MouseLeave+=delegate{Dismiss();Grow(-1);};
+        b.DragEnter+=delegate(object o,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop)&&list.Length>0)Shell.Switch(list[0].H,false);};
+        if(pinned){
+            Point down=new Point();
+            b.PreviewMouseLeftButtonDown+=delegate(object o,MouseButtonEventArgs e){down=e.GetPosition(this);};
+            b.PreviewMouseMove+=delegate(object o,MouseEventArgs e){if(b.IsPressed&&(e.GetPosition(this)-down).Length>8){b.ReleaseMouseCapture();DragDrop.DoDragDrop(b,new DataObject("Liquid.Pin",k),DragDropEffects.Move);}};
+            b.AllowDrop=true;
+            b.Drop+=delegate(object o,DragEventArgs e){
+                var from=e.Data.GetData("Liquid.Pin") as string;
+                int i=C.Pins.FindIndex(x=>string.Equals(x,from,StringComparison.OrdinalIgnoreCase));
+                if(i<0)return;int j=C.Pins.FindIndex(x=>string.Equals(x,k,StringComparison.OrdinalIgnoreCase));
+                var p=C.Pins[i];C.Pins.RemoveAt(i);C.Pins.Insert(j,p);Core.Save();Build();e.Handled=true;
+            };
+        }
+        buttons.Add(b);Push(b,47);
+    }
+    public void Tick(){
+        if(hour==null)return;
+        hour.Text=Core.Clock;date.Text=Core.Date;
+        if(power.Text!=Stats.Power&&(power.Text==""||Stats.Power=="")){Build();return;}
+        power.Text=Stats.Power;
+        ((TextBlock)network.Content).Opacity=Stats.Online?1:.45;
+        if(media!=null)media.Text=Music.Playing?"\uE769":"\uE768";
+        if(preview!=null&&!preview.IsMouseOver&&!IsMouseOver)Dismiss();
+    }
+    public void Dismiss(){if(exit!=null)exit.Stop();exit=Later(300,delegate{if(preview!=null&&!preview.IsMouseOver)HidePreview();});}
+    public void HidePreview(){if(hover!=null)hover.Stop();if(preview!=null){preview.Close();preview=null;}}
+}
+class Preview:Surface {
+    List<IntPtr> tokens=new List<IntPtr>();
+    public Preview(Dock dock,TaskItem[] tasks,Button owner):base("Preview"){
+        AllowsTransparency=false;Background=B("#172334");Radius=19;
+        int cols=Math.Min(tasks.Length,Math.Max(1,(int)((Core.Area.Width-36)/214)));
+        int rows=Math.Min((tasks.Length+cols-1)/cols,Math.Max(1,(int)((Core.Area.Height-110)/158)));
+        double w=214*cols+16,h=158*rows+16;
+        Point p=owner.PointToScreen(new Point(0,0));
+        double x=C.Side==0?p.X/Scale-w*.5+23:C.Side==1?dock.Left+dock.Width+8:dock.Left-w-8;
+        double y=C.Side==0?dock.Top-h-10:p.Y/Scale-h*.5;
+        Place(Math.Max(Core.Area.Left,Math.Min(x,Core.Area.Right-w)),Math.Max(Core.Area.Top,Math.Min(y,Core.Area.Bottom-h)),w,h);
+        var canvas=new Canvas();Body.Children.Add(canvas);
+        int i=0;
+        foreach(var task in tasks.Take(cols*rows)){
+            var t=task;int a=12+i%cols*214,b=10+i/cols*158;
+            var label=T(t.Title,12,1,true);label.Width=160;
+            var close=Glyph("\uE711",L("Kapat","Close"),delegate{Shell.Close(t.H);dock.HidePreview();},34,30);
+            var head=Row(label,close);Canvas.SetLeft(head,a+6);Canvas.SetTop(head,b);canvas.Children.Add(head);
+            var view=Btn(G("\uE737"),t.Title,delegate{Shell.Switch(t.H,false);dock.HidePreview();},206,117,true);
+            Canvas.SetLeft(view,a);Canvas.SetTop(view,b+32);canvas.Children.Add(view);
+            Loaded+=delegate{var token=Shell.Thumb(Handle,t.H,(int)((a+4)*Scale),(int)((b+36)*Scale),(int)(198*Scale),(int)(109*Scale));if(token!=IntPtr.Zero)tokens.Add(token);};i++;
+        }
+        MouseLeave+=delegate{dock.Dismiss();};
+        Closed+=delegate{foreach(var id in tokens)Shell.DwmUnregisterThumbnail(id);};
+    }
+}
+}

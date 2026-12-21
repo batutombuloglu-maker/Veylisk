@@ -1,0 +1,171 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Microsoft.Win32;
+namespace Liquid {
+class Preferences:Surface {
+    int section;
+    StackPanel list;
+    ScrollViewer current;
+    public Preferences():base("Settings",false){
+        var a=Core.Area;
+        double w=Math.Min(744,a.Width-22),h=Math.Min(541,a.Height-26);
+        Place(a.Left+(a.Width-w)/2,a.Top+(a.Height-h)/2,w,h);
+        Density=222;Radius=28;Select(0);
+    }
+    public void Select(int page){
+        section=page;Body.Children.Clear();
+        var pageNames=new[]{L("Görünüm","Appearance"),"Dynamic Island",L("Görev çubuğu","Taskbar"),L("Ses ve medya","Audio & media"),L("Widget’lar","Widgets"),L("Sistem","System"),L("Gizlilik","Privacy")};
+        string[] glyphs={"\uE790","\uE91B","\uE737","\uE8D6","\uECA5","\uE770","\uE72E"};
+        var nav=Col();nav.VerticalAlignment=VerticalAlignment.Top;
+        for(int i=0;i<pageNames.Length;i++){
+            int k=i;var name=T(pageNames[k],14,i==section?1:.8,true);name.Width=121;
+            var icon=G(glyphs[i],16);if(i==section)icon.Foreground=accent;
+            var b=Btn(Row(icon,Island.Space(12),name),pageNames[k],delegate{Select(k);},179,43,i==section);
+            b.Margin=new Thickness(0,2,0,2);nav.Children.Add(b);
+        }
+        var rail=Col(nav,Island.Space(1,30),Btn(L("Uygulamadan çık","Exit Liquid Island"),"Ctrl + Alt + Q",delegate{Core.Quit();},179,38,true));
+        rail.VerticalAlignment=VerticalAlignment.Top;
+        var logo=T("Liquid Island",21,1,true);logo.Width=165;
+        var heading=T(pageNames[section],20,1,true);heading.Width=435;
+        var head=Row(G("\uE91B",21),Island.Space(10),logo,Island.Space(14),heading,Glyph("\uE711",L("Kapat","Close"),Close));
+        head.Background=Brushes.Transparent;head.MouseLeftButtonDown+=delegate{DragMove();};
+        list=Col();list.VerticalAlignment=VerticalAlignment.Top;
+        var scroller=Scroll(list);current=scroller;scroller.Height=412;scroller.Width=493;
+        var layout=Col(head,Island.Space(1,20),Row(rail,Island.Space(22),scroller));
+        Body.Children.Add(new Viewbox{Child=layout,StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(19)});
+        if(page==0){
+            var wrap=new WrapPanel{Width=465};
+            for(int i=0;i<Themes.Length;i++){
+                int j=i;
+                var swatch=new Border{Width=19,Height=19,CornerRadius=new CornerRadius(10),Background=B(i==10?C.Custom:Tints[i]),BorderBrush=B("#99FFFFFF"),BorderThickness=new Thickness(1)};
+                var text=T(Themes[i],13,1,true);text.Width=94;
+                var b=Btn(Row(swatch,Island.Space(9),text),Themes[i],delegate{
+                    if(j==10){
+                        using(var d=new System.Windows.Forms.ColorDialog{FullOpen=true}){
+                            if(d.ShowDialog()!=System.Windows.Forms.DialogResult.OK)return;
+                            C.Custom="#"+d.Color.R.ToString("X2")+d.Color.G.ToString("X2")+d.Color.B.ToString("X2");
+                        }
+                    }
+                    C.Theme=j;Changed();
+                },146,43,true);b.Margin=new Thickness(4);if(i==C.Theme)b.Background=B("#605CA7E1");wrap.Children.Add(b);
+            }
+            list.Children.Add(wrap);
+            Range(L("Cam opaklığı","Glass opacity"),60,255,C.Opacity,x=>C.Opacity=x);
+            Choice(L("Bulanıklık","Blur"),new[]{L("Kapalı","Off"),"Glass","Acrylic"},C.Blur,x=>C.Blur=x);
+            Switch(L("Hareketi azalt","Reduce motion"),C.Reduced,x=>C.Reduced=x);
+            Switch(L("OLED koruması","OLED care"),C.Oled,x=>C.Oled=x);
+        }
+        if(page==1){
+            Choice(L("Konum","Placement"),new[]{L("Üst","Top"),L("Sol","Left"),L("Sağ","Right")},C.Anchor,x=>C.Anchor=x);
+            Choice(L("Biçim","Shape"),new[]{"Island","Notch","Slim",L("Gizli","Hidden")},C.Mode,x=>C.Mode=x);
+            Range(L("Genişlik","Width"),170,460,C.Width,x=>C.Width=x);
+            Range(L("Yükseklik","Height"),30,64,C.Height,x=>C.Height=x);
+            Range(L("Köşe yarıçapı","Corner radius"),4,40,C.Radius,x=>C.Radius=x);
+            Range(L("Üst boşluk","Top gap"),0,60,C.Gap,x=>C.Gap=x);
+            Switch(L("Kompakt görünümde pil","Battery in compact view"),!C.NoBattery,x=>C.NoBattery=!x);
+            Switch(L("12 saat biçimi","12 hour clock"),C.Clock12,x=>C.Clock12=x);
+            Choice(L("Tam ekran","Fullscreen"),new[]{L("Koru","Keep"),L("Gizle","Hide"),L("İnce panel","Strip")},C.Game,x=>C.Game=x);
+        }
+        if(page==2){
+            Switch(L("Liquid Dock göster","Show Liquid Dock"),!C.NoDock,x=>C.NoDock=!x);
+            Switch(L("Windows çubuğunu otomatik gizle","Auto-hide Windows taskbar"),Recovery.Active,x=>{
+                if(!x)Recovery.Restore();
+                else if(MessageBox.Show(L("Windows otomatik gizleme ayarı geçici olarak değişecek. İkinci LiquidIsland işlemi kapanışta ayarı geri yükler. Devam edilsin mi?","Temporarily change Windows auto-hide? A second LiquidIsland process restores it on exit."),"Liquid Island",MessageBoxButton.YesNo)==MessageBoxResult.Yes){C.NoDock=false;Recovery.Start();}
+            });
+            Choice(L("Konum","Position"),new[]{L("Alt","Bottom"),L("Sol","Left"),L("Sağ","Right")},C.Side,x=>C.Side=x);
+            Switch("Notch",C.Edge,x=>C.Edge=x);
+            Range(L("Boşluk","Gap"),0,60,C.BarGap,x=>C.BarGap=x);
+            Range(L("Büyütme %","Magnification %"),0,80,C.Zoom,x=>C.Zoom=x);
+            Switch(L("Canlı önizlemeler","Live previews"),!C.NoPreview,x=>C.NoPreview=!x);
+            Switch(L("Windows Başlat menüsü","Native Start"),C.Native,x=>C.Native=x);
+            Info(L("Bölüm sırası ve görünürlük","Section order and visibility"));
+            string[] titles={L("Başlat","Start"),L("Sabitlenenler","Pinned"),L("Açık pencereler","Running"),L("Müzik","Music"),L("Tepsi","Tray"),L("Ağ","Network"),L("Ses","Volume"),L("Pil","Battery"),L("Saat","Clock"),L("Bildirimler","Notifications"),L("Masaüstü","Desktop")};
+            foreach(int id in C.Sections.ToArray()){
+                int s=id,index=C.Sections.IndexOf(s);
+                var text=T(titles[s],14,1,true);text.Width=244;
+                var up=Glyph("\uE70E",L("Önce","Earlier"),delegate{C.Sections.Remove(s);C.Sections.Insert(index-1,s);Changed();});
+                up.IsEnabled=index!=0;
+                var down=Glyph("\uE70D",L("Sonra","Later"),delegate{C.Sections.Remove(s);C.Sections.Insert(index+1,s);Changed();});
+                down.IsEnabled=index!=10;
+                bool off=C.HiddenSections.Contains(s);
+                var show=Btn(off?L("Gizli","Hidden"):L("Görünür","Visible"),titles[s],delegate{if(off)C.HiddenSections.Remove(s);else C.HiddenSections.Add(s);Changed();},90,32,true);
+                list.Children.Add(Tile(Row(text,up,down,show),455,48));
+            }
+            ActionRow(L("Çubuğu geri getir","Restore taskbar"),delegate{Recovery.Restore();Changed();});
+        }
+        if(page==3){
+            Switch(L("Windows medya oturumları","Windows media sessions"),C.Media,x=>C.Media=x);
+            Switch(L("Mikrofon kısayolu  ·  Ctrl + Alt + M","Microphone  ·  Ctrl + Alt + M"),C.MicKey,x=>C.MicKey=x);
+            Info(L("Dalga dekoratiftir. Yerel eşzamanlı şarkı sözleri için çalan parçanın LRC düğmesini kullan.","The wave is decorative. Use LRC on the current track to load synchronized lyrics."));
+            ActionRow(L("Giriş ve çıkış cihazları","Input and output devices"),delegate{Shell.Run("ms-settings:sound");});
+            ActionRow(L("Ses karıştırıcısı","Volume mixer"),delegate{Shell.Run("ms-settings:apps-volume");});
+        }
+        if(page==4){
+            var note=Field(C.Note,449);note.MaxLength=1200;note.Height=66;note.AcceptsReturn=true;note.TextWrapping=TextWrapping.Wrap;
+            note.TextChanged+=delegate{C.Note=note.Text;};note.LostFocus+=delegate{Core.Save();};
+            Info(L("Hızlı not","Quick note"));list.Children.Add(note);
+            ActionRow(L("Gizli widget’ları göster","Show hidden widgets"),delegate{foreach(var w in C.Widgets)w.Hidden=false;Changed();});
+            Info(L("Sürükle, tekerlekle boyutlandır, sağ tıkla ve kilitle.","Drag to move, scroll to resize, right-click to lock."));
+            var wpanel=new WrapPanel{Width=462};
+            for(int i=0;i<Widget.Names.Length;i++){
+                int j=i;var b=Btn("+  "+Widget.Label(j),Widget.Label(j),delegate{Core.Add(new WidgetData{Kind=j,X=Core.Area.Left+35+18*(Core.Widgets.Count%6),Y=Core.Area.Top+100+38*(Core.Widgets.Count%7)});},145,38,true);
+                b.Margin=new Thickness(3);wpanel.Children.Add(b);
+            }
+            list.Children.Add(wpanel);
+        }
+        if(page==5){
+            Switch("English",C.English,x=>C.English=x);
+            Choice(L("Performans","Performance"),new[]{L("Ekonomik","Eco"),L("Dengeli","Balanced"),L("Kalite","Quality")},C.Quality,x=>C.Quality=x);
+            var screens=System.Windows.Forms.Screen.AllScreens;
+            Choice(L("Ekran","Display"),new[]{L("Ana","Primary")}.Concat(Enumerable.Range(1,screens.Length).Select(x=>x.ToString())).ToArray(),C.Screen,x=>C.Screen=x);
+            string shortcut=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"LiquidIsland.lnk");
+            Switch(L("Windows ile başlat","Start with Windows"),File.Exists(shortcut),x=>{
+                if(x){dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));dynamic link=shell.CreateShortcut(shortcut);link.TargetPath=Core.Binary;link.Save();}
+                else if(File.Exists(shortcut))File.Delete(shortcut);
+            });
+            ActionRow(L("Ayarları dışa aktar","Export settings"),delegate{
+                var d=new SaveFileDialog{Filter="JSON|*.json",FileName="LiquidIsland.json"};
+                if(d.ShowDialog()==true){Core.Save();File.Copy(Core.Settings,d.FileName,true);}
+            });
+            ActionRow(L("Ayarları içe aktar","Import settings"),delegate{
+                var d=new OpenFileDialog{Filter="JSON|*.json"};
+                if(d.ShowDialog()==true)try{var p=Core.Read(d.FileName);if(MessageBox.Show(L("Yalnızca güvendiğin dosyaları aç. Sabitlenmiş uygulamalar ve not değişecek.","Use trusted profiles only. Replace pins and note?"),"Liquid Island",MessageBoxButton.OKCancel)==MessageBoxResult.OK){C.MicKey=false;Core.C=p;Changed();}}catch{MessageBox.Show(L("Geçersiz dosya","Invalid file"));}
+            });
+            ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Liquid Island",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Changed();}});
+        }
+        if(page==6){
+            Info("Liquid Island    0.5   /   Windows x64");
+            Info(L("Hesap, telemetri, ekran yakalama veya pano dinleme yok. Not, görevler, sabitlenen yollar ve tercihler yerel JSON dosyasındadır.","No account, telemetry, screen capture or clipboard monitoring. Notes, tasks, pins and preferences are stored in local JSON."));
+            Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Alt + Q    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Alt + Q    Restore and exit"));
+            ActionRow(L("Yerel veri klasörünü aç","Open local data"),delegate{Shell.Run(Core.Dir);});
+            ActionRow(L("Windows çubuğunu geri getir ve çık","Restore taskbar and exit"),Core.Quit);
+        }
+    }
+    void Info(string value){var t=T(value,14,.84);t.Width=435;t.TextWrapping=TextWrapping.Wrap;t.Margin=new Thickness(9);list.Children.Add(t);}
+    void ActionRow(string text,Action a){var b=Btn(text,text,a,455,40,true);b.Margin=new Thickness(4);list.Children.Add(b);}
+    void Changed(){double y=current==null?0:current.VerticalOffset;Core.Apply();Paint();Select(section);if(y>0)current.ScrollToVerticalOffset(y);}
+    void Switch(string title,bool state,Action<bool> act){
+        var t=T(title,14,1,true);t.Width=340;
+        var btn=Btn(state?L("Açık","On"):L("Kapalı","Off"),title,delegate{act(!state);Changed();},82,30,true);if(state)btn.Background=B("#7654AAAB");
+        list.Children.Add(Tile(Row(t,btn),455,47));
+    }
+    void Choice(string title,string[] values,int index,Action<int> act){
+        var t=T(title,14,1,true);t.Width=142;var row=Row(t);
+        for(int i=0;i<values.Length;i++){int n=i;var b=Btn(values[i],title,delegate{act(n);Changed();},281d/values.Length,30);
+            if(index==i)b.Background=B("#7055AAB4");row.Children.Add(b);}
+        list.Children.Add(Tile(row,455,48));
+    }
+    void Range(string title,int min,int max,int value,Action<int> act){
+        var t=T(title,14,1,true);t.Width=162;var v=T(value.ToString(),13,.8);v.Width=38;
+        var slider=new Slider{Width=211,Minimum=min,Maximum=max,Value=value,IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center};
+        slider.ValueChanged+=delegate{int n=(int)slider.Value;act(n);v.Text=n.ToString();Core.Top.Layout(false);Core.Bar.Position(false);Core.Top.Paint();Core.Bar.Paint();};
+        slider.PreviewMouseLeftButtonUp+=delegate{Core.Apply();};slider.LostKeyboardFocus+=delegate{Core.Save();};
+        list.Children.Add(Tile(Row(t,slider,Island.Space(12),v),455,46));
+    }
+}
+}

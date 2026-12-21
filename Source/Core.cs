@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.IO;
+using System.Threading;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+using System.Windows.Interop;
+using System.Web.Script.Serialization;
+using Forms=System.Windows.Forms;
+using Microsoft.Win32;
+[assembly:System.Reflection.AssemblyTitle("Liquid Island")]
+[assembly:System.Reflection.AssemblyVersion("0.5.0.0")]
+namespace Liquid {
+public class Config {
+    public int Anchor=0;
+    public List<int> Sections=Enumerable.Range(0,11).ToList();
+    public List<int> HiddenSections=new List<int>();
+    public int Theme=0,Opacity=153,Blur=1,Mode=0,Side=0,Gap=8,BarGap=10,Radius=25,Width=244,Height=39,Zoom=36,Quality=1,Game=1,Screen=0;
+    public string Custom="#214956",Note="";
+    public bool English,Clock12,Oled,Reduced,Edge,Native,NoDock,NoPreview,NoBattery,MicKey;
+    public bool Media=true;
+    public List<string> Pins=new List<string>{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")};
+    public List<Reminder> Tasks=new List<Reminder>();
+    public List<WidgetData> Widgets=new List<WidgetData>();
+    public void Validate(){
+        if(Anchor<0||Anchor>2||Sections.Count!=11||!Sections.OrderBy(x=>x).SequenceEqual(Enumerable.Range(0,11))||HiddenSections==null)throw new InvalidDataException();
+        if(Theme<0||Theme>10||Opacity<60||Opacity>255||Blur<0||Blur>2||Mode<0||Mode>3||Side<0||Side>2||Gap<0||Gap>60||BarGap<0||BarGap>60||Radius<4||Radius>40||Width<170||Width>460||Height<30||Height>64||Zoom<0||Zoom>80||Quality<0||Quality>2||Game<0||Game>2||Screen<0||!System.Text.RegularExpressions.Regex.IsMatch(Custom,"^#[A-Fa-f0-9]{6}$"))throw new InvalidDataException();
+        Pins=Pins.Where(x=>Shell.Local(x)&&new[]{".lnk",".exe"}.Contains(Path.GetExtension(x).ToLowerInvariant())).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
+        Tasks=Tasks.Where(t=>t!=null&&!string.IsNullOrWhiteSpace(t.Text)&&t.Text.Length<=160&&t.Due>=0&&t.Due<DateTime.MaxValue.Ticks).Take(100).ToList();
+        Widgets=Widgets.Where(w=>w!=null&&w.Valid()).Take(30).ToList();
+    }
+}
+static class Core {
+    public static Config C=new Config();
+    public static string Dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LiquidIsland");
+    public static string Binary=Process.GetCurrentProcess().MainModule.FileName;
+    public static string Settings {get{return Path.Combine(Dir,"profile.json");}}
+    public static string L(string tr,string en){return C.English?en:tr;}
+    public static CultureInfo Culture {get{return CultureInfo.GetCultureInfo(L("tr-TR","en-US"));}}
+    public static string Clock {get{return DateTime.Now.ToString(C.Clock12?"h:mm tt":"HH:mm",Culture);}}
+    public static string Date {get{return DateTime.Now.ToString("d MMM",Culture);}}
+    public static bool Low {get{return C.Quality==0||C.Quality==1&&Stats.OnBattery;}}
+    public static Forms.Screen Monitor {get{var screens=Forms.Screen.AllScreens;return C.Screen==0||C.Screen>screens.Length?Forms.Screen.PrimaryScreen:screens[C.Screen-1];}}
+    static Rect Convert(System.Drawing.Rectangle r){double s=Surface.Scale;return new Rect(r.X/s,r.Y/s,r.Width/s,r.Height/s);}
+    public static Rect Bounds {get{return Convert(Monitor.Bounds);}}
+    public static Rect Area {get{return Convert(Monitor.WorkingArea);}}
+    public static Island Top;
+    public static Dock Bar;
+    public static Preferences Pref;
+    public static Launcher Start;
+    public static List<Widget> Widgets=new List<Widget>();
+    static Forms.NotifyIcon tray;
+    public static bool Testing,Quitting,Game;
+    static string error="";
+    public static void Error(Exception e){
+        try{string msg=e.GetType().Name+" "+e.StackTrace.Split('\n')[0];if(error==msg)return;error=msg;
+            var p=Path.Combine(Dir,"errors.log");
+            if(File.Exists(p)&&new FileInfo(p).Length>96000)File.Delete(p);
+            File.AppendAllText(p,DateTime.Now+" "+msg+Environment.NewLine);
+        }catch{}
+    }
+    public static Config Read(string path){
+        if(new FileInfo(path).Length>500000)throw new InvalidDataException();
+        var c=new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(path));c.Validate();return c;
+    }
+    public static void Save(){
+        try{
+            string tmp=Settings+".tmp";
+            File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
+            if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
+        }catch(Exception ex){Error(ex);}
+    }
+    public static void Toast(string s){if(Top!=null)Top.Toast(s);}
+    public static void MediaChanged(){if(Top!=null){Top.Rebuild();Bar.Build();foreach(var w in Widgets)w.Refresh();}}
+    public static void OpenSettings(){
+        if(Pref==null){Pref=new Preferences();Pref.Closed+=delegate{Pref=null;};Pref.Show();}
+        Pref.Activate();
+    }
+    public static void Launch(){
+        if(C.Native){Shell.Keys(0x5B);return;}
+        if(Start!=null){Start.Close();return;}
+        Start=new Launcher();Start.Closed+=delegate{Start=null;};Start.Show();Start.Activate();
+    }
+    public static void Add(WidgetData data){
+        if(C.Widgets.Count>=30)return;
+        C.Widgets.Add(data);ShowWidget(data); Save();
+    }
+    static void ShowWidget(WidgetData data){
+        var w=new Widget(data);Widgets.Add(w);if(!data.Hidden)w.Show();
+    }
+    public static void Apply(){
+        Save();
+        foreach(var w in Widgets)w.Close();
+        Widgets.Clear();foreach(var d in C.Widgets.ToArray())ShowWidget(d);
+        if(!C.Media)Music.Clear();
+        if(C.NoDock&&Recovery.Active)Recovery.Restore();
+        WorkArea.Sync();Bar.Paint();Bar.Build();Top.Paint();Top.Rebuild();Hotkeys();UpdateTray();Tick();
+    }
+    static void UpdateTray(){
+        if(tray==null)return;
+        var old=tray.ContextMenuStrip;var m=new Forms.ContextMenuStrip();
+        m.Items.Add(L("Ayarlar","Settings"),null,delegate{OpenSettings();});
+        m.Items.Add(L("Windows çubuğunu geri getir","Restore Windows taskbar"),null,delegate{Recovery.Restore();WorkArea.Release();Reposition();});
+        m.Items.Add(L("Çıkış","Exit"),null,delegate{Quit();});
+        tray.ContextMenuStrip=m;if(old!=null)old.Dispose();
+    }
+    static void Hotkeys(){
+        if(Testing)return;
+        Shell.UnregisterHotKey(Top.Handle,102);
+        if(C.MicKey&&!Shell.RegisterHotKey(Top.Handle,102,0x4003,77))Toast(L("Kısayol kullanımda","Shortcut in use"));
+    }
+    static IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){
+        if(msg==0x312){
+            if(w.ToInt32()==100)OpenSettings();
+            if(w.ToInt32()==101){Recovery.Restore();Quit();}
+            if(w.ToInt32()==102)Mic();
+        }
+        if(msg==126||msg==0x218||msg==26)Application.Current.Dispatcher.BeginInvoke(new Action(Reposition));
+        return IntPtr.Zero;
+    }
+    public static void Mic(){int n=Sound.Change(-1,true,true);Toast(n<0?L("Mikrofon yok","No microphone"):n==0?L("Mikrofon sessiz","Mic muted"):L("Mikrofon açık","Mic on"));}
+    static void Reposition(){
+        if(Quitting||Bar==null)return;
+        Top.Layout(false);Bar.Position(false);foreach(var w in Widgets)w.Locate();
+    }
+    static int tick;
+    public static int Shift;
+    static bool lastLow;
+    static int lastVolume=-1;
+    static void Tick(){
+        if(Quitting)return;
+        tick++;
+        bool game=C.Game!=0&&Shell.Full(Monitor);
+        if(game!=Game){Game=game;Top.Collapse();Bar.HidePreview();}
+        uint idle=C.Oled?Shell.Idle():0;
+        int offset=C.Oled?(int)((DateTime.Now.Ticks/TimeSpan.TicksPerMinute)%5)-2:0;
+        if(offset!=Shift){Shift=offset;Reposition();}
+        Top.Opacity=Bar.Opacity=idle>45?.48:C.Oled?.91:1;
+        Show(Top,(!Game||C.Game==2)&&idle<180);Show(Bar,!Game&&!C.NoDock&&idle<180);
+        if(tick%2==1){
+            Stats.Update();
+            if(!Game&&Top.IsVisible&&!Top.Expanded){
+                int volume=Sound.Change();
+                if(volume!=-1&&lastVolume!=-1&&volume!=lastVolume)Toast(Sound.Loud(volume));
+                lastVolume=volume;
+            }else lastVolume=-1;
+            if(lastLow!=Low){lastLow=Low;Top.Paint();Bar.Paint();}
+            if(C.Media&&(!Game||C.Game==2))Music.Refresh();
+            if(Bar.IsVisible)Bar.Scan();
+        }
+        Top.Tick();Bar.Tick();
+        foreach(var w in Widgets)if(w.IsVisible){w.ReturnToDesktop();w.Refresh();}
+    }
+    static void Show(Window w,bool visible){if(visible&&!w.IsVisible)w.Show();if(!visible&&w.IsVisible)w.Hide();}
+    public static void Quit(){
+        if(Quitting)return;Quitting=true;WorkArea.Release();Save();Recovery.Restore();
+        if(tray!=null)tray.Dispose();Application.Current.Shutdown();
+    }
+    [STAThread]static void Main(string[] args){
+        if(args.Length==1&&args[0]=="--fixture"){Checks.Fixture();return;}
+        if(args.Length==3&&args[0]=="--guard"){Recovery.Watch(args);return;}
+        if(args.Contains("--restore")){Recovery.Restore();return;}
+        Testing=args.Contains("--test");if(Testing)C.Game=0;
+        if(Testing){if(args.Length!=2)return;Dir=Path.GetFullPath(args[1]);if(Directory.Exists(Dir))return;}
+        Directory.CreateDirectory(Dir);
+        bool first;
+        using(var mutex=new Mutex(true,@"Local\LiquidIsland.v05"+Testing,out first)){
+            if(!first)return;
+            Recovery.Restore();
+            if(!Testing&&File.Exists(Settings))try{C=Read(Settings);}catch(Exception e){Error(e);}
+            var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            app.DispatcherUnhandledException+=delegate(object o,DispatcherUnhandledExceptionEventArgs e){Error(e.Exception);if(Testing)File.AppendAllText(Path.Combine(Dir,"fatal.txt"),e.Exception.ToString());e.Handled=true;WorkArea.Release();Recovery.Restore();if(Testing)Quit();};
+            app.Exit+=delegate{WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();};
+            app.Startup+=delegate{
+                try{
+                    Surface.Scale=SystemParameters.PrimaryScreenWidth>0?Forms.Screen.PrimaryScreen.Bounds.Width/SystemParameters.PrimaryScreenWidth:1;
+                    Top=new Island();Bar=new Dock();
+                    Top.Show();if(!C.NoDock)Bar.Show();
+                    if(!Testing){
+                        tray=new Forms.NotifyIcon{Text="Liquid Island",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Binary),Visible=true};
+                        tray.DoubleClick+=delegate{OpenSettings();};UpdateTray();
+                        HwndSource.FromHwnd(Top.Handle).AddHook(Hook);
+                        Shell.RegisterHotKey(Top.Handle,100,0x4003,73);
+                        Shell.RegisterHotKey(Top.Handle,101,0x4003,81);Hotkeys();
+                    }
+                    foreach(var data in C.Widgets.ToArray())ShowWidget(data);
+                    Tick();
+                    var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=delegate{Tick();};timer.Start();
+                    if(Testing)Checks.Run();
+                }catch(Exception e){Error(e);if(Testing)File.WriteAllText(Path.Combine(Dir,"fatal.txt"),e.ToString());Quit();}
+            };
+            app.Run();
+        }
+    }
+}
+}

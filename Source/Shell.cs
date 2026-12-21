@@ -1,0 +1,164 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Diagnostics;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Interop;
+using Forms=System.Windows.Forms;
+namespace Liquid {
+class TaskItem {
+    public IntPtr H;
+    public string Key,Title,Path;
+}
+static class Shell {
+    const string U="user32", D="dwmapi";
+    [StructLayout(LayoutKind.Sequential)] public struct Box {public int L,T,R,B;}
+    [StructLayout(LayoutKind.Sequential)] struct Policy { public int state,flags,color,animation; }
+    [StructLayout(LayoutKind.Sequential)] struct Data {public int attribute; public IntPtr ptr;public int length;}
+    [DllImport(U)] static extern bool SetWindowCompositionAttribute(IntPtr h,ref Data d);
+    [DllImport(U)] static extern int GetWindowLong(IntPtr h,int n);
+    [DllImport(U)] static extern int SetWindowLong(IntPtr h,int n,int v);
+    [DllImport(U)] static extern int SetWindowRgn(IntPtr h,IntPtr region,bool repaint);
+    [DllImport("gdi32")] static extern IntPtr CreateRoundRectRgn(int l,int t,int r,int b,int x,int y);
+    [DllImport("gdi32")] static extern IntPtr CreateRectRgn(int l,int t,int r,int b);
+    [DllImport("gdi32")] static extern int CombineRgn(IntPtr target,IntPtr a,IntPtr b,int op);
+    [DllImport("gdi32")] static extern bool DeleteObject(IntPtr o);
+    [DllImport(U)] public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
+    [DllImport(U)] public static extern IntPtr GetForegroundWindow();
+    [DllImport(U)] static extern IntPtr GetWindow(IntPtr h,int cmd);
+    [DllImport(U)] static extern bool GetWindowRect(IntPtr h,out Box rect);
+    [DllImport(U)] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport(U)] public static extern bool IsIconic(IntPtr h);
+    [DllImport(U)] static extern bool ShowWindowAsync(IntPtr h,int cmd);
+    [DllImport(U)] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport(U)] static extern bool PostMessage(IntPtr h,int msg,IntPtr wp,IntPtr lp);
+    [DllImport(U,CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,StringBuilder b,int size);
+    [DllImport(U,CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder b,int size);
+    [DllImport(U)] static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
+    [DllImport("kernel32")] static extern IntPtr OpenProcess(int rights,bool inherit,int pid);
+    [DllImport("kernel32",CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p,int flags,StringBuilder path,ref int size);
+    [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
+    [DllImport(D)] static extern int DwmGetWindowAttribute(IntPtr h,int attr,out int val,int size);
+    delegate bool EnumProc(IntPtr h,IntPtr p);
+    [DllImport(U)] static extern bool EnumWindows(EnumProc f,IntPtr p);
+    [DllImport(U)] static extern void keybd_event(byte key,byte scan,int flags,IntPtr extra);
+    [DllImport(U)] public static extern bool LockWorkStation();
+    [DllImport(U)] public static extern bool RegisterHotKey(IntPtr h,int id,int mods,int key);
+    [DllImport(U)] public static extern bool UnregisterHotKey(IntPtr h,int id);
+    [DllImport(U)] static extern bool GetLastInputInfo(ref LastInput l);
+    struct LastInput {public int size;public uint tick;}
+    public static uint Idle(){var l=new LastInput{size=8};return GetLastInputInfo(ref l)?unchecked((uint)Environment.TickCount-l.tick)/1000:0;}
+    public static void Keys(params byte[] k){
+        foreach(var x in k)keybd_event(x,0,0,IntPtr.Zero);
+        foreach(var x in k.Reverse())keybd_event(x,0,2,IntPtr.Zero);
+    }
+    public static void Tool(IntPtr h,bool passive){
+        SetWindowLong(h,-20,(GetWindowLong(h,-20)|128|(passive?0x08000000:0))&~0x40000);
+    }
+    public static bool Glass(IntPtr h,int state){
+        var p=new Policy{state=state,flags=2,color=0x32191410};
+        var d=new Data{attribute=19,length=Marshal.SizeOf(p)};
+        d.ptr=Marshal.AllocHGlobal(d.length);
+        try { Marshal.StructureToPtr(p,d.ptr,false); return SetWindowCompositionAttribute(h,ref d); }
+        catch {return false;} finally{Marshal.FreeHGlobal(d.ptr);}
+    }
+    // Coordinates of the compositor clip are physical pixels.
+    public static void Clip(IntPtr h,int w,int t,int r,int edge){
+        if(w<2||t<2)return;
+        r=Math.Min(Math.Min(w,t)/2,r);
+        IntPtr a=CreateRoundRectRgn(0,0,w+1,t+1,2*r,2*r);
+        if(edge!=0){
+            var b=CreateRectRgn(edge==4?w-r:0,edge==2?t-r:0,edge==3?r:w,edge==1?r:t);
+            CombineRgn(a,a,b,2);DeleteObject(b);
+        }
+        if(SetWindowRgn(h,a,true)==0)DeleteObject(a);
+    }
+    static int self=Process.GetCurrentProcess().Id;
+    public static bool Full(Forms.Screen screen){
+        var h=GetForegroundWindow();int pid;Box b;
+        GetWindowThreadProcessId(h,out pid);
+        if(pid==self||!GetWindowRect(h,out b))return false;
+        var s=new StringBuilder(128);GetClassName(h,s,128);
+        if(new[]{"Progman","WorkerW","Shell_TrayWnd"}.Contains(s.ToString()))return false;
+        var r=screen.Bounds;
+        return b.L<=r.Left&&b.R>=r.Right&&b.B>=r.Bottom&&b.T<=r.Top&&(GetWindowLong(h,-16)&0xc00000)==0;
+    }
+    static string Exe(int pid){
+        var h=OpenProcess(0x1000,false,pid);if(h==IntPtr.Zero)return "";
+        try{int n=2048;var b=new StringBuilder(n);return QueryFullProcessImageName(h,0,b,ref n)?b.ToString():"";}
+        finally {CloseHandle(h);}
+    }
+    public static List<TaskItem> Windows(){
+        var items=new List<TaskItem>();
+        EnumWindows(delegate(IntPtr h,IntPtr arg){
+            if(!IsWindowVisible(h))return true;
+            int style=GetWindowLong(h,-20),pid,cloaked;
+            if((style&0x80)!=0||((style&0x40000)==0&&GetWindow(h,4)!=IntPtr.Zero))return true;
+            GetWindowThreadProcessId(h,out pid);
+            if(pid==self||pid==0||DwmGetWindowAttribute(h,14,out cloaked,4)==0&&cloaked!=0)return true;
+            var title=new StringBuilder(512);if(GetWindowText(h,title,512)==0)return true;
+            var c=new StringBuilder(128);GetClassName(h,c,128);
+            if(new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd"}.Contains(c.ToString()))return true;
+            string path=Exe(pid);
+            if(path.EndsWith("ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))path="";
+            items.Add(new TaskItem{H=h,Title=title.ToString(),Path=path,Key=path==""?"#"+h:path.ToLowerInvariant()});
+            return true;
+        },IntPtr.Zero);
+        return items;
+    }
+    public static void RestoreWidget(IntPtr h){ShowWindowAsync(h,4);}
+    public static void Switch(IntPtr h,bool toggle){
+        if(h==GetForegroundWindow()&&toggle){ShowWindowAsync(h,6);return;}
+        if(IsIconic(h)){
+            ShowWindowAsync(h,9);
+            // SW_RESTORE is asynchronous. Retry once after the source has processed it.
+            var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(120)};
+            var original=GetForegroundWindow();
+            timer.Tick+=delegate{timer.Stop();if(GetForegroundWindow()==original&&!IsIconic(h))SetForegroundWindow(h);};
+            timer.Start();
+        }
+        SetForegroundWindow(h);
+    }
+    public static void Close(IntPtr h){PostMessage(h,16,IntPtr.Zero,IntPtr.Zero);}
+    public static bool Local(string file){return !string.IsNullOrEmpty(file)&&file.Length>3&&file[1]==':'&&file[2]=='\\'&&new System.IO.DriveInfo(file.Substring(0,1)).DriveType==DriveType.Fixed;}
+    public static void Run(string file,string args=""){
+        try { Process.Start(new ProcessStartInfo(file,args){UseShellExecute=true}); }
+        catch(Exception ex){Core.Error(ex); Core.Toast(Core.L("Açılamadı","Could not open"));}
+    }
+    static Dictionary<string,ImageSource> cache=new Dictionary<string,ImageSource>(StringComparer.OrdinalIgnoreCase);
+    public static ImageSource Icon(string path){
+        if(!Local(path))return null;
+        ImageSource img;
+        if(cache.TryGetValue(path,out img))return img;
+        try{
+            using(var icon=System.Drawing.Icon.ExtractAssociatedIcon(path)){
+                if(icon!=null){img=Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());img.Freeze();}
+            }
+        }catch{}
+        if(cache.Count>=180)cache.Clear();
+        cache[path]=img;return img;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct Props {public int flags;public Box dest,src;public byte alpha;public int visible,client;}
+    [DllImport(D)] static extern int DwmRegisterThumbnail(IntPtr dest,IntPtr src,out IntPtr token);
+    [DllImport(D)] static extern int DwmQueryThumbnailSourceSize(IntPtr token,out System.Drawing.Size size);
+    [DllImport(D)] static extern int DwmUpdateThumbnailProperties(IntPtr token,ref Props p);
+    [DllImport(D)] public static extern int DwmUnregisterThumbnail(IntPtr token);
+    public static IntPtr Thumb(IntPtr host,IntPtr src,int x,int y,int w,int h){
+        IntPtr token;System.Drawing.Size size;
+        if(DwmRegisterThumbnail(host,src,out token)!=0)return IntPtr.Zero;
+        if(DwmQueryThumbnailSourceSize(token,out size)==0&&size.Width>0&&size.Height>0){
+            double scale=Math.Min(w/(double)size.Width,h/(double)size.Height);
+            int dx=(int)(size.Width*scale),dy=(int)(size.Height*scale);
+            x+=(w-dx)/2;y+=(h-dy)/2;
+            var p=new Props{flags=13,alpha=255,visible=1,dest=new Box{L=x,R=x+dx,T=y,B=y+dy}};
+            if(DwmUpdateThumbnailProperties(token,ref p)==0)return token;
+        }
+        DwmUnregisterThumbnail(token);return IntPtr.Zero;
+    }
+}
+}
