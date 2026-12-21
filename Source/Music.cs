@@ -32,7 +32,7 @@ static class Music {
     public static bool YouTube;
     public static string Provider="";
     public static bool Active {get{return Core.C.Media&&Playing&&Source!=""&&!Sound.Muted&&!Sound.Zero;}}
-    static bool IsPlaying(Session s){return s.GetPlaybackInfo().PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;}
+    static bool IsPlaying(Session s){var info=s==null?null:s.GetPlaybackInfo();return info!=null&&info.PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;}
     static bool manual;
     static DateTime preferUntil;
     public static void PreferSpotify(){
@@ -63,13 +63,14 @@ static class Music {
             try{t.TrySetResult(a.GetResults());}catch(Exception e){t.TrySetException(e);}
         };return t.Task;
     }
-    static async Task ReadArt(IRandomAccessStreamReference art){
+    static async Task ReadArt(IRandomAccessStreamReference art,Session current){
         Cover=null;Hue=null;if(art==null)return;
         try{
             using(var s=await Wait(art.OpenReadAsync())){
                 if(s.Size==0||s.Size>8388608)return;
                 using(var r=new DataReader(s.GetInputStreamAt(0))){
                     uint count=await Wait(r.LoadAsync((uint)s.Size));
+                    if(Core.Quitting||current!=session)return;
                     var bytes=new byte[count];r.ReadBytes(bytes);
                     using(var stream=new MemoryStream(bytes)){
                         var bmp=new BitmapImage();bmp.BeginInit();bmp.CacheOption=BitmapCacheOption.OnLoad;bmp.DecodePixelWidth=160;bmp.StreamSource=stream;bmp.EndInit();bmp.Freeze();Cover=bmp;
@@ -87,7 +88,10 @@ static class Music {
         string previous=Title+Artist+Source+Count+Next+Prev+Toggle+Playing+Provider;
         try{
             if(manager==null)manager=await Wait(Manager.RequestAsync());
-            var list=manager.GetSessions();Count=list.Count;
+            if(Core.Quitting||Core.Testing&&Checks.PreviewOnly)return;
+            var list=manager==null?null:manager.GetSessions();
+            if(list==null){Clear();return;}
+            Count=list.Count;
             if(Index>=Count||Count<2){Index=0;manual=false;}
             session=Count==0?null:manual?list[Index]:manager.GetCurrentSession()??list[0];
             if(Count>1){
@@ -108,23 +112,29 @@ static class Music {
             if(!Core.C.Media){Clear();return;}
             if(session==null){Clear();return;}
             misses=0;
-            var play=session.GetPlaybackInfo();var controls=play.Controls;
+            var current=session;
+            var play=current.GetPlaybackInfo();
+            if(play==null||play.Controls==null){Clear();return;}
+            var controls=play.Controls;
             Next=controls.IsNextEnabled;Prev=controls.IsPreviousEnabled;Seek=controls.IsPlaybackPositionEnabled;
             Toggle=controls.IsPlayPauseToggleEnabled||controls.IsPauseEnabled||controls.IsPlayEnabled;
             Playing=play.PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             rate=play.PlaybackRate??1;
-            var time=session.GetTimelineProperties();
+            var time=current.GetTimelineProperties();
+            if(time==null){Clear();return;}
             Duration=Math.Max(0,time.EndTime.TotalSeconds);
             Position=time.Position.TotalSeconds;stamp=time.LastUpdatedTime.UtcDateTime;
             if(stamp.Year<2000)stamp=DateTime.UtcNow;
-            var meta=await Wait(session.TryGetMediaPropertiesAsync());
-            string src=session.SourceAppUserModelId;
+            var meta=await Wait(current.TryGetMediaPropertiesAsync());
+            if(Core.Quitting||current!=session)return;
+            string src=current.SourceAppUserModelId??"";
             if(!Core.C.Media){Clear();return;}
             if(Core.Testing&&Checks.PreviewOnly)return;
             if(meta==null){Clear();return;}
             if((meta.Title??"")!=Title||(meta.Artist??"")!=Artist||Source!=src){
                 Title=meta.Title??"";Artist=meta.Artist??"";Source=src;
-                await ReadArt(meta.Thumbnail);
+                await ReadArt(meta.Thumbnail,current);
+                if(Core.Quitting||current!=session)return;
             }
             Video=Shell.VideoWindow(Title,Source,play.PlaybackType==Windows.Media.MediaPlaybackType.Video,out YouTube,out Provider);
             ProviderHistory();
@@ -137,7 +147,8 @@ static class Music {
     public static async void Control(int action,double seconds=0){
         if(session==null)return;
         try{
-            var caps=session.GetPlaybackInfo().Controls;
+            var info=session.GetPlaybackInfo();if(info==null||info.Controls==null)return;
+            var caps=info.Controls;
             var op=action==2?session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(seconds).Ticks):
                 action==1?session.TrySkipNextAsync():action==-1?session.TrySkipPreviousAsync():
                 caps.IsPlayPauseToggleEnabled?session.TryTogglePlayPauseAsync():Playing?session.TryPauseAsync():session.TryPlayAsync();

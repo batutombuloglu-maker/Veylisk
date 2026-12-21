@@ -21,7 +21,7 @@ partial class Dock {
     internal System.Drawing.Point? TestPoint;
     void InitReveal(){
         Frame.RenderTransform=slide;
-        edgeTimer.Interval=TimeSpan.FromMilliseconds(45);
+        edgeTimer.Interval=TimeSpan.FromMilliseconds(30);
         edgeTimer.Tick+=delegate{PollEdge();};
         Closed+=delegate{edgeTimer.Stop();generation++;};
     }
@@ -45,7 +45,11 @@ partial class Dock {
         monitor=Core.Monitor.Bounds;
         edgeTimer.Start();PollEdge();
     }
-    public void RefreshMonitor(){monitor=Core.Monitor.Bounds;}
+    public void RefreshMonitor(){monitor=Core.Monitor.Bounds;AdjustPolling(false);}
+    void AdjustPolling(bool nearby){
+        int ms=Core.Low?40:nearby?Math.Max(8,(int)Math.Round(1000d/Displays.MotionRate)):30;
+        if(edgeTimer.Interval.TotalMilliseconds!=ms)edgeTimer.Interval=TimeSpan.FromMilliseconds(ms);
+    }
     void ResetSlide(){
         slide.BeginAnimation(TranslateTransform.XProperty,null);
         slide.BeginAnimation(TranslateTransform.YProperty,null);
@@ -75,6 +79,8 @@ partial class Dock {
         if(!tracking||Core.Quitting)return;
         var p=TestPoint??Forms.Cursor.Position;
         bool edge=AtEdge(monitor,side,p);
+        int distance=side==1?p.X-monitor.Left:side==2?monitor.Right-p.X:monitor.Bottom-p.Y;
+        AdjustPolling(!raised&&distance>=0&&distance<=130&&monitor.Contains(p));
         long now=Stopwatch.GetTimestamp();
         if(!raised){
             if(edge||(slidingOut&&KeepOpen(p))){
@@ -95,7 +101,12 @@ partial class Dock {
         double from=show&&!reverse?offset:(double)slide.GetValue(axis);
         double alpha=show&&!reverse?0:Frame.Opacity;
         if(show&&!IsVisible){
-            AppCatalog.Warm();Scan();Position(false);
+            AppCatalog.Warm();
+            if(track==null)Scan();
+            else Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,new Action(delegate{
+                if(generation==token&&raised&&IsVisible&&!Core.Quitting)Scan();
+            }));
+            Position(false);
             slide.SetValue(axis,from);Frame.Opacity=alpha;
             Show(); // ShowActivated is false, and WS_EX_NOACTIVATE is set.
         }
@@ -104,12 +115,12 @@ partial class Dock {
             if(!show)Hide();
             return;
         }
-        var duration=TimeSpan.FromMilliseconds(show?195:160);
+        var duration=Displays.Duration(show?165:145);
         var motion=new DoubleAnimation(from,show?0:offset,duration){
             EasingFunction=new CubicEase{EasingMode=show?EasingMode.EaseOut:EasingMode.EaseIn}
         };
         var opacity=new DoubleAnimation(alpha,show?1:0,duration);
-        Timeline.SetDesiredFrameRate(motion,Displays.Rate);Timeline.SetDesiredFrameRate(opacity,Displays.Rate);
+        Timeline.SetDesiredFrameRate(motion,Displays.MotionRate);Timeline.SetDesiredFrameRate(opacity,Displays.MotionRate);
         motion.Completed+=delegate{
             if(token!=generation)return;
             if(!show&&IsVisible)Hide();

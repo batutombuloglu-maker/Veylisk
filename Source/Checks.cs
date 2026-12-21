@@ -9,8 +9,17 @@ using System.Windows.Media.Imaging;
 namespace Liquid {
 static class Checks {
     public static bool PreviewOnly,TestForecast;
+    internal static void LauncherLog(string message){Log(message);}
     static void PerformanceReleaseChecks(){
-        Log("Screen "+Displays.Hz+" Hz · target "+Displays.Rate);
+        Log("Screen "+Displays.Hz+" Hz · motion "+Displays.MotionRate+" Hz · continuous "+Displays.Rate);
+        var step=new WheelSteps();
+        Verify("Wheel partial deltas",step.Take(30)==0&&step.Take(30)==0&&step.Take(60)==1&&step.Take(-120)==-1);
+        var budget=new ScrollBudget();
+        Verify("Touchpad delta scale",budget.Take(-30,0,1)==5&&budget.Take(-120,1,1)==20&&budget.Take(-1200,2,1)==32);
+        double burst=0;
+        for(int n=0;n<=12;n++)burst+=budget.Take(-120,3+n*.008,1);
+        Verify("Touchpad burst and reverse",burst>32&&burst<79&&budget.Take(30,3.1,1)==-5);
+        Verify("Scroll speed options",budget.Take(-120,4,0)==11&&budget.Take(-120,5,2)==36);
         Verify("Refresh 120 / 144 / 240",Displays.Target(1,120)==120&&Displays.Target(1,144)==144&&Displays.Target(2,240)==240&&Displays.Target(0,144)==30);
         var profile=new Config();
         Verify("New profiles start in English",profile.English&&Core.C.English);
@@ -24,8 +33,8 @@ static class Checks {
         Displays.Activate(config,"B",2);
         Verify("Display B saved",config.Width==208&&config.Theme==9&&config.AutoHide&&config.HiddenSections.Contains(3));
         Displays.Connect(Core.C);
-        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.15.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
-        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.15.0\"}")==new Version("0.15.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
+        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.16.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
+        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.16.0\"}")==new Version("0.16.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
         string temp=Path.Combine(Core.Dir,"update-checks");
         Directory.CreateDirectory(temp);
         string current=Path.Combine(temp,"current.txt"),prior=Path.Combine(temp,"old.txt"),copy=Path.Combine(temp,"saved.txt");
@@ -36,9 +45,9 @@ static class Checks {
         Verify("Rollback rejects unexpected file",blocked&&File.ReadAllText(current)=="new");
         Rollback.Replace(current,prior,expected,backup,copy);
         Verify("Rollback swap",File.ReadAllText(current)=="old"&&File.ReadAllText(copy)=="new");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.15.0-win-x64.zip"),"package name test");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.16.0-beta-win-x64.zip"),"ignore");
-        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.15.0"));
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.16.0-win-x64.zip"),"package name test");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.17.0-beta-win-x64.zip"),"ignore");
+        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.16.0"));
         string site;
         var items=new[]{
             new TaskItem{H=(IntPtr)10,Title="Deneme 2026 - YouTube – Google Chrome",Path="chrome.exe"},
@@ -51,7 +60,7 @@ static class Checks {
         Verify("Chrome provider",hit==items[0]&&site=="YouTube"&&Shell.Identify("browser","(1) TikTok | Web")=="TikTok");
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.14.1");
+        Log("Veylisk 0.15.0");
         PerformanceReleaseChecks();
         Verify("Spotify navigation",ChatWindow.CanNavigate("open.spotify.com","https://accounts.spotify.com/")&&!ChatWindow.CanNavigate("open.spotify.com","https://open.spotify.com.invalid/"));
         Verify("Media providers",Shell.Identify("browser","Example - YouTube - Mozilla Firefox")=="YouTube"&&Shell.Identify("browser","Example • Instagram - Browser")=="Instagram"&&Shell.Identify("TikTok.exe","")=="TikTok"&&Shell.Identify("Spotify.exe","")=="Spotify"&&Shell.Identify("browser","")=="");
@@ -242,7 +251,10 @@ static class Checks {
             };
             sample("Initial");
             d.TestPoint=new System.Drawing.Point(edge.X,edge.Y-15);await Task.Delay(220);sample("Near");
-            d.TestPoint=edge;await Task.Delay(480);sample("Edge");
+            var edgeWatch=Stopwatch.StartNew();d.TestPoint=edge;
+            while(!d.Raised&&edgeWatch.ElapsedMilliseconds<400)await Task.Delay(4);
+            report.AppendLine("Dock request to reveal ms="+edgeWatch.ElapsedMilliseconds);
+            await Task.Delay(480);sample("Edge");
             d.TestPoint=new System.Drawing.Point(edge.X,edge.Y-40);await Task.Delay(760);sample("OverDock");
             d.TestPoint=middle;await Task.Delay(180);sample("Grace");await Task.Delay(600);sample("Left");
             d.TestPoint=edge;await Task.Delay(400);d.TestPoint=middle;await Task.Delay(450);d.TestPoint=edge;await Task.Delay(360);sample("Reenter");
@@ -485,21 +497,28 @@ static class Checks {
             Verify("Spotify toggle",pref.TestApp("Spotify")&&!Core.C.SpotifyQuick&&pref.TestApp("Spotify")&&Core.C.SpotifyQuick);
             for(int i=0;i<9;i++){Core.Pref.Select(i);await Task.Delay(100);Render(Core.Pref,"pref"+i);}
             Core.Pref.Close();Core.C.AutoHide=false;
-            Core.Launch();await Task.Delay(800);if(Core.Start!=null){var menu=Core.Start;Probe(menu);Render(menu,"launcher");
+            var launchWatch=Stopwatch.StartNew();Core.Launch();Log("Start Show ms="+launchWatch.ElapsedMilliseconds);await Task.Delay(800);if(Core.Start!=null){var menu=Core.Start;Probe(menu);Render(menu,"launcher");
                 menu.PowerPanel(-1);await Task.Delay(245);Render(menu,"power");
                 menu.PowerPanel(2);await Task.Delay(245);Render(menu,"power-confirm");menu.EscapeTest();
                 Log(menu.TestList());
+                Verify("Start pins and virtual list",await menu.TestStart());
+                menu.SearchTest("NoSuchApplication42");await Task.Delay(180);Render(menu,"empty-search");
+                Log("Search caret offset "+menu.TextOffset());
+                Verify("Search alignment",Math.Abs(menu.TextOffset())<=2.0);
+                menu.SearchTest("Task Manager");await Task.Delay(180);Render(menu,"start-search");
+                menu.SearchTest("");
                 if(spotify!=null&&AppCatalog.IsApp(spotify.Key)&&AppCatalog.Existing(spotify.Key)==null){
                     menu.SearchTest("Spotify");await Task.Delay(220);
                     Log("Spotify results="+menu.ResultCount);
                     if(Core.Start!=null){
                         Render(menu,"spotify");
-                        bool hit=menu.TestPin();
+                        bool hit=menu.TestPin(spotify.Key);
                         await Task.Delay(265);
+                        Verify("Spotify dock pin",hit&&Core.Read(Core.Settings).Pins.Contains(spotify.Key));
                         Log("Spotify pin="+hit+" persisted="+Core.Read(Core.Settings).Pins.Contains(spotify.Key)+" grouped="+(AppCatalog.WindowKey("test.exe",spotify.Key.Substring(AppCatalog.Prefix.Length))==spotify.Key));
                         if(Core.Start!=null){
                             Render(menu,"spotify-pin");
-                            Log("Spotify unpin="+menu.TestPin()+" removed="+!Core.Read(Core.Settings).Pins.Contains(spotify.Key));
+                            Verify("Spotify dock unpin",menu.TestPin(spotify.Key)&&!Core.Read(Core.Settings).Pins.Contains(spotify.Key));
                         }
                     }
                 }

@@ -29,7 +29,8 @@ class Widget:Surface {
                 else Core.Top.Open(d.Kind==11?0:d.Kind==12||d.Kind==13?6:d.Kind==2?2:5,true);
             }else MoveWidget();
         };
-        MouseWheel+=delegate(object o,MouseWheelEventArgs e){if(!d.Locked){d.Size=Math.Min(2,Math.Max(.7,d.Size+Math.Sign(e.Delta)*.1));Locate();Core.Save();}};
+        var steps=new WheelSteps();
+        MouseWheel+=delegate(object o,MouseWheelEventArgs e){if(!d.Locked){int n=steps.Take(e.Delta);if(n==0)return;d.Size=Math.Min(2,Math.Max(.7,d.Size+n*.1));Locate();Core.Save();}};
     }
     protected override void Escape(){Bottom();}
     void Bottom(){if(Handle!=IntPtr.Zero)Shell.SetWindowPos(Handle,(IntPtr)1,0,0,0,0,19);}

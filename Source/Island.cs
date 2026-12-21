@@ -34,7 +34,7 @@ partial class Island:Surface {
             AppCatalog.Warm();
             if(leave!=null)leave.Stop();
             if(enter!=null)enter.Stop();
-            if(!Expanded&&banner==null&&!Core.Game)enter=Later(125,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game&&(quick==null||!quick.IsMouseOver))Open(Page>=8?0:Page,false);});
+            if(!Expanded&&banner==null&&!Core.Game)enter=Later(88,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game&&(quick==null||!quick.IsMouseOver))Open(Page>=8?0:Page,false);});
         };
         MouseLeave+=delegate{if(enter!=null)enter.Stop();Schedule();};
         MouseLeftButtonUp+=delegate{if(!Expanded&&banner==null&&!Core.Game)Open(Page>=8?0:Page,false);};
@@ -62,7 +62,7 @@ partial class Island:Surface {
     }
     public void Open(int page,bool stay){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
-        AppCatalog.Warm();quickPage=-1;Expanded=true;HideBanner();pinned=stay;Page=page;powerDetail=false;Paint();Rebuild();
+        AppCatalog.Warm();quickPage=-1;Expanded=true;Opacity=1;HideBanner();pinned=stay;Page=page;powerDetail=false;Paint();Rebuild();
     }
     public void Collapse(){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
@@ -101,7 +101,7 @@ partial class Island:Surface {
             y=a.Top+(a.Height-h)*.5+Core.Shift;
         }
         if(C.Blur==0){Body.Width=w;Body.Height=h;}
-        Place(x,y,w,h,animate?(Expanded?288:230):0);ClipPane();
+        Place(x,y,w,h,animate?(Expanded?225:185):0);ClipPane();
         if(chat!=null)chat.Locate();
     }
     readonly Dictionary<int,Button> serviceTabs=new Dictionary<int,Button>();
@@ -109,7 +109,6 @@ partial class Island:Surface {
         if(!Expanded)return;
         foreach(var pair in serviceTabs){
             pair.Value.Content=ChatTab(pair.Key);
-            if(pair.Key!=Vault)pair.Value.ContextMenu=AppOptions(pair.Key);
         }
     }
     public void Rebuild(bool fade=true){
@@ -141,7 +140,7 @@ partial class Island:Surface {
                         else if(Spotify.Source(Music.Source))Spotify.Launch();
                         else Open(0,true);
                     },26,27);
-                    quick.MouseLeave+=delegate{if(!Expanded&&IsMouseOver)enter=Later(135,delegate{if(IsMouseOver&&!Expanded&&quick!=null&&!quick.IsMouseOver)Open(0,false);});};
+                    quick.MouseLeave+=delegate{if(!Expanded&&IsMouseOver)enter=Later(95,delegate{if(IsMouseOver&&!Expanded&&quick!=null&&!quick.IsMouseOver)Open(0,false);});};
                     row.Children.Add(quick);row.Children.Add(Space(5));
                     if(Music.Cover!=null){row.Children.Add(Art(Music.Cover,24,6));row.Children.Add(Space(6));caption.MaxWidth=Math.Max(36,C.Width-168);}
                 }else caption.MaxWidth=Math.Max(40,C.Width-122);
@@ -170,7 +169,9 @@ partial class Island:Surface {
                 if(i>=8){serviceTabs[i-8]=tab;tab.Content=ChatTab(i-8);}
                 if(i>=8&&i!=8+Vault){
                     tab.ToolTip=ChatNames[i-8]+L(" • Sağ tıkla seçenekleri aç"," • Right-click for options");
-                    tab.ContextMenu=AppOptions(i-8);
+                    int service=i-8;
+                    tab.ContextMenu=new ContextMenu();
+                    tab.ContextMenuOpening+=delegate{tab.ContextMenu=AppOptions(service);};
                 }
                 tabs.Children.Add(tab);
             }
@@ -197,7 +198,7 @@ partial class Island:Surface {
         }
         Body.Children.Add(content);
         var element=(FrameworkElement)content;
-        if(fade&&IsLoaded&&!C.Reduced){element.Opacity=0;Animate(element,OpacityProperty,1,Expanded?152:130,Expanded?48:12);}
+        if(fade&&IsLoaded&&!C.Reduced){element.Opacity=0;Animate(element,OpacityProperty,1,Expanded?130:110,Expanded?27:10);}
         Tick();
     }
     public static Border Space(double w,double h=1){return new Border{Width=w,Height=h};}

@@ -45,6 +45,12 @@ static class Displays {
     internal static int Hz=60;
     internal static int Target(int quality,int hz){return quality==0?30:Math.Min(quality==1?144:240,Math.Max(30,hz));}
     internal static int Rate {get{return Target(Core.C.Quality,Hz);}}
+    // Short transitions follow the selected monitor. Continuous visuals retain their own budget.
+    internal static int MotionRate {get{return Core.Low?Math.Min(Hz,30):Math.Min(Hz,240);}}
+    internal static TimeSpan Duration(double milliseconds){
+        double rate=MotionRate;
+        return TimeSpan.FromTicks((long)Math.Round(Math.Max(1,Math.Round(milliseconds*rate/1000))*TimeSpan.TicksPerSecond/rate));
+    }
     static string Id(Screen screen){
         var d=new Device{size=Marshal.SizeOf(typeof(Device))};
         var key=EnumDisplayDevices(screen.DeviceName,0,ref d,1)&&!string.IsNullOrEmpty(d.id)?d.id:screen.DeviceName;

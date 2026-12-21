@@ -89,9 +89,12 @@ static class Sound {
         }catch{return -1;}
         finally{if(v!=null)Marshal.ReleaseComObject(v);if(d!=null)Marshal.ReleaseComObject(d);if(e!=null)Marshal.ReleaseComObject(e);}
     }
+    static readonly WheelSteps volumeSteps=new WheelSteps();
     public static void Wheel(int delta){
+        int steps=volumeSteps.Take(delta);
+        if(steps==0)return;
         int vol=Change();
-        if(vol>=0){int n=Change(Math.Max(0,vol+Math.Sign(delta)*3));Core.Toast(Loud(n));}
+        if(vol>=0){int n=Change(Math.Max(0,Math.Min(100,vol+steps*3)));Core.Toast(Loud(n));}
         else Shell.Keys((byte)(delta>0?175:174));
     }
     public static string Loud(int n){return Core.L("Ses  ","Volume  ")+n+"%";}

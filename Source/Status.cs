@@ -49,9 +49,11 @@ partial class Dock {
         a.KeyFrames.Add(new LinearDoubleKeyFrame(.84,KeyTime.FromTimeSpan(TimeSpan.Zero)));
         a.KeyFrames.Add(new EasingDoubleKeyFrame(1.14,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(95)),new QuadraticEase{EasingMode=EasingMode.EaseOut}));
         a.KeyFrames.Add(new EasingDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(245)),new CubicEase{EasingMode=EasingMode.EaseOut}));
+        Timeline.SetDesiredFrameRate(a,Displays.MotionRate);
         scale.BeginAnimation(ScaleTransform.ScaleXProperty,a);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty,a);
-        el.BeginAnimation(OpacityProperty,new DoubleAnimation(.48,1,TimeSpan.FromMilliseconds(185)){FillBehavior=FillBehavior.Stop});
+        var opacity=new DoubleAnimation(.48,1,Displays.Duration(175)){FillBehavior=FillBehavior.Stop};
+        Timeline.SetDesiredFrameRate(opacity,Displays.MotionRate);el.BeginAnimation(OpacityProperty,opacity);
     }
     internal bool AnimationCheck(){
         if(!Core.Testing||network==null||speakerIcon==null||!IsVisible)return false;

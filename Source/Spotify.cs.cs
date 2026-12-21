@@ -63,7 +63,7 @@ partial class Island {
         var field=spotifyField=Field(query,208);
         field.MaxLength=420;field.Padding=new Thickness(0);field.Background=Brushes.Transparent;field.Height=31;
         var hint=T(L("Şarkı, sanatçı veya bağlantı","Song, artist or link"),13,.66);
-        hint.IsHitTestVisible=false;
+        hint.IsHitTestVisible=false;hint.FontSize=field.FontSize;hint.Margin=new Thickness(2,0,0,0);
         hint.Visibility=query.Length==0?Visibility.Visible:Visibility.Hidden;
         var input=new Grid();input.Children.Add(hint);input.Children.Add(field);
         var search=Glyph("\uE721",L("Spotify’da ara veya bağlantıyı aç","Search Spotify or open link"),SubmitSpotify,32,31);

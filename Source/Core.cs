@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.14.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.15.0.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public string PreferredDisplay="";
@@ -25,11 +25,13 @@ public class Config : DisplayOptions {
     public bool RainAlerts,WatchDownloads;
     public bool PrivateAlerts=true;
     public int ClipboardHours=24;
+    public int ScrollSpeed=1;
     public bool LiveVideo=true;
     public bool VaultEurope,VaultRemember;
     public List<int> HiddenApps=new List<int>();
     public int Revision=0;
     public bool WinKey=true;
+    public List<string> StartPins;
     public List<string> StartHidden=new List<string>();
     public bool Media=true,SpotifyQuick=true;
     public string WeatherLocation="";
@@ -49,6 +51,8 @@ public class Config : DisplayOptions {
         if(Spotify.Destination(SpotifyFavorite)==null)SpotifyFavorite="";
         HiddenApps=(HiddenApps??new List<int>()).Where(i=>i>=0&&i<Island.ChatNames.Length).Distinct().ToList();
         if(string.IsNullOrWhiteSpace(WeatherLocation)||WeatherLocation.Length>140||!(Latitude>=35&&Latitude<=43&&Longitude>=25&&Longitude<=46))WeatherLocation="";
+        if(ScrollSpeed<0||ScrollSpeed>2)ScrollSpeed=1;
+        if(StartPins!=null)StartPins=StartPins.Where(p=>!string.IsNullOrWhiteSpace(p)&&p.Length<=1024&&(p.StartsWith("builtin:",StringComparison.Ordinal)||AppCatalog.CanPin(p))).Distinct(StringComparer.OrdinalIgnoreCase).Take(512).ToList();
         if(StartHidden==null)StartHidden=new List<string>();
         Tasks=Tasks.Where(t=>t!=null&&!string.IsNullOrWhiteSpace(t.Text)&&t.Text.Length<=160&&t.Due>=0&&t.Due<DateTime.MaxValue.Ticks).Take(100).ToList();
         Widgets=Widgets.Where(w=>w!=null&&w.Valid()).Take(30).ToList();
@@ -93,7 +97,7 @@ static class Core {
     public static void Save(){
         try{
             Displays.Remember(C);
-            C.Revision=14;string tmp=Settings+".tmp";
+            C.Revision=15;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
@@ -183,7 +187,8 @@ static class Core {
     static uint IdleTime(){return TestIdle??(C.Oled?Shell.Idle():0);}
     internal static void ApplyIdle(uint idle){
         if(Quitting)return;
-        Top.Opacity=Bar.Opacity=idle>45?.48:C.Oled?.91:1;
+        Bar.Opacity=idle>45?.48:C.Oled?.91:1;
+        Top.Opacity=idle<=45&&Top.Expanded?1:Bar.Opacity;
         if(idle>=180){Top.EndVault();if(Top.Expanded)Top.Collapse();}
         Show(Top,(!Game||C.Game==2)&&idle<180);
         Bar.SetAvailable(!Game&&!C.NoDock&&idle<180);

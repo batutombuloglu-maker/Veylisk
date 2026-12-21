@@ -81,8 +81,8 @@ partial class Dock:Surface {
             var s=IconScale(j);
             foreach(var p in new[]{ScaleTransform.ScaleXProperty,ScaleTransform.ScaleYProperty}){
                 double from=(double)s.GetValue(p);
-                var tween=new DoubleAnimation(from,factor,TimeSpan.FromMilliseconds(135)){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}};
-                Timeline.SetDesiredFrameRate(tween,Displays.Rate);s.BeginAnimation(p,tween);
+                var tween=new DoubleAnimation(from,factor,Displays.Duration(125)){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}};
+                Timeline.SetDesiredFrameRate(tween,Displays.MotionRate);s.BeginAnimation(p,tween);
             }
             Panel.SetZIndex(buttons[j],index==j?3:1);
         }

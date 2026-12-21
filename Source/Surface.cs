@@ -43,7 +43,6 @@ class Surface:Window {
     public Surface(string title,bool noFocus=true,bool top=true){
         Title="Veylisk · "+title;
         Closed+=delegate{Handle=IntPtr.Zero;};
-        Resources[typeof(ScrollViewer)]=ScrollStyle;
         Resources[typeof(Slider)]=SliderStyle;
         passive=noFocus;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
         AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;Topmost=top;
@@ -82,7 +81,7 @@ class Surface:Window {
         bool ok=Composed||C.Blur==0||this is Dock&&C.AutoHide;
         var c=ColorOf(i==10?C.Custom:Tints[i]);
         c.A=(byte)(pure?255:Math.Max(ok&&mode>0?0:205,Density>0?Density:C.Opacity));
-        if(this is Island&&((Island)this).Expanded&&c.A<239)c.A=239;
+        if(this is Island&&((Island)this).Expanded&&c.A<248)c.A=248;
         var bg=new LinearGradientBrush(c,c,90);
         var shine=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(.18,1)};
         shine.GradientStops.Add(new GradientStop(ColorOf("#38FFFFFF"),0));
@@ -101,8 +100,8 @@ class Surface:Window {
         if(C.Reduced||double.IsNaN(old)||Math.Abs(old-to)<.002){
             el.BeginAnimation(prop,null);el.SetValue(prop,to);return;
         }
-        var a=new DoubleAnimation(old,to,TimeSpan.FromMilliseconds(ms)){EasingFunction=new QuarticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.HoldEnd,BeginTime=TimeSpan.FromMilliseconds(delay)};
-        Timeline.SetDesiredFrameRate(a,Displays.Rate);
+        var a=new DoubleAnimation(old,to,Displays.Duration(ms)){EasingFunction=new QuarticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.HoldEnd,BeginTime=TimeSpan.FromMilliseconds(delay)};
+        Timeline.SetDesiredFrameRate(a,Displays.MotionRate);
         el.BeginAnimation(prop,a);
     }
     // Animate a retained rounded rectangle. Text, icons and sliders stay at their
@@ -131,9 +130,9 @@ class Surface:Window {
             Stroke=new Pen(glint.BorderBrush,1),IsHitTestVisible=false};
         Frame.Children.Insert(0,view);
         pane.Visibility=glint.Visibility=Visibility.Hidden;Body.Clip=outline;
-        var motion=new RectAnimation(from,to,TimeSpan.FromMilliseconds(ms)){
+        var motion=new RectAnimation(from,to,Displays.Duration(ms)){
             EasingFunction=new QuarticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop};
-        Timeline.SetDesiredFrameRate(motion,Displays.Rate);
+        Timeline.SetDesiredFrameRate(motion,Displays.MotionRate);
         motion.Completed+=delegate{if(changing==view)EndTransition();};
         outline.BeginAnimation(RectangleGeometry.RectProperty,motion);
     }
@@ -177,7 +176,7 @@ class Surface:Window {
         }
     }
     protected static DispatcherTimer Later(int ms,Action act){
-        var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(ms)};
+        var timer=new DispatcherTimer{Interval=Displays.Duration(ms)};
         timer.Tick+=delegate{timer.Stop();act();};timer.Start();return timer;
     }
     static readonly FontFamily Symbols=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
@@ -258,7 +257,9 @@ class Surface:Window {
         return new Border{Width=side,Height=side,CornerRadius=new CornerRadius(round),Background=mist,Child=G(glyph,Math.Max(12,side*.43))};
     }
     protected static ScrollViewer Scroll(UIElement el){
-        return new ScrollViewer{Content=el,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        var view=new ScrollViewer{Style=ScrollStyle,Content=el,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        new PrecisionScroll(view);
+        return view;
     }
     protected static TextBox Field(string value,double w){
         return new TextBox{Width=w,Foreground=ink,CaretBrush=ink,Text=value,Padding=new Thickness(9,6,9,6),Background=mist,BorderThickness=new Thickness(0),FontSize=14,VerticalContentAlignment=VerticalAlignment.Center};

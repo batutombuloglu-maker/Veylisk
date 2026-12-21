@@ -67,16 +67,48 @@ static class AppCatalog {
         Shell.Run(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"\""+row.Key+"\"");
     }
     static void Release(object obj){if(obj!=null&&Marshal.IsComObject(obj))Marshal.ReleaseComObject(obj);}
-    static void Collect(string dir,List<CatalogItem> rows,HashSet<string> known){
+    // Enumerate only known launcher locations, never an arbitrary program tree.
+    static void Collect(string dir,List<CatalogItem> rows,HashSet<string> known,bool recurse,int depth=0){
         try{
-            if(!Shell.Local(dir)||(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)return;
-            foreach(var p in Directory.GetFiles(dir,"*.lnk")){
+            if(depth>12||!Shell.Local(dir)||(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)return;
+            foreach(var p in Directory.EnumerateFiles(dir)){
+                if(!CanPin(p))continue;
                 string name=Path.GetFileNameWithoutExtension(p);
-                if(!CanPin(p)||!known.Add(name))continue;
+                if(string.IsNullOrWhiteSpace(name)||!known.Add(name))continue;
                 rows.Add(new CatalogItem{Key=p,Name=name});
             }
-            foreach(var child in Directory.GetDirectories(dir))Collect(child,rows,known);
-        }catch(IOException){}catch(UnauthorizedAccessException){}
+            if(recurse)foreach(var child in Directory.EnumerateDirectories(dir))Collect(child,rows,known,true,depth+1);
+        }catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+    }
+    static void AppPaths(List<CatalogItem> rows,HashSet<string> known){
+        var paths=new HashSet<string>(rows.Select(x=>x.Target??x.Key),Ignore);
+        foreach(var hive in new[]{Microsoft.Win32.RegistryHive.CurrentUser,Microsoft.Win32.RegistryHive.LocalMachine})
+        foreach(var view in new[]{Microsoft.Win32.RegistryView.Registry64,Microsoft.Win32.RegistryView.Registry32}){
+            try{
+                using(var root=Microsoft.Win32.RegistryKey.OpenBaseKey(hive,view))
+                using(var apps=root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths")){
+                    if(apps==null)continue;
+                    foreach(string key in apps.GetSubKeyNames()){
+                        if(!key.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))continue;
+                        try{
+                            using(var app=apps.OpenSubKey(key)){
+                                var file=app==null?null:app.GetValue(null) as string;
+                                if(string.IsNullOrWhiteSpace(file))continue;
+                                file=file.Trim().Trim('"');
+                                if(!file.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)||!Shell.Local(file)||!paths.Add(file)||!File.Exists(file))continue;
+                                var name=Path.GetFileNameWithoutExtension(file);
+                                if(name.StartsWith("unins",StringComparison.OrdinalIgnoreCase)||name.Equals("setup",StringComparison.OrdinalIgnoreCase)||name.Equals("update",StringComparison.OrdinalIgnoreCase))continue;
+                                var info=System.Diagnostics.FileVersionInfo.GetVersionInfo(file);
+                                var label=info.FileDescription;
+                                if(string.IsNullOrWhiteSpace(label)||label.Length>96||label.Any(char.IsControl))label=name;
+                                if(known.Contains(name)||!known.Add(label))continue;
+                                rows.Add(new CatalogItem{Key=file,Target=file,Name=label});
+                            }
+                        }catch{}
+                    }
+                }
+            }catch{}
+        }
     }
     static object Property(object item,string name,params object[] args){
         return item.GetType().InvokeMember(name,System.Reflection.BindingFlags.GetProperty|System.Reflection.BindingFlags.InvokeMethod,null,item,args);
@@ -104,8 +136,11 @@ static class AppCatalog {
         }catch(Exception ex){Core.Error(ex);}
         finally{Release((object)entries);Release((object)folder);Release((object)shell);}
         var known=new HashSet<string>(rows.Select(r=>r.Name),Ignore);
-        Collect(Environment.GetFolderPath(Environment.SpecialFolder.Programs),rows,known);
-        Collect(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),rows,known);
+        Collect(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),rows,known,true);
+        Collect(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),rows,known,true);
+        Collect(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),rows,known,false);
+        Collect(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),rows,known,false);
+        AppPaths(rows,known);
         foreach(var row in rows)if(Ignore.Equals(row.Name,"Gmail")||Ignore.Equals(row.Name,"Bitwarden")||Ignore.Equals(row.Name,"WhatsApp")||Ignore.Equals(row.Name,"ChatGPT")||Ignore.Equals(row.Name,"Gemini")||Ignore.Equals(row.Name,"Spotify"))
             ShellImages.Prepare(row.Key);
         return rows.ToArray();

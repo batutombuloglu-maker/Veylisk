@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.15.0 · Separate Start pins and smoother scrolling
+
+Start keeps its own pages of pinned apps. Search includes additional local shortcuts and registered programs. Short gestures move the list in smaller steps, with three speed options under System. The launcher now draws only nearby rows, loads icons in the background and keeps the caret aligned with the search text.
+
+[Release notes](docs/releases/v0.15.0.md) · [Source tag](../../tree/v0.15.0)
+
 ## 0.14.1 · English on first launch
 
 New profiles open in English. Existing profiles retain their saved language. Switch between English and Turkish in Settings → System → Language.

@@ -21,6 +21,18 @@ The top panel expands for media controls, quick settings, a calendar and notific
 
 Designed for **Windows x64** with **.NET Framework 4.8**. The optional web panels require the Microsoft Edge WebView2 Runtime. Windows can restrict radio, brightness and power controls depending on drivers and permissions.
 
+## Pin an app to Start or the dock
+
+Open **Start → All apps**, or type a name. Select **Start** to put an app on your Start page and **Dock** to keep it at the edge of the screen. A check mark shows where the app is pinned. Select it again to remove the pin. After the first 12 pins, use the arrows under the grid to change pages.
+
+<table>
+<tr><td width="50%"><img src="docs/images/start.png" alt="Start with 12 pinned apps and shortcuts to personal folders"></td>
+<td width="50%"><img src="docs/images/start-search.png" alt="Task Manager pinned to Start with a separate Dock button"></td></tr>
+</table>
+
+- Press **F5** to refresh the local app list after installing an app.
+- If two-finger scrolling feels too fast, open **Settings → System → Scroll speed → Slow**. This setting applies to Veylisk lists. Web pages and other Windows apps keep their own scrolling behavior.
+
 ## A closer look
 
 <table>

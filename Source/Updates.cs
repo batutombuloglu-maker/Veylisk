@@ -13,7 +13,7 @@ using System.Security.Cryptography;
 namespace Liquid {
 // Checks report availability only. No executable is downloaded or launched from a feed.
 static class Updates {
-    internal static readonly Version Current=Version.Parse("0.14.1");
+    internal static readonly Version Current=Version.Parse("0.15.0");
     public static string Local {get{return Path.Combine(Core.Dir,"Updates");}}
     static string Options {get{return Path.Combine(Core.Dir,"updates.txt");}}
     internal static bool Enabled=true,Busy;
@@ -50,7 +50,7 @@ static class Updates {
         if(!Valid(repo))throw new InvalidDataException();
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var req=(HttpWebRequest)WebRequest.Create("https://api.github.com/repos/"+repo+"/releases/latest");
-        req.UserAgent="Veylisk/0.14";req.AllowAutoRedirect=false;req.Timeout=9000;req.ReadWriteTimeout=9000;
+        req.UserAgent="Veylisk/0.15";req.AllowAutoRedirect=false;req.Timeout=9000;req.ReadWriteTimeout=9000;
         using(var response=(HttpWebResponse)req.GetResponse())
         using(var reader=new StreamReader(response.GetResponseStream())){
             char[] chars=new char[262144];int n=reader.ReadBlock(chars,0,chars.Length);
@@ -109,8 +109,11 @@ static class Updates {
     }
 }
 static class Rollback {
-    internal const string Previous="8EAD064DA4E8877638CA4C4C29F3718F5B8A33BB8C51946EBC6C82E5342BFC6E";
-    internal const string Backup="Veylisk-0.14.0.bak";
+    internal const string PublicBuild="E7CBF4C9B1BFFC3AE9BB75A35022C169A148F173F303B3F72672A9DD6879F98B";
+    internal const string LocalBuild="8EAD064DA4E8877638CA4C4C29F3718F5B8A33BB8C51946EBC6C82E5342BFC6E";
+    internal static string Backup {get{return File.Exists(Path.Combine(Dir,"Veylisk-0.14.1.bak"))?"Veylisk-0.14.1.bak":"Veylisk-0.14.0.bak";}}
+    internal static string Previous {get{return Backup=="Veylisk-0.14.1.bak"?PublicBuild:LocalBuild;}}
+    internal static string PriorVersion {get{return Previous==PublicBuild?"0.14.1":"0.14.0";}}
     static string Dir {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","LiquidIsland");}}
     static string ProgramPath {get{return Path.Combine(Dir,"LiquidIsland.exe");}}
     static string Prior {get{return Path.Combine(Dir,Backup);}}
@@ -127,10 +130,10 @@ static class Rollback {
     }
     // Use an immutable copy as the helper because Windows locks a running EXE.
     internal static void Request(){
-        if(!CanRestore()||MessageBox.Show(Core.L("Veylisk kapatılıp 0.14.0 ile yeniden açılsın mı? Ekran profillerinin kopyası saklanır.","Restart Veylisk with 0.14.0? Display profiles will be backed up."),"Veylisk",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(!CanRestore()||MessageBox.Show(Core.L("Veylisk kapatılıp "+PriorVersion+" ile yeniden açılsın mı? Ekran profillerinin kopyası saklanır.","Restart Veylisk with "+PriorVersion+"? Display profiles will be backed up."),"Veylisk",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         try{
             Core.Save();
-            if(File.Exists(Core.Settings))File.Copy(Core.Settings,Path.Combine(Core.Dir,"profile-0141-"+DateTime.UtcNow.Ticks+".bak"));
+            if(File.Exists(Core.Settings))File.Copy(Core.Settings,Path.Combine(Core.Dir,"profile-015-"+DateTime.UtcNow.Ticks+".bak"));
             var file=Path.Combine(Dir,"Veylisk-rollback-"+Guid.NewGuid().ToString("N")+".exe");
             File.Copy(ProgramPath,file);
             if(!Matches(file,Digest(ProgramPath)))throw new InvalidDataException();
@@ -158,7 +161,7 @@ static class Rollback {
                     if(!string.Equals(parent.MainModule.FileName,ProgramPath,StringComparison.OrdinalIgnoreCase)||!parent.WaitForExit(12000))return;
                 }
             }catch(ArgumentException){}
-            Replace(ProgramPath,Prior,expected,Previous,Path.Combine(Dir,"Veylisk-0.14.1-"+DateTime.UtcNow.Ticks+".bak"));
+            Replace(ProgramPath,Prior,expected,Previous,Path.Combine(Dir,"Veylisk-0.15.0-"+DateTime.UtcNow.Ticks+".bak"));
             Process.Start(ProgramPath);
         }catch(Exception ex){
             Core.Error(ex);
@@ -197,9 +200,9 @@ partial class Preferences {
         },112,32,true);
         list.Children.Add(Tile(Col(T("GitHub  ·  "+L("kullanıcı/depo (isteğe bağlı)","owner/repository (optional)"),12,.78),Island.Space(1,5),Row(input,Island.Space(12),save)),455,77));
         ActionRow(L("Yerel paket klasörünü aç","Open local package folder"),Updates.OpenFolder);
-        var back=Btn(L("Önceki sürüme dön  ·  0.14.0","Roll back to 0.14.0"),"0.14.0",Rollback.Request,455,40,true);
+        var back=Btn(L("Önceki sürüme dön  ·  ","Roll back to ")+Rollback.PriorVersion,Rollback.PriorVersion,Rollback.Request,455,40,true);
         back.IsEnabled=Rollback.CanRestore();back.Margin=new Thickness(4);list.Children.Add(back);
-        if(!back.IsEnabled)Info(L("Geri dönüş için kurulumda doğrulanmış bir 0.14.0 yedeği gerekir.","Requires a verified 0.14.0 installation backup."));
+        if(!back.IsEnabled)Info(L("Geri dönüş için kurulumda doğrulanmış bir 0.14.x yedeği gerekir.","Requires a verified 0.14.x installation backup."));
     }
 }
 }

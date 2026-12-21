@@ -45,9 +45,13 @@ static class ShellImages {
         if(!AppCatalog.IsApp(key))return;
         lock(images)if(images.ContainsKey(key))return;
         var bitmap=Read(key);
-        if(bitmap!=null&&bitmap.IsFrozen)lock(images)if(images.Count<112)images[key]=bitmap;
+        if(bitmap!=null&&bitmap.IsFrozen)lock(images)if(images.Count<96)images[key]=bitmap;
     }
-    public static ImageSource Load(string name){
+    public static ImageSource Cached(string name){
+        ImageSource icon;
+        lock(images)return images.TryGetValue(name,out icon)?icon:null;
+    }
+    public static ImageSource Load(string name,bool background=false){
         if(string.IsNullOrEmpty(name))return null;
         ImageSource icon;
         lock(images)if(images.TryGetValue(name,out icon))return icon;
@@ -60,8 +64,15 @@ static class ShellImages {
         if(app!=null)icon=Read(apps+app);
         if(icon==null&&name=="mspaint.exe")icon=Read(System.IO.Path.Combine(Environment.SystemDirectory,name));
         if(icon==null&&(Shell.Local(name)||name.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)))icon=Read(name);
-        if(icon==null&&Shell.Local(name))icon=Shell.Icon(name);
-        lock(images){if(images.Count>=112)images.Clear();if(icon!=null)images[name]=icon;}
+        if(icon==null&&!background&&Shell.Local(name))icon=Shell.Icon(name);
+        if(icon!=null&&icon.IsFrozen)lock(images){
+            if(images.Count>=96){
+                var batch=new List<string>();
+                foreach(var key in images.Keys){batch.Add(key);if(batch.Count==24)break;}
+                foreach(var key in batch)images.Remove(key);
+            }
+            images[name]=icon;
+        }
         return icon;
     }
     static ImageSource Read(string name){
