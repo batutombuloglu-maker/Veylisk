@@ -1,8 +1,8 @@
-![Liquid Island 0.7.0](docs/banner.svg)
+![Liquid Island 0.8.0](docs/banner.svg)
 
-# Liquid Island 0.7.0
+# Liquid Island 0.8.0
 
-Move the pointer to an edge to reveal the dock over a maximized window. A tap on the Windows key opens Start while key combinations pass through.
+The dock keeps its footprint as the pointer moves across icons. Optional icon magnification stays inside the dock.
 
 ## About this snapshot
 

@@ -20,7 +20,7 @@ partial class Dock:Surface {
     StackPanel track;
     Preview preview;
     DispatcherTimer hover,exit;
-    double length=340,extra;
+    double length=340;
     IntPtr front;
     bool vertical {get{return C.Side!=0;}}
     public Dock():base("Dock"){
@@ -47,27 +47,53 @@ partial class Dock:Surface {
         Core.Save();Build();
     }
     public void Position(bool motion){
-        var a=WorkArea.DockBounds;double gap=C.Edge?0:C.BarGap,thick=56+extra*.55;
+        var a=WorkArea.DockBounds;double gap=C.Edge?0:C.BarGap,thick=56;
         Edge=C.Edge?(vertical?C.Side+2:2):0;Radius=C.Edge?19:32;
-        var n=Math.Min(length+extra,Math.Max(120,(vertical?a.Height:a.Width)-12));
+        var n=Math.Min(length,Math.Max(120,(vertical?a.Height:a.Width)-12));
         double x=vertical?(C.Side==1?a.Left+gap:a.Right-gap-thick):a.Left+(a.Width-n)*.5+Core.Shift;
         double y=vertical?a.Top+(a.Height-n)*.5+Core.Shift:a.Bottom-gap-thick;
         Place(x,y,vertical?thick:n,vertical?n:thick,motion?170:0);ClipPane();
     }
+    ScaleTransform IconScale(int index){
+        return (ScaleTransform)((Grid)buttons[index].Content).Children[0].RenderTransform;
+    }
+    // Hover only affects icon pixels. Keep the frame, hit areas and markers stationary.
     void Grow(int index){
         if(C.Reduced||C.Zoom==0)return;
         double zoom=C.Zoom/100d;
         for(int j=0;j<buttons.Count;j++){
             int distance=Math.Abs(index-j);
             double factor=1+(index<0||distance>2?0:zoom*(distance==0?1:distance==1?.45:.13));
-            var s=(ScaleTransform)((Grid)buttons[j].Content).RenderTransform;
+            var s=IconScale(j);
             foreach(var p in new[]{ScaleTransform.ScaleXProperty,ScaleTransform.ScaleYProperty}){
                 double from=(double)s.GetValue(p);s.BeginAnimation(p,new DoubleAnimation(from,factor,TimeSpan.FromMilliseconds(135)){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
             }
             Panel.SetZIndex(buttons[j],index==j?3:1);
         }
-        double n=index<0?0:zoom*47;
-        if(n!=extra){extra=n;Position(true);}
+    }
+    internal async System.Threading.Tasks.Task<string> CheckHover(int zoom){
+        if(!Core.Testing||buttons.Count==0)return "unavailable";
+        int saved=C.Zoom,frames=0,changes=0;
+        var box=Box;
+        var origin=Frame.PointToScreen(new Point());
+        var size=Frame.RenderSize;
+        var button=buttons[0];
+        var pos=button.PointToScreen(new Point());
+        double peak=1;
+        EventHandler sample=delegate{
+            frames++;
+            if(Box!=box||Frame.RenderSize!=size||Frame.PointToScreen(new Point())!=origin||
+                buttons.Count==0||buttons[0]!=button||button.PointToScreen(new Point())!=pos)changes++;
+            else peak=Math.Max(peak,IconScale(0).ScaleX);
+        };
+        C.Zoom=zoom;CompositionTarget.Rendering+=sample;
+        try{
+            foreach(int i in new[]{0,Math.Min(1,buttons.Count-1),-1}){
+                Grow(i);await System.Threading.Tasks.Task.Delay(240);
+            }
+            bool ok=frames>0&&changes==0&&Math.Abs(peak-(1+zoom/100d))<.001&&Math.Abs(IconScale(0).ScaleX-1)<.001;
+            return "zoom="+zoom+" frames="+frames+" layoutChanges="+changes+" peak="+peak+" passed="+ok;
+        }finally{CompositionTarget.Rendering-=sample;C.Zoom=saved;}
     }
     int section;
     void Push(FrameworkElement e,double size){
@@ -79,7 +105,7 @@ partial class Dock:Surface {
     void Divide(){Push(new Border{Background=B("#4F9CAEC6"),Margin=vertical?new Thickness(10,5,10,5):new Thickness(5,10,5,10),Height=vertical?1:24,MaxHeight=vertical?1:24,MaxWidth=vertical?24:1},11);}
     public void Build(){
         if(hover!=null)hover.Stop();
-        Body.Children.Clear();indicators.Clear();buttons.Clear();extra=0;length=23;
+        Body.Children.Clear();indicators.Clear();buttons.Clear();length=23;
         track=new StackPanel{Orientation=vertical?Orientation.Vertical:Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         var logo=new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,0H10V10H0Z M12,0H22V10H12Z M0,12H10V22H0Z M12,12H22V22H12Z"),Fill=ink};
         var start=Btn(logo,L("Başlat","Start"),Core.Launch,43,42);
@@ -142,7 +168,8 @@ partial class Dock:Surface {
         int index=buttons.Count;
         var b=Btn(content,NameFor(k),delegate{HidePreview();Select(k);},46,44,active);
         if(!C.NoPreview&&list.Length>0)b.ToolTip=null;
-        content.RenderTransformOrigin=new Point(.5,.5);content.RenderTransform=new ScaleTransform();
+        var icon=content.Children[0];
+        icon.RenderTransformOrigin=new Point(.5,.5);icon.RenderTransform=new ScaleTransform();
         if(list.Length>0)indicators.Add(delegate{
             bool selected=list.Any(t=>t.H==front);
             b.Background=selected?mist:Brushes.Transparent;
@@ -156,7 +183,7 @@ partial class Dock:Surface {
             Grow(index);if(hover!=null)hover.Stop();
             if(!C.NoPreview&&list.Length>0)hover=Later(420,delegate{if(b.IsMouseOver&&!b.ContextMenu.IsOpen){HidePreview();preview=new Preview(this,list,b);preview.Show();}});
         };
-        b.MouseLeave+=delegate{Dismiss();Later(65,delegate{if(!buttons.Any(btn=>btn.IsMouseOver))Grow(-1);});};
+        b.MouseLeave+=delegate{Dismiss();if(C.Zoom>0&&!C.Reduced)Later(65,delegate{if(!buttons.Any(btn=>btn.IsMouseOver))Grow(-1);});};
         b.DragEnter+=delegate(object o,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop)&&list.Length>0)Shell.Switch(list[0].H,false);};
         if(pinned){
             Point down=new Point();

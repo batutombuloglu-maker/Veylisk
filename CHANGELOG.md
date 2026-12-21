@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.8.0 · A steady dock on hover
+
+The dock keeps its footprint as the pointer moves across icons. Optional icon magnification stays inside the dock.
+
+[Source tag](../../tree/v0.8.0)
+
 ## 0.7.0 · Edge reveal and Windows key support
 
 Move the pointer to an edge to reveal the dock over a maximized window. A tap on the Windows key opens Start while key combinations pass through.

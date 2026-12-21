@@ -80,7 +80,7 @@ class Preferences:Surface {
             Choice(L("Konum","Position"),new[]{L("Alt","Bottom"),L("Sol","Left"),L("Sağ","Right")},C.Side,x=>C.Side=x);
             Switch("Notch",C.Edge,x=>C.Edge=x);
             Range(L("Boşluk","Gap"),0,60,C.BarGap,x=>C.BarGap=x);
-            Range(L("Büyütme %","Magnification %"),0,80,C.Zoom,x=>C.Zoom=x);
+            Range(L("Simge büyütme %","Icon zoom %"),0,40,C.Zoom,x=>C.Zoom=x);
             Switch(L("Canlı önizlemeler","Live previews"),!C.NoPreview,x=>C.NoPreview=!x);
             Switch(L("Windows Başlat menüsü","Native Start"),C.Native,x=>{C.Native=x;if(x)C.WinKey=false;});
             Info(L("Bölüm sırası ve görünürlük","Section order and visibility"));
@@ -139,7 +139,7 @@ class Preferences:Surface {
             ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Liquid Island",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Changed();}});
         }
         if(page==6){
-            Info("Liquid Island    0.7   /   Windows x64");
+            Info("Liquid Island    0.8   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Hesap, telemetri, ekran yakalama veya pano dinleme yok. Not, görevler, sabitlenen yollar ve tercihler yerel JSON dosyasındadır.","No account, telemetry, screen capture or clipboard monitoring. Notes, tasks, pins and preferences are stored in local JSON."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Alt + Q    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Alt + Q    Restore and exit"));

@@ -13,13 +13,13 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Liquid Island")]
-[assembly:System.Reflection.AssemblyVersion("0.7.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.8.0.0")]
 namespace Liquid {
 public class Config {
     public int Anchor=0;
     public List<int> Sections=Enumerable.Range(0,11).ToList();
     public List<int> HiddenSections=new List<int>();
-    public int Theme=0,Opacity=183,Blur=0,Mode=0,Side=0,Gap=8,BarGap=10,Radius=25,Width=244,Height=39,Zoom=36,Quality=1,Game=1,Screen=0;
+    public int Theme=0,Opacity=183,Blur=0,Mode=0,Side=0,Gap=8,BarGap=10,Radius=25,Width=244,Height=39,Zoom=0,Quality=1,Game=1,Screen=0;
     public string Custom="#214956",Note="";
     public bool English,Clock12,Oled,Reduced,Edge,Native,NoDock,NoPreview,NoBattery,MicKey;
     public int Revision=0;
@@ -71,11 +71,12 @@ static class Core {
         if(new FileInfo(path).Length>500000)throw new InvalidDataException();
         var c=new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(path));c.Validate();
         if(c.Revision<6){c.Blur=0;c.Revision=6;if(c.Opacity==153)c.Opacity=183;}
+        if(c.Revision<8){c.Zoom=0;c.Revision=8;}
         return c;
     }
     public static void Save(){
         try{
-            C.Revision=7;string tmp=Settings+".tmp";
+            C.Revision=8;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}

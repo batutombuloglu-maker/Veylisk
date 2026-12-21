@@ -165,6 +165,8 @@ static class Checks {
             Log("Volume states="+new[]{Dock.VolumeGlyph(50,true),Dock.VolumeGlyph(15,false),Dock.VolumeGlyph(55,false),Dock.VolumeGlyph(85,false)}.Distinct().Count()+" network states="+new[]{Dock.LinkGlyph(0),Dock.LinkGlyph(1),Dock.LinkGlyph(2)}.Distinct().Count());
             Log("Composition call "+Core.Top.Composed+" low "+Core.Low);
             Probe(Core.Top);Probe(Core.Bar);await Motion();
+            Log("Hover default "+await Core.Bar.CheckHover(Core.C.Zoom));
+            Log("Hover optional "+await Core.Bar.CheckHover(36));
             var proc=Process.GetCurrentProcess();
             var cpu=proc.TotalProcessorTime;var sw=Stopwatch.StartNew();
             long initial=proc.WorkingSet64;
@@ -204,8 +206,12 @@ static class Checks {
                 Core.Top.Rebuild();Core.Bar.Build();await Task.Delay(400);Log("Mode "+k+" size "+Core.Top.Frame.ActualWidth+" x "+Core.Top.Frame.ActualHeight+" left "+Core.Top.Box.Left+" dock "+Core.Bar.Frame.ActualWidth+" x "+Core.Bar.Frame.ActualHeight);
                 Render(Core.Bar,"dock"+k);
             }
+            File.WriteAllText(Core.Settings,"{\"Revision\":7,\"Zoom\":36,\"Theme\":4}");
+            var old=Core.Read(Core.Settings);
+            Log("Migration "+(old.Zoom==0&&old.Revision==8&&old.Theme==4));
+            Core.C.Zoom=21;
             Core.C.Note="İstanbul Işık";Core.C.Theme=7;Core.Save();
-            var cfg=Core.Read(Core.Settings);Log("Profile "+(cfg.AutoHide==Core.C.AutoHide&&cfg.WinKey==Core.C.WinKey&&cfg.Theme==7&&cfg.Note==Core.C.Note&&cfg.HiddenSections.Contains(6)&&cfg.Sections.SequenceEqual(Core.C.Sections)));
+            var cfg=Core.Read(Core.Settings);Log("Profile "+(cfg.Zoom==21&&cfg.AutoHide==Core.C.AutoHide&&cfg.WinKey==Core.C.WinKey&&cfg.Theme==7&&cfg.Note==Core.C.Note&&cfg.HiddenSections.Contains(6)&&cfg.Sections.SequenceEqual(Core.C.Sections)));
             Core.C.English=true;Core.C.Mode=0;Core.C.Game=0;Core.C.Media=false;Core.Apply();Core.Top.Open(0,true);
             await Task.Delay(650);Render(Core.Top,"widgets-en");Log("English + media off "+(Core.Top.Page==1));
             Core.Top.Open(7,true);

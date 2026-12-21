@@ -26,7 +26,7 @@ class Setup {
         string app=Path.Combine(dest,"LiquidIsland.exe");
         string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Liquid Island.lnk");
         string startup=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"LiquidIsland.lnk");
-        const string title="Liquid Island 0.7";
+        const string title="Liquid Island 0.8";
         try{
             byte[] payload;
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("LiquidIsland.exe"))
@@ -36,13 +36,13 @@ class Setup {
             bool update=false;
             if(installed){
                 using(var sha=System.Security.Cryptography.SHA256.Create())
-                    update=new[]{"3BE13A6D7E7925C14E13F768E613FEF04DB32CAD0F326C6418D8AB46A9AD7C4A","BDF50F227D8B45D9C055BA506AA900E15E2B3CDD430355DD3300F89717B651FD"}.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(app))).Replace("-",""));
+                    update=new[]{"E3120A3D940B4657FFB1B36ED82E7AD8510FD1FE490DDB3981985D43AA4A31F1","3BE13A6D7E7925C14E13F768E613FEF04DB32CAD0F326C6418D8AB46A9AD7C4A","BDF50F227D8B45D9C055BA506AA900E15E2B3CDD430355DD3300F89717B651FD"}.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(app))).Replace("-",""));
             }
             if(args.Length==1&&args[0]=="--prepare-upgrade"){
                 Environment.ExitCode=update&&ClosePrevious(app)?0:3;return;
             }
             if(update){
-                if(MessageBox.Show("Önce Liquid Island uygulamasını kapatın. Ayarlarınız korunarak 0.7 sürümüne güncellensin mi?\\nUpdate Liquid Island to 0.7?".Replace("\\n",Environment.NewLine),title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+                if(MessageBox.Show("Önce Liquid Island uygulamasını kapatın. Ayarlarınız korunarak 0.8 sürümüne güncellensin mi?\\nUpdate Liquid Island to 0.8?".Replace("\\n",Environment.NewLine),title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
                 string stage=Path.Combine(dest,Guid.NewGuid().ToString("N")+".tmp");
                 try{File.WriteAllBytes(stage,payload);File.Replace(stage,app,null);}
                 finally{if(File.Exists(stage))File.Delete(stage);}
