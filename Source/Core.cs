@@ -13,14 +13,15 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.14.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.14.1.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public string PreferredDisplay="";
     public Dictionary<string,DisplayOptions> Displays=new Dictionary<string,DisplayOptions>();
     public int Screen;
     public string Note="";
-    public bool English,Clock12,Native,MicKey;
+    public bool English=true;
+    public bool Clock12,Native,MicKey;
     public bool RainAlerts,WatchDownloads;
     public bool PrivateAlerts=true;
     public int ClipboardHours=24;

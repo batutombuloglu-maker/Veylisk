@@ -13,7 +13,7 @@ using System.Security.Cryptography;
 namespace Liquid {
 // Checks report availability only. No executable is downloaded or launched from a feed.
 static class Updates {
-    internal static readonly Version Current=Version.Parse("0.14.0");
+    internal static readonly Version Current=Version.Parse("0.14.1");
     public static string Local {get{return Path.Combine(Core.Dir,"Updates");}}
     static string Options {get{return Path.Combine(Core.Dir,"updates.txt");}}
     internal static bool Enabled=true,Busy;
@@ -109,8 +109,8 @@ static class Updates {
     }
 }
 static class Rollback {
-    internal const string Previous="DA18EE59B5EEFFDAA917419B8CC80258E9536E1E264CE07EF4A014DD92D08F74";
-    internal const string Backup="Veylisk-0.13.0.bak";
+    internal const string Previous="8EAD064DA4E8877638CA4C4C29F3718F5B8A33BB8C51946EBC6C82E5342BFC6E";
+    internal const string Backup="Veylisk-0.14.0.bak";
     static string Dir {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","LiquidIsland");}}
     static string ProgramPath {get{return Path.Combine(Dir,"LiquidIsland.exe");}}
     static string Prior {get{return Path.Combine(Dir,Backup);}}
@@ -127,10 +127,10 @@ static class Rollback {
     }
     // Use an immutable copy as the helper because Windows locks a running EXE.
     internal static void Request(){
-        if(!CanRestore()||MessageBox.Show(Core.L("Veylisk kapatılıp 0.13.0 ile yeniden açılsın mı? Ekran profillerinin kopyası saklanır.","Restart Veylisk with 0.13.0? Display profiles will be backed up."),"Veylisk",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(!CanRestore()||MessageBox.Show(Core.L("Veylisk kapatılıp 0.14.0 ile yeniden açılsın mı? Ekran profillerinin kopyası saklanır.","Restart Veylisk with 0.14.0? Display profiles will be backed up."),"Veylisk",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         try{
             Core.Save();
-            if(File.Exists(Core.Settings))File.Copy(Core.Settings,Path.Combine(Core.Dir,"profile-014-"+DateTime.UtcNow.Ticks+".bak"));
+            if(File.Exists(Core.Settings))File.Copy(Core.Settings,Path.Combine(Core.Dir,"profile-0141-"+DateTime.UtcNow.Ticks+".bak"));
             var file=Path.Combine(Dir,"Veylisk-rollback-"+Guid.NewGuid().ToString("N")+".exe");
             File.Copy(ProgramPath,file);
             if(!Matches(file,Digest(ProgramPath)))throw new InvalidDataException();
@@ -158,7 +158,7 @@ static class Rollback {
                     if(!string.Equals(parent.MainModule.FileName,ProgramPath,StringComparison.OrdinalIgnoreCase)||!parent.WaitForExit(12000))return;
                 }
             }catch(ArgumentException){}
-            Replace(ProgramPath,Prior,expected,Previous,Path.Combine(Dir,"Veylisk-0.14.0-"+DateTime.UtcNow.Ticks+".bak"));
+            Replace(ProgramPath,Prior,expected,Previous,Path.Combine(Dir,"Veylisk-0.14.1-"+DateTime.UtcNow.Ticks+".bak"));
             Process.Start(ProgramPath);
         }catch(Exception ex){
             Core.Error(ex);
@@ -197,9 +197,9 @@ partial class Preferences {
         },112,32,true);
         list.Children.Add(Tile(Col(T("GitHub  ·  "+L("kullanıcı/depo (isteğe bağlı)","owner/repository (optional)"),12,.78),Island.Space(1,5),Row(input,Island.Space(12),save)),455,77));
         ActionRow(L("Yerel paket klasörünü aç","Open local package folder"),Updates.OpenFolder);
-        var back=Btn(L("Önceki sürüme dön  ·  0.13.0","Roll back to 0.13.0"),"0.13.0",Rollback.Request,455,40,true);
+        var back=Btn(L("Önceki sürüme dön  ·  0.14.0","Roll back to 0.14.0"),"0.14.0",Rollback.Request,455,40,true);
         back.IsEnabled=Rollback.CanRestore();back.Margin=new Thickness(4);list.Children.Add(back);
-        if(!back.IsEnabled)Info(L("Geri dönüş için kurulumda doğrulanmış bir 0.13.0 yedeği gerekir.","Requires a verified 0.13.0 installation backup."));
+        if(!back.IsEnabled)Info(L("Geri dönüş için kurulumda doğrulanmış bir 0.14.0 yedeği gerekir.","Requires a verified 0.14.0 installation backup."));
     }
 }
 }

@@ -13,6 +13,8 @@ static class Checks {
         Log("Screen "+Displays.Hz+" Hz · target "+Displays.Rate);
         Verify("Refresh 120 / 144 / 240",Displays.Target(1,120)==120&&Displays.Target(1,144)==144&&Displays.Target(2,240)==240&&Displays.Target(0,144)==30);
         var profile=new Config();
+        Verify("New profiles start in English",profile.English&&Core.C.English);
+        Verify("Turkish profile preserved",!new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Config>("{\"English\":false}").English);
         Displays.Activate(profile,"A",1);profile.Theme=5;profile.Width=315;profile.AutoHide=false;
         Displays.Activate(profile,"B",2);profile.Theme=9;profile.Width=208;profile.AutoHide=true;profile.HiddenSections.Add(3);
         Displays.Activate(profile,"A",1);
@@ -49,7 +51,7 @@ static class Checks {
         Verify("Chrome provider",hit==items[0]&&site=="YouTube"&&Shell.Identify("browser","(1) TikTok | Web")=="TikTok");
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.14");
+        Log("Veylisk 0.14.1");
         PerformanceReleaseChecks();
         Verify("Spotify navigation",ChatWindow.CanNavigate("open.spotify.com","https://accounts.spotify.com/")&&!ChatWindow.CanNavigate("open.spotify.com","https://open.spotify.com.invalid/"));
         Verify("Media providers",Shell.Identify("browser","Example - YouTube - Mozilla Firefox")=="YouTube"&&Shell.Identify("browser","Example • Instagram - Browser")=="Instagram"&&Shell.Identify("TikTok.exe","")=="TikTok"&&Shell.Identify("Spotify.exe","")=="Spotify"&&Shell.Identify("browser","")=="");
@@ -85,9 +87,9 @@ static class Checks {
         Verify("Battery alerts",AlertHub.Threshold(5)==5&&AlertHub.Threshold(10)==10&&AlertHub.Threshold(19)==20&&AlertHub.Threshold(80)==101&&AlertHub.Threshold(-1)==101);
         Verify("Download completion",AlertHub.CompletedName("x.part","x.zip")&&!AlertHub.CompletedName("x.part","x.crdownload"));
         Verify("Headphones",Connections.IsHeadphones("AirPods")&&!Connections.IsHeadphones("Monitor"));
-        Core.C.PrivateAlerts=false;AlertHub.Add("download","İndirme tamamlandı","Örnek dosya.pdf",true);
-        AlertHub.Add("gmail","Gmail","Örnek bildirim  ·  Toplantı daveti",true);
-        AlertHub.Add("whatsapp","WhatsApp","Örnek mesaj  ·  Yarın görüşürüz!",true);
+        Core.C.PrivateAlerts=false;AlertHub.Add("download","Download complete","Project brief.pdf",true);
+        AlertHub.Add("gmail","Gmail","Design review  ·  Meeting invitation",true);
+        AlertHub.Add("whatsapp","WhatsApp","Alex  ·  See you tomorrow!",true);
         Core.Top.Collapse();await Task.Delay(400);Core.Top.Banner(AlertHub.History.First());await Task.Delay(450);Render(Core.Top,"banner");
         Core.Top.OpenQuick(6);await Task.Delay(400);Render(Core.Top,"alerts");
         AlertHub.Privacy(true);Verify("Privacy purges previews",AlertHub.History.Count==0);
@@ -282,7 +284,7 @@ static class Checks {
             line.Children.Add(icon);
             line.Children.Add(new System.Windows.Controls.TextBlock{Text="  64%",FontSize=13,Foreground=i==3?BatteryIcon.Gold:Brushes.White});
             row.Children.Add(line);
-            row.Children.Add(new System.Windows.Controls.TextBlock{Margin=new Thickness(0,7,0,0),Text=new[]{"Pilde","Şarj oluyor","Prize takılı","Pil tasarrufu"}[i],Foreground=Brushes.White,Opacity=.83,HorizontalAlignment=HorizontalAlignment.Center});
+            row.Children.Add(new System.Windows.Controls.TextBlock{Margin=new Thickness(0,7,0,0),Text=new[]{"On battery","Charging","Plugged in","Battery saver"}[i],Foreground=Brushes.White,Opacity=.83,HorizontalAlignment=HorizontalAlignment.Center});
             strip.Children.Add(row);
         }
         preview.Body.Children.Add(strip);preview.Show();await Task.Delay(200);Render(preview,"battery-states");preview.Close();
@@ -463,13 +465,16 @@ static class Checks {
             Render(Core.Top,"island");Render(Core.Bar,"dock");
             Log("Status animations "+Core.Bar.AnimationCheck());
             var pref=Core.Pref;
+            Core.C.English=false;Core.Apply();
             Log("Settings 12h "+pref.CheckSwitch(1,"12 saat biçimi",()=>Core.C.Clock12));
             Log("Settings Reduce motion "+pref.CheckSwitch(0,"Hareketi azalt",()=>Core.C.Reduced));
             Log("Settings auto-hide "+pref.CheckSwitch(2,"Görev çubuğunu otomatik gizle",()=>Core.C.AutoHide));
             Log("Settings WinKey "+pref.CheckSwitch(2,"Win tuşuyla Veylisk Başlat",()=>Core.C.WinKey));
             Log("Settings video "+pref.CheckSwitch(3,"Canlı video önizlemesi",()=>Core.C.LiveVideo));
             Log("Settings Spotify "+pref.CheckSwitch(3,"Üst panelde Spotify",()=>Core.C.SpotifyQuick));
-            Log("Settings English "+pref.CheckSwitch(5,"English",()=>Core.C.English));
+            Verify("Language selector switches to English",pref.CheckLanguage("English")&&Core.C.English&&Core.Read(Core.Settings).English);
+            Verify("Language selector saves Turkish",pref.CheckLanguage("Türkçe")&&!Core.C.English&&!Core.Read(Core.Settings).English);
+            Verify("Language selector restores English",pref.CheckLanguage("English")&&Core.C.English);
             Core.C.AutoHide=true;
             for(int j=0;j<5;j++){
                 string name=Island.ChatNames[j];
@@ -521,7 +526,7 @@ static class Checks {
             Core.Top.Open(7,true);
             Core.C.Tasks.Add(new Reminder{Text="Test",Due=DateTime.UtcNow.AddSeconds(-2).Ticks});
             Core.Top.Tick();Log("Reminder fired "+(Core.C.Tasks[0].Due==0));
-            Core.C.English=false;Core.C.Theme=0;Core.C.Sections=Enumerable.Range(0,11).ToList();
+            Core.C.English=true;Core.C.Theme=0;Core.C.Sections=Enumerable.Range(0,11).ToList();
             Core.C.HiddenSections.Clear();Core.Bar.Build();Core.Top.Collapse();await Task.Delay(420);
             Render(Core.Top,"clean-island");Render(Core.Bar,"clean-dock");
             const string track="6rqhFgbbKwnb9MLmUQDhG6";

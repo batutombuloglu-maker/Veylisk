@@ -131,7 +131,7 @@ partial class Preferences:Surface {
             list.Children.Add(wpanel);
         }
         if(page==5){
-            Switch("English",C.English,x=>C.English=x);
+            Choice(L("Dil","Language"),new[]{"English","Türkçe"},C.English?0:1,x=>C.English=x==0);
             Choice(L("Performans","Performance"),new[]{L("Ekonomik","Eco"),L("Dengeli","Balanced"),L("Kalite","Quality")},C.Quality,x=>C.Quality=x);
             var screens=System.Windows.Forms.Screen.AllScreens;
             Choice(L("Ekran","Display"),new[]{L("Ana","Primary")}.Concat(Enumerable.Range(1,screens.Length).Select(x=>x.ToString())).ToArray(),C.Screen,x=>Displays.Select(x));
@@ -168,13 +168,27 @@ partial class Preferences:Surface {
             Switch(L("İndirilenler klasörü uyarıları","Downloads folder alerts"),C.WatchDownloads,x=>C.WatchDownloads=x);
             if(C.RainAlerts||!string.IsNullOrEmpty(C.WeatherLocation))Switch(L("Yağmur uyarıları · 15 dakikada bir","Rain alerts · every 15 min"),C.RainAlerts,x=>C.RainAlerts=x);
             Info(L("Gizlilik açıkken mesajlar, dosya adları ve konum gizlenir. Geçmiş ekran kilidinde temizlenir. İndirilenler seçeneği, tarayıcının geçici dosyayı yeniden adlandırmasını izler.","Privacy hides messages, file names and location. History clears on lock. Downloads watches completed browser file renames."));
-            Info("Veylisk    0.14.0   /   Windows x64");
+            Info("Veylisk    0.14.1   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Pano yalnızca panel açıldığında okunur. Metinler ve görseller diske kopyalanmaz. Pil grafiği için son 24 saatin ölçümleri yerel olarak saklanır.","Clipboard access is limited to the open panel. No text or images are saved to disk. Power samples stay local for 24 hours."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Shift + F11    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Shift + F11    Restore and exit"));
             ActionRow(L("Yerel veri klasörünü aç","Open local data"),delegate{Shell.Run(Core.Dir);});
             ActionRow(L("Windows çubuğunu geri getir ve çık","Restore taskbar and exit"),Core.Quit);
         }
+    }
+    internal bool CheckLanguage(string language){
+        if(!Core.Testing)return false;
+        Select(5);
+        foreach(var tile in list.Children.OfType<Border>()){
+            var row=tile.Child as StackPanel;
+            if(row==null)continue;
+            foreach(var button in row.Children.OfType<Button>()){
+                if((button.Content as string)!=language)continue;
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                return true;
+            }
+        }
+        return false;
     }
     internal bool CheckSwitch(int page,string label,Func<bool> read){
         if(!Core.Testing)return false;

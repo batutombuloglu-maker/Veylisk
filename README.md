@@ -1,15 +1,67 @@
-![Veylisk 0.14.0](docs/banner.svg)
+<p align="center"><img src="docs/banner.svg" alt="Veylisk for Windows x64. A floating dock and a little more room to work." width="100%"></p>
 
-# Veylisk 0.14.0
+<p align="center"><a href="../../releases/latest"><strong>Download for Windows</strong></a> · <a href="#first-launch">First launch</a> · <a href="CHANGELOG.md">Release history</a> · <a href="docs/DEVELOPMENT.md">Build from source</a></p>
 
-A private notification list, per-app volume, 24-hour battery chart, weather alerts and a Windows clipboard view join the quick controls. Sensor readings depend on the hardware.
+# Veylisk
 
-## About this snapshot
+Veylisk puts a floating dock at the edge of your Windows desktop and a compact panel at the top. Move the pointer to the edge to reach your apps. Move away and a maximized window keeps the whole screen.
 
-This is an archived C# and WPF desktop application for Windows x64. Its original executable name is `LiquidIsland.exe`. The source was imported from a versioned package. Local profiles, web sessions, personal test output and installers are excluded. Sample names in test inputs have been anonymized.
+The top panel expands for media controls, quick settings, a calendar and notifications. You can change the volume of a single app, check the next few hours of weather or pin a clipboard item without switching away from your work.
 
-## Build for inspection
+<p align="center"><img src="docs/images/preview.png" alt="A sample message in the compact notification panel" width="418"></p>
 
-From a Windows command prompt with .NET Framework 4.8 installed, run `Source\Build.cmd`. To inspect this version without running desktop components, browse [the source](Source/) or compare its tag with a later one.
+## First launch
 
-[Release history](CHANGELOG.md) · [Third-party notices](docs/NOTICES.md)
+1. Download the **Windows x64 ZIP** from [Releases](../../releases/latest) and extract it. The binaries are unsigned. A SHA-256 checksum accompanies the ZIP.
+2. Run **`LiquidIsland.exe`** to try the portable app or **`LiquidIsland-Setup.exe`** for a per-user install. The original file names preserve compatibility with earlier releases.
+3. Press **Ctrl + Alt + I** to open Settings. New profiles start in English. Go to **System → Language → Türkçe** to switch to Turkish. An existing profile keeps its saved language.
+
+> [!IMPORTANT]
+> By default, Veylisk temporarily hides the Windows taskbar on the selected display and opens its launcher when you tap the Windows key. You can change both behaviors in **Settings → Taskbar**. **Ctrl + Shift + F11** restores the Windows taskbar and closes Veylisk. If another program owns that shortcut, use **Exit Veylisk** in Settings.
+
+Designed for **Windows x64** with **.NET Framework 4.8**. The optional web panels require the Microsoft Edge WebView2 Runtime. Windows can restrict radio, brightness and power controls depending on drivers and permissions.
+
+## A closer look
+
+<table>
+<tr><td width="50%" valign="top"><strong>Plan a day</strong><br><br><img src="docs/images/calendar.png" alt="December calendar highlighting a Turkish anniversary"><br>Weekends, holidays and historical dates in Türkiye. Select a date to read its caption.</td>
+<td width="50%" valign="top"><strong>Check the forecast</strong><br><br><img src="docs/images/forecast.png" alt="Sample forecast for Çankaya with hourly conditions and a three-day outlook"><br>Pick a district in Türkiye to see hourly weather, UV, air quality and an optional rain alert.</td></tr>
+<tr><td valign="top"><strong>Catch up on notifications</strong><br><br><img src="docs/images/notifications.png" alt="Sample WhatsApp, Gmail and download events"><br>Preview text stays hidden by default. Site notifications depend on the loaded panel and its permissions.</td>
+<td valign="top"><strong>Reuse something you copied</strong><br><br><img src="docs/images/clipboard.png" alt="A pinned text sample and an image in the clipboard panel"><br>Pin a Windows history item or choose how long unpinned items stay visible in Veylisk.</td></tr>
+</table>
+
+<sub>English test-profile screenshots. Notifications and clipboard items are fictional. The weather panel uses an example district.</sub>
+
+### Sound and power
+
+- **Quick settings → Audio output** groups audio sessions by application on the default output. Multiple browser tabs can share a control.
+- **Performance → Battery** shows net charging or discharge power and estimated time to selected thresholds. The history view charts up to 24 hours of samples taken while the battery discharges.
+- A missing reading appears as a dash. Battery temperature, cycle count and headset charge depend on the device.
+
+<p align="center"><img src="docs/images/power.png" alt="Four sample battery states showing discharge, charging, plugged in and battery saver" width="448"></p>
+
+<details>
+<summary><strong>Choose your apps and widgets</strong></summary>
+
+Open **Settings → Top bar** to add or remove a supported shortcut. Click the same app icon again to hide its panel. Web sessions are separate from native desktop apps. Some services restrict sign-in from embedded browsers.
+
+![App shortcut settings](docs/images/apps.png)
+
+![Widget picker](docs/images/widgets.png)
+
+</details>
+
+## Privacy and recovery
+
+- Veylisk keeps up to 32 notifications in memory and clears them on screen lock. It does not read the entire Windows notification center.
+- The clipboard view reads existing Windows history while open. Pins store a digest of the item ID. A filter skips recognizable password-manager data, but unidentified text may still appear. Auto-clear affects the Veylisk list only.
+- Preferences, notes, local power samples and web profiles can remain on the device under `%LOCALAPPDATA%\LiquidIsland`. Avoid sharing this folder or exported profiles.
+- Weather requests use the selected district. Background rain checks and monitoring for completed browser downloads are opt-in. Update checks can use a local folder or an explicitly configured GitHub repository.
+
+See [data handling and recovery](docs/PRIVACY.md) for details.
+
+## Project timeline
+
+The project began as **Liquid Island**. The earliest complete archive is **0.5**. **0.12.0** introduced the Veylisk name. Each preserved version has a source tag, an English summary and a version banner. The [changelog](CHANGELOG.md) distinguishes imported snapshots from the new English-first release.
+
+[Architecture and testing](docs/DEVELOPMENT.md) · [Credits and third-party notices](docs/NOTICES.md)

@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.14.1 · English on first launch
+
+New profiles open in English. Existing profiles retain their saved language. Switch between English and Turkish in Settings → System → Language.
+
+[Source tag](../../tree/v0.14.1)
+
 ## 0.14.0 · Notifications, sound and battery history
 
 A private notification list, per-app volume, 24-hour battery chart, weather alerts and a Windows clipboard view join the quick controls. Sensor readings depend on the hardware.
