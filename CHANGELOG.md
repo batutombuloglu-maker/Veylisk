@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.11.0 · Web panels, media and calendar
+
+WhatsApp, ChatGPT and Gemini open in WebView2 panels. The calendar highlights Turkish holidays and anniversaries. Media previews use matching windows when available.
+
+[Source tag](../../tree/v0.11.0)
+
 ## 0.10.0 · Quick settings and battery states
 
 The capsule gains Wi-Fi and Bluetooth lists, audio routing, brightness and power controls. Battery symbols distinguish charging, mains power and energy saver.

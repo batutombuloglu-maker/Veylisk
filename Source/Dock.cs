@@ -32,13 +32,15 @@ partial class Dock:Surface {
             var files=e.Data.GetData(DataFormats.FileDrop) as string[];
             if(files!=null)foreach(string f in files)if(Shell.Local(f)&&(f.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)||f.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))&&!C.Pins.Contains(f,StringComparer.OrdinalIgnoreCase))Pin(f);
         };
-        Scan();
+        if(!C.AutoHide||Core.Testing)Scan();
     }
-    public void Scan(){
+    public void MediaUpdated(){if(IsVisible)Build();else signature=null;}
+    public void Scan(){Scan(false);}
+    public void Scan(bool force){
         var next=Shell.Windows();var fg=Shell.GetForegroundWindow();
         string id=string.Join("|",next.OrderBy(x=>x.H.ToInt64()).Select(x=>x.H+x.Key));
         tasks=next;
-        if(id!=signature||track==null){signature=id;front=fg;Build();}
+        if(force||id!=signature||track==null){signature=id;front=fg;Build();}
         else if(fg!=front){front=fg;foreach(var update in indicators)update();}
     }
     public void Pin(string path){
@@ -162,6 +164,22 @@ partial class Dock:Surface {
         var target=list.Count>1&&list[0].H==Shell.GetForegroundWindow()?list[1]:list[0];
         Shell.Switch(target.H,list.Count==1);
     }
+    MenuItem TaskAction(string key,TaskItem[] items,bool force){
+        var label=force?L("Görevi sonlandır","End task"):L("Pencereyi kapat","Close window");
+        Action<TaskItem> execute=delegate(TaskItem item){
+            HidePreview();
+            if(!Shell.Windows().Any(t=>t.H==item.H&&t.Pid==item.Pid&&t.Key==key)){Scan();return;}
+            if(force)Shell.ConfirmEnd(item);else Shell.RequestClose(item);
+            Later(360,Scan);
+        };
+        if(items.Length==1)return Item(label,delegate{execute(items[0]);});
+        var group=Item(label,delegate{});
+        foreach(var t in items){
+            string caption=t.Title.Length>52?t.Title.Substring(0,51)+"…":t.Title;
+            group.Items.Add(Item(caption,delegate{execute(t);}));
+        }
+        return group;
+    }
     void AppButton(string k){
         var list=tasks.Where(t=>t.Key==k).ToArray();
         var active=list.Any(t=>t.H==front);
@@ -182,7 +200,8 @@ partial class Dock:Surface {
         bool pinned=C.Pins.Contains(k,StringComparer.OrdinalIgnoreCase);
         b.ContextMenu=Menu(!AppCatalog.CanPin(k)?null:Item(pinned?L("Sabitlemeyi kaldır","Unpin"):L("Sabitle","Pin"),delegate{Pin(k);}),
             !AppCatalog.CanPin(k)?null:Item(L("Yeni pencere","New window"),delegate{AppCatalog.Open(k);}),
-            list.Length==0?null:Item(L("Pencereyi kapat","Close window"),delegate{Shell.Close(list[0].H);}));
+            list.Length==0?null:TaskAction(k,list,false),
+            list.Length==0?null:TaskAction(k,list,true));
         b.MouseEnter+=delegate{
             Grow(index);if(hover!=null)hover.Stop();
             if(!C.NoPreview&&list.Length>0)hover=Later(420,delegate{if(b.IsMouseOver&&!b.ContextMenu.IsOpen){HidePreview();preview=new Preview(this,list,b);preview.Show();}});
@@ -232,7 +251,7 @@ class Preview:Surface {
         foreach(var task in tasks.Take(cols*rows)){
             var t=task;int a=12+i%cols*214,b=10+i/cols*158;
             var label=T(t.Title,12,1,true);label.Width=160;
-            var close=Glyph("\uE711",L("Kapat","Close"),delegate{Shell.Close(t.H);dock.HidePreview();},34,30);
+            var close=Glyph("\uE711",L("Kapat","Close"),delegate{dock.HidePreview();Shell.RequestClose(t);},34,30);
             var head=Row(label,close);Canvas.SetLeft(head,a+6);Canvas.SetTop(head,b);canvas.Children.Add(head);
             var view=Btn(G("\uE737"),t.Title,delegate{Shell.Switch(t.H,false);dock.HidePreview();},206,117,true);
             Canvas.SetLeft(view,a);Canvas.SetTop(view,b+32);canvas.Children.Add(view);

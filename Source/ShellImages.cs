@@ -37,10 +37,16 @@ static class ShellImages {
         }
         return null;
     }
+    public static void Prepare(string key){
+        if(!AppCatalog.IsApp(key))return;
+        lock(images)if(images.ContainsKey(key))return;
+        var bitmap=Read(key);
+        if(bitmap!=null&&bitmap.IsFrozen)lock(images)if(images.Count<240)images[key]=bitmap;
+    }
     public static ImageSource Load(string name){
         if(string.IsNullOrEmpty(name))return null;
         ImageSource icon;
-        if(images.TryGetValue(name,out icon))return icon;
+        lock(images)if(images.TryGetValue(name,out icon))return icon;
         if(AppCatalog.IsApp(name)){
             var row=AppCatalog.Find(name);
             if(row==null)return null;
@@ -51,8 +57,8 @@ static class ShellImages {
         if(icon==null&&name=="mspaint.exe")icon=Read(System.IO.Path.Combine(Environment.SystemDirectory,name));
         if(icon==null&&(Shell.Local(name)||name.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)))icon=Read(name);
         if(icon==null&&Shell.Local(name))icon=Shell.Icon(name);
-        if(images.Count>=240)images.Clear();
-        if(icon!=null)images[name]=icon;return icon;
+        lock(images){if(images.Count>=240)images.Clear();if(icon!=null)images[name]=icon;}
+        return icon;
     }
     static ImageSource Read(string name){
         IntPtr handle=IntPtr.Zero;

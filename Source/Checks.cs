@@ -42,8 +42,11 @@ static class Checks {
             if(!Shell.IsIconic(h)&&Shell.GetForegroundWindow()==h){Shell.Switch(h,true);await Task.Delay(580);Log("Minimized "+Shell.IsIconic(h));}
             Shell.Switch(h,false);await Task.Delay(640);
             Log("Restored "+!Shell.IsIconic(h)+" foreground "+(Shell.GetForegroundWindow()==h));
+            var live=new VideoView(Core.Top,h);live.Show();
+            try{Log("Live crop "+live.Align(Core.Top.Frame,true));await Task.Delay(160);}
+            finally{live.Close();}
             if(Shell.GetForegroundWindow()==h){Shell.Switch(h,true);await Task.Delay(530);Log("Minimize via toggle "+Shell.IsIconic(h));}
-            Shell.Close(h);await Task.Delay(540);Log("Closed "+proc.HasExited);
+            Shell.RequestClose(window);await Task.Delay(780);Log("Closed "+proc.HasExited);
         }
     }
     public static int ShellTest(string path,bool guard){
@@ -200,6 +203,24 @@ static class Checks {
         }finally{Stats.Charging=charge;Stats.Plugged=plug;Stats.Saver=save;Core.Bar.UpdateBattery();}
         Core.Top.Collapse();await Task.Delay(300);
     }
+    static async Task ExtraChecks(){
+        Log("Video match="+(Shell.TitleMatches("Örnek Film - YouTube - Edge","Örnek Film")&&!Shell.TitleMatches("Coffee","Örnek Film")));
+        foreach(var day in new[]{new DateTime(2026,12,20),new DateTime(2026,5,29),new DateTime(2026,8,26),new DateTime(2026,10,13)}){
+            Core.Top.CalendarTest(day);await Task.Delay(410);Render(Core.Top,"date"+day.ToString("MMdd"));
+            Log("Date "+day.ToString("MMdd")+" events="+Occasion.On(day).Count);
+        }
+        Log("Calendar overlap="+(Occasion.On(new DateTime(2027,5,19)).Count==2)+" monthly="+(Occasion.On(new DateTime(2026,3,19)).Count==1));
+        for(int i=8;i<11;i++){Core.Top.Open(i,true);await Task.Delay(400);Render(Core.Top,"chat"+i);}
+        Log("Deferred browser="+!AppDomain.CurrentDomain.GetAssemblies().Any(a=>a.GetName().Name=="Microsoft.Web.WebView2.Core"));
+        try{
+            var chat=new ChatWindow("Test","https://example.invalid/",Core.Top,true);
+            chat.Show();
+            for(int i=0;i<100&&!chat.Ready;i++)await Task.Delay(120);
+            Log("Offline browser content "+chat.Ready);
+            chat.Close();
+        }catch(Exception ex){Log("Offline browser "+ex);}
+        Core.Top.Collapse();
+    }
     public static async void Run(){
         try{
             File.WriteAllText(Path.Combine(Core.Dir,"results.txt"),"");
@@ -209,6 +230,7 @@ static class Checks {
             Log("Catalog Windows="+AppCatalog.Registered+" total="+AppCatalog.Items.Length+" unique="+AppCatalog.Items.Select(i=>i.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count());
             var spotify=AppCatalog.Items.FirstOrDefault(i=>i.Name.Equals("Spotify",StringComparison.OrdinalIgnoreCase));
             Log("Spotify found="+(spotify!=null)+" packaged="+(spotify!=null&&AppCatalog.IsApp(spotify.Key))+" icon="+(spotify!=null&&ShellImages.Load(spotify.Key)!=null));
+            Log("Video candidate="+(Music.Video!=IntPtr.Zero)+" youtube="+Music.YouTube);
             Log("Windows "+Shell.Windows().Count+" Audio endpoint "+(Sound.Change()>=0)+" sessions "+Music.Count+" has metadata "+(Music.Title!="")+" art "+(Music.Cover!=null));
             Log("CPU "+Stats.Cpu+" RAM "+Stats.Ram+" Disk "+Stats.Disk+" Battery "+Stats.Power);
             Log("Turkish "+(Launcher.Match("İstanbul","istanbul")&&Launcher.Match("Işık","ışık")));
@@ -241,6 +263,7 @@ static class Checks {
             Log("Settings Reduce motion "+pref.CheckSwitch(0,"Hareketi azalt",()=>Core.C.Reduced));
             Log("Settings auto-hide "+pref.CheckSwitch(2,"Görev çubuğunu otomatik gizle",()=>Core.C.AutoHide));
             Log("Settings WinKey "+pref.CheckSwitch(2,"Win tuşuyla Liquid Başlat",()=>Core.C.WinKey));
+            Log("Settings video "+pref.CheckSwitch(3,"Canlı video önizlemesi",()=>Core.C.LiveVideo));
             Log("Settings Spotify "+pref.CheckSwitch(3,"Üst panelde Spotify",()=>Core.C.SpotifyQuick));
             Log("Settings English "+pref.CheckSwitch(5,"English",()=>Core.C.English));
             Core.C.AutoHide=true;
@@ -304,7 +327,7 @@ static class Checks {
             Log("Spotify shortcut persisted="+(Core.Read(Core.Settings).SpotifyFavorite==Core.C.SpotifyFavorite));
             Core.C.SpotifyFavorite="";
             Core.Top.Paint();Core.Bar.Paint();await QuickChecks();
-            Log("Done");
+            await ExtraChecks();Log("Done");
         }catch(Exception e){Log(e.ToString());}finally{Core.Quit();}
     }
 }

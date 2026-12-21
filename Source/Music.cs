@@ -21,6 +21,8 @@ static class Music {
     public static string Title="",Artist="",Source="",LyricsFor="";
     public static bool Playing,Seek,Next,Prev,Toggle;
     public static int Count,Index;
+    public static IntPtr Video;
+    public static bool YouTube;
     static bool manual;
     static DateTime preferUntil;
     public static void PreferSpotify(){
@@ -60,7 +62,7 @@ static class Music {
                     uint count=await Wait(r.LoadAsync((uint)s.Size));
                     var bytes=new byte[count];r.ReadBytes(bytes);
                     using(var stream=new MemoryStream(bytes)){
-                        var bmp=new BitmapImage();bmp.BeginInit();bmp.CacheOption=BitmapCacheOption.OnLoad;bmp.DecodePixelWidth=240;bmp.StreamSource=stream;bmp.EndInit();bmp.Freeze();Cover=bmp;
+                        var bmp=new BitmapImage();bmp.BeginInit();bmp.CacheOption=BitmapCacheOption.OnLoad;bmp.DecodePixelWidth=160;bmp.StreamSource=stream;bmp.EndInit();bmp.Freeze();Cover=bmp;
                         var small=new TransformedBitmap(bmp,new ScaleTransform(1d/bmp.PixelWidth,1d/bmp.PixelHeight));
                         var bgra=new FormatConvertedBitmap(small,PixelFormats.Bgra32,null,0);byte[] pix=new byte[4];bgra.CopyPixels(pix,4,0);
                         Hue=new SolidColorBrush(Color.FromRgb((byte)(130+pix[2]/2),(byte)(130+pix[1]/2),(byte)(130+pix[0]/2)));
@@ -70,7 +72,8 @@ static class Music {
         }catch(Exception ex){Core.Error(ex);}
     }
     public static async void Refresh(){
-        if(busy||Core.Testing&&Checks.PreviewOnly)return;busy=true;
+        if(busy||Core.Quitting||Core.Testing&&Checks.PreviewOnly)return;busy=true;
+        var oldVideo=Video;bool oldYouTube=YouTube;
         string previous=Title+Artist+Source+Count+Next+Prev+Toggle;
         try{
             if(manager==null)manager=await Wait(Manager.RequestAsync());
@@ -102,11 +105,13 @@ static class Music {
                 Title=meta.Title??"";Artist=meta.Artist??"";Source=src;
                 await ReadArt(meta.Thumbnail);
             }
+            Video=Shell.VideoWindow(Title,Source,play.PlaybackType==Windows.Media.MediaPlaybackType.Video,out YouTube);
+            if(!Core.C.LiveVideo)Video=IntPtr.Zero;
         }catch(Exception e){Core.Error(e);manager=null;if(++misses>1)Clear();}
-        finally{busy=false;if(previous!=Title+Artist+Source+Count+Next+Prev+Toggle)Core.MediaChanged();}
+        finally{busy=false;if(oldVideo!=Video||oldYouTube!=YouTube||previous!=Title+Artist+Source+Count+Next+Prev+Toggle)Core.MediaChanged();}
     }
     public static void Cycle(){if(Count<2)return;manual=true;Index=(Index+1)%Count;Refresh();}
-    public static void Clear(){Title=Artist=Source="";Cover=null;Hue=null;Playing=Seek=Next=Prev=Toggle=false;Count=0;Duration=Position=0;session=null;}
+    public static void Clear(){YouTube=false;Video=IntPtr.Zero;Title=Artist=Source="";Cover=null;Hue=null;Playing=Seek=Next=Prev=Toggle=false;Count=0;Duration=Position=0;session=null;}
     public static async void Control(int action,double seconds=0){
         if(session==null)return;
         try{

@@ -100,6 +100,8 @@ class Preferences:Surface {
         }
         if(page==3){
             Switch(L("Windows medya oturumları","Windows media sessions"),C.Media,x=>C.Media=x);
+            Switch(L("Canlı video önizlemesi","Live video preview"),C.LiveVideo,x=>C.LiveVideo=x);
+            Info(L("Eşleşen oynatıcı görüntüsü yalnızca müzik paneli açıkken görünür. Tarayıcıda videonun yakınındaki içerikler de görünebilir.","Live previews appear only in Music. Nearby content in the player window may also be visible."));
             Switch(L("Üst panelde Spotify","Spotify in top panel"),C.SpotifyQuick,x=>C.SpotifyQuick=x);
             if(C.SpotifyQuick)Info(L("Müzik bölümünden Spotify’da ara. Yıldız, kutudaki aramayı veya bağlantıyı bu bilgisayarda saklar. Kaldırmak için yıldıza sağ tıkla.","Search Spotify in Music. The star saves one search or link locally. Right-click it to remove."));
             Switch(L("Mikrofon kısayolu  ·  Ctrl + Alt + M","Microphone  ·  Ctrl + Alt + M"),C.MicKey,x=>C.MicKey=x);
@@ -151,7 +153,7 @@ class Preferences:Surface {
             ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Liquid Island",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Changed();}});
         }
         if(page==6){
-            Info("Liquid Island    0.10   /   Windows x64");
+            Info("Liquid Island    0.11   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Hesap, telemetri, ekran yakalama veya pano dinleme yok. Not, görevler, sabitlenen yollar ve tercihler yerel JSON dosyasındadır.","No account, telemetry, screen capture or clipboard monitoring. Notes, tasks, pins and preferences are stored in local JSON."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Alt + Q    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Alt + Q    Restore and exit"));

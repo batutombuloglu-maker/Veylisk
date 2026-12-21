@@ -73,23 +73,26 @@ static class AppCatalog {
             foreach(var child in Directory.GetDirectories(dir))Collect(child,rows,known);
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
+    static object Property(object item,string name,params object[] args){
+        return item.GetType().InvokeMember(name,System.Reflection.BindingFlags.GetProperty|System.Reflection.BindingFlags.InvokeMethod,null,item,args);
+    }
     static CatalogItem[] Read(){
         var rows=new List<CatalogItem>();
         var ids=new HashSet<string>(Ignore);
-        dynamic shell=null,folder=null,entries=null;
+        object shell=null,folder=null,entries=null;
         try{
             shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
-            folder=shell.NameSpace("shell:AppsFolder");entries=folder.Items();
-            int count=entries.Count;
+            folder=Property(shell,"NameSpace","shell:AppsFolder");entries=Property(folder,"Items");
+            int count=Convert.ToInt32(Property(entries,"Count"));
             for(int n=0;n<count;n++){
-                dynamic item=null;
+                object item=null;
                 try{
-                    item=entries.Item(n);
-                    string name=item.Name,key=Prefix+(string)item.Path;
+                    item=Property(entries,"Item",n);
+                    string name=(string)Property(item,"Name"),key=Prefix+(string)Property(item,"Path");
                     if(!IsApp(key)||string.IsNullOrWhiteSpace(name)||!ids.Add(key))continue;
                     var row=new CatalogItem{Key=key,Name=name.Trim()};
                     rows.Add(row);
-                    row.Target=item.ExtendedProperty("System.Link.TargetParsingPath") as string;
+                    row.Target=Property(item,"ExtendedProperty","System.Link.TargetParsingPath") as string;
                 }catch(COMException){}catch(Exception ex){Core.Error(ex);}
                 finally{Release((object)item);}
             }
@@ -98,6 +101,8 @@ static class AppCatalog {
         var known=new HashSet<string>(rows.Select(r=>r.Name),Ignore);
         Collect(Environment.GetFolderPath(Environment.SpecialFolder.Programs),rows,known);
         Collect(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),rows,known);
+        foreach(var row in rows)if(Ignore.Equals(row.Name,"WhatsApp")||Ignore.Equals(row.Name,"ChatGPT")||Ignore.Equals(row.Name,"Gemini")||Ignore.Equals(row.Name,"Spotify"))
+            ShellImages.Prepare(row.Key);
         return rows.ToArray();
     }
     // Called from the dispatcher. Shell enumeration has its own STA and never blocks typing.
@@ -121,8 +126,7 @@ static class AppCatalog {
         Items=result;Registered=count;updated=DateTime.UtcNow;
         if(Core.Quitting||Core.Bar==null)return;
         if(hadSpotify!=Spotify.Visible&&(!Core.Top.Expanded||Core.Top.Page==0))Core.Top.Rebuild(false);
-        Core.Bar.Scan();
-        if(Core.C.Pins.Any(IsApp))Core.Bar.Build();
+        Core.Bar.Scan(Core.C.Pins.Any(IsApp));
     }
 }
 }

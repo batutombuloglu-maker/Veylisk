@@ -1,8 +1,8 @@
-![Liquid Island 0.10.0](docs/banner.svg)
+![Liquid Island 0.11.0](docs/banner.svg)
 
-# Liquid Island 0.10.0
+# Liquid Island 0.11.0
 
-The capsule gains Wi-Fi and Bluetooth lists, audio routing, brightness and power controls. Battery symbols distinguish charging, mains power and energy saver.
+WhatsApp, ChatGPT and Gemini open in WebView2 panels. The calendar highlights Turkish holidays and anniversaries. Media previews use matching windows when available.
 
 ## About this snapshot
 

@@ -36,8 +36,8 @@ static class Recovery {
         retry=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(110)};
         retry.Tick+=delegate{
             if(Core.Quitting||!Core.C.Replace||Core.C.NoDock||target!=null){StopRetry();return;}
-            if(++attempts==25)retry.Interval=TimeSpan.FromMilliseconds(600);
-            if(attempts>100){StopRetry();Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;}
+            if(++attempts==160)retry.Interval=TimeSpan.FromMilliseconds(450);
+            if(attempts>265){StopRetry();Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;}
             if(Visible)Sync();
         };
         retry.Start();

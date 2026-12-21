@@ -13,9 +13,10 @@ using Forms=System.Windows.Forms;
 namespace Liquid {
 class TaskItem {
     public IntPtr H;
+    public int Pid;
     public string Key,Title,Path;
 }
-static class Shell {
+static partial class Shell {
     const string U="user32", D="dwmapi";
     [StructLayout(LayoutKind.Sequential)] public struct Box {public int L,T,R,B;}
     [StructLayout(LayoutKind.Sequential)] struct Policy { public int state,flags,color,animation; }
@@ -112,7 +113,7 @@ static class Shell {
         }
         finally {CloseHandle(h);}
     }
-    public static List<TaskItem> Windows(){
+    public static List<TaskItem> Windows(Func<string,bool> accept=null){
         var items=new List<TaskItem>();
         EnumWindows(delegate(IntPtr h,IntPtr arg){
             if(!IsWindowVisible(h))return true;
@@ -120,13 +121,13 @@ static class Shell {
             if((style&0x80)!=0||((style&0x40000)==0&&GetWindow(h,4)!=IntPtr.Zero))return true;
             GetWindowThreadProcessId(h,out pid);
             if(pid==self||pid==0||DwmGetWindowAttribute(h,14,out cloaked,4)==0&&cloaked!=0)return true;
-            var title=new StringBuilder(512);if(GetWindowText(h,title,512)==0)return true;
+            var title=new StringBuilder(512);if(GetWindowText(h,title,512)==0||accept!=null&&!accept(title.ToString()))return true;
             var c=new StringBuilder(128);GetClassName(h,c,128);
             if(new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd"}.Contains(c.ToString()))return true;
             string id;string path=Exe(pid,out id);
             if(path.EndsWith("ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))path="";
             string key=AppCatalog.WindowKey(path,id);
-            items.Add(new TaskItem{H=h,Title=title.ToString(),Path=path,Key=string.IsNullOrEmpty(key)?"#"+h:key.ToLowerInvariant()});
+            items.Add(new TaskItem{H=h,Pid=pid,Title=title.ToString(),Path=path,Key=string.IsNullOrEmpty(key)?"#"+h:key.ToLowerInvariant()});
             return true;
         },IntPtr.Zero);
         return items;

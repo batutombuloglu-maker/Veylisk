@@ -79,7 +79,10 @@ partial class Island:Surface {
     public void Layout(bool animate){
         var a=Core.Bounds;
         double w=C.Width,h=C.Mode==2?30:C.Height;
-        if(Expanded){w=new double[]{520,524,420,506,504,498,454,490}[Page];h=new double[]{Spotify.Visible?286:236,348,358,314,quickPage>=0?354:310,272,235,328}[Page];}
+        if(Expanded){
+            w=new double[]{Music.Video!=IntPtr.Zero?574:530,534,536,514,514,514,512,514,514,514,514}[Page];
+            h=new double[]{Spotify.Visible?292:236,348,448,314,quickPage>=0?354:310,272,235,328,266,266,266}[Page];
+        }
         else if(Core.Game){w=344;h=32;}
         else if(message!=null){w=Math.Max(w,294);h=44;}
         else if(C.Mode==3)h=4;
@@ -94,8 +97,11 @@ partial class Island:Surface {
             y=a.Top+(a.Height-h)*.5+Core.Shift;
         }
         Place(x,y,w,h,animate?(Expanded?288:230):0);ClipPane();
+        if(chat!=null)chat.Locate();
     }
     public void Rebuild(bool fade=true){
+        StopVideo();
+        if(!Expanded||Page<8||Page!=chatIndex)CloseChat();
         if(!C.Media&&Page==0)Page=1;
         bool restoreQuery=spotifyField!=null&&spotifyField.IsKeyboardFocused;
         int caret=restoreQuery?spotifyField.CaretIndex:0;
@@ -115,8 +121,11 @@ partial class Island:Surface {
                 glyph.MouseLeftButtonDown+=delegate(object o,MouseButtonEventArgs e){e.Handled=true;Core.OpenSettings();};
                 UIElement cover=Music.Cover==null?(UIElement)G(Music.Source!=""?"\uE8D6":"\uE917",16):Art(Music.Cover,24,6);
                 var row=Row();
-                if(Spotify.Visible){
-                    quick=Btn(SpotifyMark(21),L("Spotify’ı aç","Open Spotify"),delegate{Spotify.Launch();},26,27);
+                if(Music.YouTube||Spotify.Visible){
+                    quick=Music.YouTube?Btn(VideoMark(22),"YouTube",delegate{
+                        if(Music.Video!=IntPtr.Zero&&Shell.SameVideo(Music.Video,Music.Title))Shell.Switch(Music.Video,false);
+                        else Open(0,true);
+                    },26,27):Btn(SpotifyMark(21),L("Spotify’ı aç","Open Spotify"),delegate{Spotify.Launch();},26,27);
                     quick.MouseLeave+=delegate{if(!Expanded&&IsMouseOver)enter=Later(135,delegate{if(IsMouseOver&&!Expanded&&quick!=null&&!quick.IsMouseOver)Open(Page,false);});};
                     row.Children.Add(quick);row.Children.Add(Space(5));
                     if(Music.Cover!=null){row.Children.Add(cover);row.Children.Add(Space(6));caption.MaxWidth=Math.Max(36,C.Width-168);}
@@ -131,11 +140,14 @@ partial class Island:Surface {
             var tabs=Row();
             string[] icons={"\uE8D6","\uECA5","\uE787","\uE8B7","\uE9E9","\uE9D9","\uE916","\uE73E"};
             string[] names={L("Müzik","Music"),L("Widget’lar","Widgets"),L("Takvim","Calendar"),L("Dosya rafı","Shelf"),L("Hızlı ayarlar","Quick settings"),L("Performans","Performance"),L("Odak","Focus"),L("Görevler","Tasks")};
-            for(int i=C.Media?0:1;i<icons.Length;i++){
-                int j=i;var tab=Glyph(icons[i],names[i],delegate{Open(j,pinned);},34,32);
-                tab.Opacity=Page==i?1:.59;
+            foreach(int i in new[]{0,8,9,10,2,3,4,5,6,7,1}){
+                if(i==0&&!C.Media)continue;
+                int j=i;
+                var tab=Glyph(i>=8?"\uE8F2":icons[i],i>=8?ChatNames[i-8]:names[i],delegate{Open(j,j>=8||pinned);},32,32);
+                tab.Opacity=Page==i||i>=8?1:.67;
                 if(i==Page){tab.Background=mist;((TextBlock)tab.Content).Foreground=accent;}
                 if(i==0&&Spotify.Visible)tab.Content=SpotifyMark(19);
+                if(i>=8)tab.Content=ChatIcon(i-8,19);
                 tabs.Children.Add(tab);
             }
             tabs.Children.Add(Space(10));
@@ -144,7 +156,7 @@ partial class Island:Surface {
             tabs.Children.Add(Glyph(pinned?"\uE77A":"\uE718",L("Sabitle / Bırak","Pin / Release"),delegate{pinned=!pinned;Rebuild();},34,32));
             tabs.Children.Add(Glyph("\uE70D",L("Daralt","Collapse"),Collapse,32,32));
             tabs.HorizontalAlignment=HorizontalAlignment.Center;
-            UIElement part=Page==0?Player():Page==1?Tiles():Page==2?CalendarPage():Page==3?Shelf():Page==4?Quick():Page==5?Performance():Page==7?Agenda():FocusPanel();
+            UIElement part=Page>=8?ChatPage(Page-8):Page==0?Player():Page==1?Tiles():Page==2?CalendarPage():Page==3?Shelf():Page==4?Quick():Page==5?Performance():Page==7?Agenda():FocusPanel();
             if(Page==0&&Spotify.Visible)part=Col(SpotifyTools(),Space(0,14),part);
             var header=new Viewbox{Child=tabs,StretchDirection=StretchDirection.DownOnly,Height=34};
             var page=Col(header,Space(0,8),part);
@@ -166,13 +178,14 @@ partial class Island:Surface {
             icon.Background=new LinearGradientBrush(ColorOf("#646B9DFF"),ColorOf("#5579EBDC"),45);
             return Col(Space(1,16),Row(Spotify.Visible?SpotifyMark(72):icon,Space(17),Col(intro,Space(1,7),hint)),Space(1,18),AudioRow());
         }
-        var title=T(Music.Title,19,1,true);title.Width=188;title.ToolTip=Music.Title;
+        var title=T(Music.Title,18,1,true);title.Width=188;title.ToolTip=Music.Title;
         var artist=T(string.IsNullOrEmpty(Music.Artist)?L("Medya oturumu","Media session"):Music.Artist,15,.92);artist.Width=188;
         if(C.Theme!=4)artist.Foreground=Music.Hue??accent;
         var lrc=Btn("LRC",L("Şarkı sözü dosyası","Load lyrics"),delegate{
             dialog=true;try{var d=new Microsoft.Win32.OpenFileDialog{Filter="LRC|*.lrc"};if(d.ShowDialog()==true)Music.Load(d.FileName);}finally{dialog=false;Schedule();}
         },42,25,true);
         var sessions=Row(lrc,Space(6));
+        if(Music.YouTube){sessions.Children.Add(VideoMark(20));sessions.Children.Add(Space(4));sessions.Children.Add(T("YouTube",11,1,true));sessions.Children.Add(Space(5));}
         if(Spotify.Source(Music.Source)){var badge=T("Spotify",12,1,true);badge.Foreground=B(C.Theme==4?"#08732F":"#59E994");sessions.Children.Add(badge);sessions.Children.Add(Space(7));}
         if(Music.Count>1)sessions.Children.Add(Btn((Music.Index+1)+" / "+Music.Count,L("Sonraki oturum","Next session"),delegate{Music.Cycle();},52,25,true));
         var prev=Glyph("\uE892",L("Önceki","Previous"),delegate{Music.Control(-1);},38,42);prev.IsEnabled=Music.Prev;
@@ -180,7 +193,7 @@ partial class Island:Surface {
         var play=Btn(toggle,L("Oynat / Duraklat","Play / Pause"),delegate{Music.Control(0);},50,48,true);play.IsEnabled=Music.Toggle;
         if(Spotify.Source(Music.Source)){play.Background=B("#1ED760");toggle.Foreground=Brushes.Black;}
         var next=Glyph("\uE893",L("Sonraki","Next"),delegate{Music.Control(1);},38,42);next.IsEnabled=Music.Next;
-        var row=Row(Art(Music.Cover,88,17),Space(15),Col(title,artist,Space(0,5),sessions),Space(20),prev,play,next);
+        var row=Row(VideoArea(),Space(14),Col(title,artist,Space(0,5),sessions),Space(12),prev,play,next);
         row.HorizontalAlignment=HorizontalAlignment.Center;
         elapsed=T("",12,.85,true);left=T("",12,.85,true);elapsed.Width=left.Width=104;left.TextAlignment=TextAlignment.Right;
         wave=new Wave{Width=454};lyric=T("",13,.95,true);lyric.Width=444;lyric.TextAlignment=TextAlignment.Center;
@@ -222,20 +235,6 @@ partial class Island:Surface {
         return ScrollHeight(wrap,252);
     }
     static ScrollViewer ScrollHeight(UIElement el,double h){var s=Scroll(el);s.Height=h;return s;}
-    UIElement CalendarPage(){
-        var monthTitle=T(month.ToString("MMMM yyyy",Core.Culture),18,1,true);monthTitle.Width=202;monthTitle.TextAlignment=TextAlignment.Center;
-        var head=Row(Glyph("\uE76B",L("Önceki","Previous"),delegate{month=month.AddMonths(-1);Rebuild();}),monthTitle,Glyph("\uE76C",L("Sonraki","Next"),delegate{month=month.AddMonths(1);}),Glyph("\uE787",L("Bugün","Today"),delegate{month=DateTime.Today;Rebuild();}));
-        var grid=new UniformGrid{Columns=7,Rows=7,Width=340,Height=224};
-        var first=new DateTime(month.Year,month.Month,1);int n=((int)first.DayOfWeek+6)%7;
-        for(int i=-7;i<42;i++){
-            var d=first.AddDays(i-n);
-            var cell=T(i<0?Core.Culture.DateTimeFormat.AbbreviatedDayNames[(i+8)%7]:d.Day.ToString(),13,i<0?.7:d.Month==month.Month?1:.35,d==DateTime.Today);
-            cell.HorizontalAlignment=HorizontalAlignment.Center;
-            var b=Tile(cell,44,30,12);b.Padding=new Thickness(0);b.Margin=new Thickness(0);b.Background=i>=0&&d==DateTime.Today?B("#6A25B9A7"):Brushes.Transparent;
-            grid.Children.Add(b);
-        }
-        return Col(head,grid);
-    }
     UIElement Shelf(){
         var s=Col();
         if(shelf.Count==0){
@@ -264,6 +263,7 @@ partial class Island:Surface {
     }
     public void Tick(){
         Alerts();
+        if(Expanded&&Page==0)SyncVideo();
         if(Deadline.HasValue&&Deadline.Value<=DateTime.UtcNow){Deadline=null;System.Media.SystemSounds.Asterisk.Play();Toast(L("Süre doldu","Time is up"));}
         if(!Expanded){
             compact.Text=Core.Game?"CPU  "+Stats.Cpu+"      RAM  "+Stats.Ram+"      ↓ "+Stats.Down:message??Core.Clock;

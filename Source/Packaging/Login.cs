@@ -58,6 +58,8 @@ static class Login {
                 task.Principal.RunLevel=0;
                 task.Settings.ExecutionTimeLimit="PT0S";
                 task.Settings.MultipleInstances=2;
+                task.Settings.StartWhenAvailable=true;
+                task.Settings.Priority=5;
                 task.Settings.DisallowStartIfOnBatteries=false;
                 task.Settings.StopIfGoingOnBatteries=false;
                 task.Settings.AllowDemandStart=true;

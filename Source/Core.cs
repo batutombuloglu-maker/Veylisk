@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Liquid Island")]
-[assembly:System.Reflection.AssemblyVersion("0.10.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.11.0.0")]
 namespace Liquid {
 public class Config {
     public int Anchor=0;
@@ -22,6 +22,7 @@ public class Config {
     public int Theme=0,Opacity=183,Blur=0,Mode=0,Side=0,Gap=8,BarGap=10,Radius=25,Width=244,Height=39,Zoom=0,Quality=1,Game=1,Screen=0;
     public string Custom="#214956",Note="";
     public bool English,Clock12,Oled,Reduced,Edge,Native,NoDock,NoPreview,NoBattery,MicKey;
+    public bool LiveVideo=true;
     public int Revision=0;
     public bool Replace=true,AutoHide=true,WinKey=true;
     public List<string> StartHidden=new List<string>();
@@ -78,13 +79,13 @@ static class Core {
     }
     public static void Save(){
         try{
-            C.Revision=10;string tmp=Settings+".tmp";
+            C.Revision=11;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
     }
     public static void Toast(string s){if(Top!=null)Top.Toast(s);}
-    public static void MediaChanged(){if(Top!=null){if(!Top.Expanded||Top.Page==0)Top.Rebuild(false);Bar.Build();foreach(var w in Widgets)w.Refresh();}}
+    public static void MediaChanged(){if(Top!=null){if(!Top.Expanded||Top.Page==0)Top.Rebuild(false);Bar.MediaUpdated();foreach(var w in Widgets)w.Refresh();}}
     public static void OpenSettings(){
         if(Pref==null){Pref=new Preferences();Pref.Closed+=delegate{Pref=null;};Pref.Show();}
         Pref.Activate();
@@ -123,7 +124,11 @@ static class Core {
         Shell.UnregisterHotKey(Top.Handle,102);
         if(C.MicKey&&!Shell.RegisterHotKey(Top.Handle,102,0x4003,77))Toast(L("Kısayol kullanımda","Shortcut in use"));
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int RegisterWindowMessage(string name);
+    static readonly int taskbarCreated=RegisterWindowMessage("TaskbarCreated");
     static IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){
+        if(msg==taskbarCreated&&msg!=0&&!Testing&&!Quitting)Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{if(!Quitting){Recovery.Sync();Recovery.Maintain();}}));
         if(msg==0x312){
             if(w.ToInt32()==100)OpenSettings();
             if(w.ToInt32()==101)Quit();
@@ -150,6 +155,7 @@ static class Core {
     internal static void ApplyIdle(uint idle){
         if(Quitting)return;
         Top.Opacity=Bar.Opacity=idle>45?.48:C.Oled?.91:1;
+        if(idle>=180&&Top.Expanded)Top.Collapse();
         Show(Top,(!Game||C.Game==2)&&idle<180);
         Bar.SetAvailable(!Game&&!C.NoDock&&idle<180);
         if(idle>45){
@@ -193,6 +199,7 @@ static class Core {
         if(tray!=null)tray.Dispose();Application.Current.Shutdown();
     }
     [STAThread]static void Main(string[] args){
+        ChatRuntime.Register();
         if(args.Length==1&&args[0]=="--fixture"){Checks.Fixture();return;}
         if(args.Length==3&&args[0]=="--guard"){Recovery.Watch(args);return;}
         if(args.Length==1&&args[0]=="--upgrade-startup"){
@@ -215,13 +222,13 @@ static class Core {
                 Error(e);
                 try{File.Copy(Settings,Settings+".invalid-"+DateTime.UtcNow.Ticks);}catch{return;}
             }
+            Recovery.Prime();
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.DispatcherUnhandledException+=delegate(object o,DispatcherUnhandledExceptionEventArgs e){Error(e.Exception);if(Testing)File.AppendAllText(Path.Combine(Dir,"fatal.txt"),e.Exception.ToString());e.Handled=true;WorkArea.Release();Recovery.Restore();if(Testing)Quit();};
             app.Exit+=delegate{Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();};
             app.Startup+=delegate{
                 try{
                     Surface.Scale=SystemParameters.PrimaryScreenWidth>0?Forms.Screen.PrimaryScreen.Bounds.Width/SystemParameters.PrimaryScreenWidth:1;
-                    Recovery.Prime();
                     Top=new Island();Bar=new Dock();
                     Top.Show();
                     if(!Testing){
@@ -242,7 +249,7 @@ static class Core {
                     else if(args.Length==2&&args[0]=="--live-check"&&!File.Exists(args[1]))Checks.Live(args[1]);
                 }catch(Exception e){Error(e);if(Testing)File.WriteAllText(Path.Combine(Dir,"fatal.txt"),e.ToString());Quit();}
             };
-            app.Run();
+            try{app.Run();}finally{if(!Testing)Recovery.Restore();}
         }
     }
 }

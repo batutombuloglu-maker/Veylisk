@@ -14,7 +14,13 @@ class Surface:Window {
     public static string[] Themes={"Liquid Glass","Candy Glass","Acrylic","Pure Black","Pure White","Graphite","Rosé","Lavender","Sakura","Peach","Custom"};
     public static string[] Tints={"#101A2D","#432A65","#282838","#000000","#FFFFFF","#272B30","#692940","#4D4179","#742E58","#854432"};
     public static Color ColorOf(string s){return (Color)ColorConverter.ConvertFromString(s);}
-    public static Brush B(string s){var b=new SolidColorBrush(ColorOf(s));b.Freeze();return b;}
+    static readonly System.Collections.Generic.Dictionary<string,Brush> palette=new System.Collections.Generic.Dictionary<string,Brush>();
+    public static Brush B(string s){
+        Brush old;if(palette.TryGetValue(s,out old))return old;
+        var b=new SolidColorBrush(ColorOf(s));b.Freeze();
+        if(palette.Count<160)palette[s]=b;
+        return b;
+    }
     protected Brush InkForTile {get{return (Tint==4)?B("#101424"):ink;}}
     protected static Brush ink {get{return C.Theme==4?B("#101424"):B("#FAFCFF");}}
     protected static Brush mist {get{return C.Theme==4?B("#180A1237"):B("#18FFFFFF");}}
@@ -107,7 +113,7 @@ class Surface:Window {
         int anchor=island?(Core.Game?0:C.Anchor):C.Side;
         double hw=w,hh=h;
         if(Elastic){
-            if(island){hw=Math.Max(530,w);hh=Math.Max(362,h);}
+            if(island){hw=Math.Max(578,w);hh=Math.Max(452,h);}
             else if(anchor==0){hw=Math.Max(w,Math.Min(Core.Bounds.Width,Math.Max(920,w+80)));hh=86;}
             else{hw=86;hh=Math.Max(h,Math.Min(Core.Bounds.Height,Math.Max(790,h+80)));}
             x-=anchor==1?0:anchor==2?hw-w:(hw-w)/2;
