@@ -41,7 +41,7 @@ class Surface:Window {
     public int SizeEvents;
     
     public Surface(string title,bool noFocus=true,bool top=true){
-        Title="Liquid Island · "+title;
+        Title="Veylisk · "+title;
         Closed+=delegate{Handle=IntPtr.Zero;};
         Resources[typeof(ScrollViewer)]=ScrollStyle;
         Resources[typeof(Slider)]=SliderStyle;
@@ -82,6 +82,7 @@ class Surface:Window {
         bool ok=Composed||C.Blur==0||this is Dock&&C.AutoHide;
         var c=ColorOf(i==10?C.Custom:Tints[i]);
         c.A=(byte)(pure?255:Math.Max(ok&&mode>0?0:205,Density>0?Density:C.Opacity));
+        if(this is Island&&((Island)this).Expanded&&c.A<239)c.A=239;
         var bg=new LinearGradientBrush(c,c,90);
         var shine=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(.18,1)};
         shine.GradientStops.Add(new GradientStop(ColorOf("#38FFFFFF"),0));
@@ -100,7 +101,7 @@ class Surface:Window {
         if(C.Reduced||double.IsNaN(old)||Math.Abs(old-to)<.002){
             el.BeginAnimation(prop,null);el.SetValue(prop,to);return;
         }
-        var a=new DoubleAnimation(old,to,TimeSpan.FromMilliseconds(ms)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.HoldEnd,BeginTime=TimeSpan.FromMilliseconds(delay)};
+        var a=new DoubleAnimation(old,to,TimeSpan.FromMilliseconds(ms)){EasingFunction=new QuarticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.HoldEnd,BeginTime=TimeSpan.FromMilliseconds(delay)};
         if(C.Quality==0)Timeline.SetDesiredFrameRate(a,30);
         el.BeginAnimation(prop,a);
     }
@@ -113,7 +114,7 @@ class Surface:Window {
         int anchor=island?(Core.Game?0:C.Anchor):C.Side;
         double hw=w,hh=h;
         if(Elastic){
-            if(island){hw=Math.Max(578,w);hh=Math.Max(452,h);}
+            if(island){hw=Math.Max(578,w);hh=Math.Max(496,h);}
             else if(anchor==0){hw=Math.Max(w,Math.Min(Core.Bounds.Width,Math.Max(920,w+80)));hh=86;}
             else{hw=86;hh=Math.Max(h,Math.Min(Core.Bounds.Height,Math.Max(790,h+80)));}
             x-=anchor==1?0:anchor==2?hw-w:(hw-w)/2;

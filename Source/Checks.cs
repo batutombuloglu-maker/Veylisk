@@ -8,7 +8,45 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 namespace Liquid {
 static class Checks {
-    public static bool PreviewOnly;
+    public static bool PreviewOnly,TestForecast;
+    static async Task ReleaseChecks(){
+        Log("Veylisk 0.12");
+        Verify("Spotify navigation",ChatWindow.CanNavigate("open.spotify.com","https://accounts.spotify.com/")&&!ChatWindow.CanNavigate("open.spotify.com","https://open.spotify.com.invalid/"));
+        Verify("Media providers",Shell.Identify("browser","Example - YouTube - Mozilla Firefox")=="YouTube"&&Shell.Identify("browser","Example • Instagram - Browser")=="Instagram"&&Shell.Identify("TikTok.exe","")=="TikTok"&&Shell.Identify("Spotify.exe","")=="Spotify"&&Shell.Identify("browser","")=="");
+        PreviewOnly=true;Music.Clear();Core.Top.Collapse();
+        await Task.Delay(320);Render(Core.Top,"idle");
+        bool mute=Sound.Muted,zero=Sound.Zero;Sound.Zero=false;
+        foreach(var provider in new[]{"YouTube","Instagram","TikTok","Spotify"}){
+            Music.Playing=true;Music.Title="Kıyıda";Music.Artist="Örnek";Music.Provider=provider;Music.Source="Sample";Sound.Muted=false;
+            Core.Top.Rebuild(false);Render(Core.Top,"mini-"+provider);
+        }
+        Music.Playing=false;Core.Top.Rebuild(false);Verify("Paused logo hidden",!Music.Active);Render(Core.Top,"paused");
+        Sound.Zero=zero;Sound.Muted=mute;Music.Clear();
+        Core.Top.CalendarTest(new DateTime(2026,12,27));await Task.Delay(420);Render(Core.Top,"ankara");
+        Core.Top.Open(5,true);await Task.Delay(480);Render(Core.Top,"metrics");
+        Core.Top.ShowPower();await Task.Delay(3450);Render(Core.Top,"watts");Log("Battery rate "+Core.Top.Measurement+" · "+Core.Top.Estimates);
+        var capacity=new BatterySample{FullWh=60,RemainingWh=36};
+        Verify("Battery discharge ETA",capacity.Minutes(-12,20)==120&&capacity.Minutes(-12,10)==150);
+        Verify("Battery charge ETA",capacity.Minutes(24,80)==30&&capacity.Minutes(24,100)==60);
+        Verify("Battery ETA boundaries",capacity.Minutes(0,20)==null&&capacity.Minutes(-10,70)==0&&new BatterySample().Minutes(-10,10)==null);
+        var a=new BatterySample{Stamp=1};var b=new BatterySample{Stamp=Stopwatch.Frequency+1};
+        for(int i=0;i<5;i++){a.Cpu[i]=Tuple.Create("app"+(i%4),0L);b.Cpu[i]=Tuple.Create("app"+(i%4),100000L*(i+1));}
+        Verify("Top 3 grouped",b.Top(a).Count()==3&&b.Top(a).First().Key=="app0");
+        Core.Top.Open(14,true);await Task.Delay(440);Render(Core.Top,"location");
+        if(TestForecast){
+            try{
+                var places=await Task.Run(()=>Forecast.Search("Çankaya"));
+                var p=places.First(i=>i.admin1=="Ankara");
+                Core.C.WeatherLocation=p.Label;Core.C.Latitude=p.latitude;Core.C.Longitude=p.longitude;Core.Save();
+                Verify("Weather district saved",Core.Read(Core.Settings).WeatherLocation==p.Label);
+                Core.Top.Open(14,true);
+                for(int j=0;j<110&&!Core.Top.HasForecast;j++)await Task.Delay(100);
+                Verify("Weather hourly and daily",Core.Top.HasForecast);
+                await Task.Delay(220);Render(Core.Top,"weather");
+            }catch(Exception e){Log("Forecast test "+e.Message+" "+(e.InnerException==null?"":e.InnerException.Message));Environment.ExitCode=1;}
+        }
+        Core.Top.Collapse();Music.Clear();PreviewOnly=false;
+    }
     static void Log(string line){File.AppendAllText(Path.Combine(Core.Dir,"results.txt"),line+Environment.NewLine);}
     static void Render(Surface w,string name){
         w.UpdateLayout();
@@ -21,7 +59,7 @@ static class Checks {
         }
     }
     public static void Fixture(){
-        var win=new Window{Width=336,Height=192,WindowStartupLocation=WindowStartupLocation.CenterScreen,Title="Liquid Island • API check",Content="Liquid Island     /     Window test",FontSize=16};
+        var win=new Window{Width=336,Height=192,WindowStartupLocation=WindowStartupLocation.CenterScreen,Title="Veylisk • API check",Content="Veylisk     /     Window test",FontSize=16};
         var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(12)};
         timer.Tick+=delegate{win.Close();};timer.Start();win.WindowState=WindowState.Minimized;new Application().Run(win);
     }
@@ -116,9 +154,9 @@ static class Checks {
             report.AppendLine("Hide request from process start ms="+Recovery.HiddenMs);
             report.AppendLine("WinKey installed="+StartKey.Installed);
             report.AppendLine("AutoHide="+c.AutoHide+" Guard="+Recovery.Active+" NativeVisible="+Recovery.Visible+" ScreenHeight="+b.Height);
-            test=new Window{Title="Liquid Island • Window size test",ShowActivated=false,ShowInTaskbar=false,
+            test=new Window{Title="Veylisk • Window size test",ShowActivated=false,ShowInTaskbar=false,
                 Left=b.Left/Surface.Scale+60,Top=b.Top/Surface.Scale+90,Height=275,Width=430,
-                Background=Surface.B("#172231"),Foreground=Brushes.White,Content="Liquid Island   /   Otomatik gizleme testi",FontSize=18};
+                Background=Surface.B("#172231"),Foreground=Brushes.White,Content="Veylisk   /   Otomatik gizleme testi",FontSize=18};
             test.Show();test.WindowState=WindowState.Maximized;
             await Task.Delay(500);
             var h=new System.Windows.Interop.WindowInteropHelper(test).Handle;
@@ -205,7 +243,7 @@ static class Checks {
     }
     static async Task ExtraChecks(){
         Log("Video match="+(Shell.TitleMatches("Örnek Film - YouTube - Edge","Örnek Film")&&!Shell.TitleMatches("Coffee","Örnek Film")));
-        foreach(var day in new[]{new DateTime(2026,12,20),new DateTime(2026,5,29),new DateTime(2026,8,26),new DateTime(2026,10,13)}){
+        foreach(var day in new[]{new DateTime(2026,12,27),new DateTime(2026,12,20),new DateTime(2026,5,29),new DateTime(2026,8,26),new DateTime(2026,10,13)}){
             Core.Top.CalendarTest(day);await Task.Delay(410);Render(Core.Top,"date"+day.ToString("MMdd"));
             Log("Date "+day.ToString("MMdd")+" events="+Occasion.On(day).Count);
         }
@@ -256,7 +294,7 @@ static class Checks {
         // Exercise the same island, launcher and controller as the actual tabs.
         // Test mode always uses an isolated user data directory and local HTML.
         int n=0;
-        foreach(int index in new[]{0,0,1,2,0,1,4}){
+        foreach(int index in new[]{0,0,1,2,0,1,5,4}){
             var chat=Core.Top.TestPanel(index);
             for(int i=0;i<120&&!chat.Ready&&!chat.Failed;i++)await Task.Delay(100);
             Log("Local panel "+(++n)+" tab="+(index+8)+" ready="+chat.Ready);
@@ -275,7 +313,7 @@ static class Checks {
                 Core.Top.SelectTab(8);await Task.Delay(230);
                 Verify("Return without navigation",Core.Top.ActivePanel==chat&&chat.Completed==value&&chat.IsVisible);
             }
-            if(index==1||index==2||index==4){
+            if(index==1||index==2||index==4||index==5){
                 var done=chat.Completed;
                 Verify(Island.ChatNames[index]+" direct open",Core.Top.ActivePanel==chat&&chat.IsVisible);
                 Core.Top.SelectTab(8+index);await Task.Delay(120);
@@ -335,6 +373,7 @@ static class Checks {
             Probe(Core.Top);Probe(Core.Bar);await Motion();
             Log("Hover default "+await Core.Bar.CheckHover(Core.C.Zoom));
             Log("Hover optional "+await Core.Bar.CheckHover(36));
+            await ReleaseChecks();
             var proc=Process.GetCurrentProcess();
             var cpu=proc.TotalProcessorTime;var sw=Stopwatch.StartNew();
             long initial=proc.WorkingSet64;
@@ -354,12 +393,12 @@ static class Checks {
             Log("Settings 12h "+pref.CheckSwitch(1,"12 saat biçimi",()=>Core.C.Clock12));
             Log("Settings Reduce motion "+pref.CheckSwitch(0,"Hareketi azalt",()=>Core.C.Reduced));
             Log("Settings auto-hide "+pref.CheckSwitch(2,"Görev çubuğunu otomatik gizle",()=>Core.C.AutoHide));
-            Log("Settings WinKey "+pref.CheckSwitch(2,"Win tuşuyla Liquid Başlat",()=>Core.C.WinKey));
+            Log("Settings WinKey "+pref.CheckSwitch(2,"Win tuşuyla Veylisk Başlat",()=>Core.C.WinKey));
             Log("Settings video "+pref.CheckSwitch(3,"Canlı video önizlemesi",()=>Core.C.LiveVideo));
             Log("Settings Spotify "+pref.CheckSwitch(3,"Üst panelde Spotify",()=>Core.C.SpotifyQuick));
             Log("Settings English "+pref.CheckSwitch(5,"English",()=>Core.C.English));
             Core.C.AutoHide=true;
-            for(int j=0;j<Island.ChatNames.Length;j++){
+            for(int j=0;j<5;j++){
                 string name=Island.ChatNames[j];
                 Verify(name+" remove saved",pref.TestApp(name)&&Core.Read(Core.Settings).HiddenApps.Contains(j));
                 if(j==2){await Task.Delay(160);Render(pref,"apps-edit");}
@@ -427,7 +466,7 @@ static class Checks {
             Core.C.SpotifyFavorite="";
             Core.Top.Paint();Core.Bar.Paint();await QuickChecks();
             await ExtraChecks();Log("Done");
-        }catch(Exception e){Log(e.ToString());}finally{Core.Quit();}
+        }catch(Exception e){Environment.ExitCode=1;Log(e.ToString());}finally{Core.Quit();}
     }
 }
 }

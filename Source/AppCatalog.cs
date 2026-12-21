@@ -122,11 +122,11 @@ static class AppCatalog {
         pending=null;
         int count=result.Count(i=>IsApp(i.Key));
         if(count==0&&Registered>0)return;
-        bool hadSpotify=Spotify.Visible;
+
         Items=result;Registered=count;updated=DateTime.UtcNow;
         if(Core.Quitting||Core.Bar==null)return;
-        if(hadSpotify!=Spotify.Visible&&(!Core.Top.Expanded||Core.Top.Page==0))Core.Top.Rebuild(false);
-        Core.Bar.Scan(Core.C.Pins.Any(IsApp));
+
+        if(Core.Bar.IsVisible||Core.Testing)Core.Bar.Scan(Core.C.Pins.Any(IsApp));
     }
 }
 }

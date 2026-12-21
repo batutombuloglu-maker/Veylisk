@@ -37,7 +37,7 @@ static class Stats {
     public static int Connection;
     public static Queue<double> Graph=new Queue<double>();
     static string Rate(double n){return n<0?"—":n>1048576?(n/1048576).ToString("0.0")+" MB/s":(n/1024).ToString("0")+" KB/s";}
-    public static void Update(){
+    public static void Update(bool full=true){
         long idle,k,u;
         if(GetSystemTimes(out idle,out k,out u)){
             long delta=k+u-lastTotal;
@@ -49,6 +49,7 @@ static class Stats {
         }
         var mem=new Mem{size=64};if(GlobalMemoryStatusEx(ref mem))Ram=mem.load+"%";
         ReadPower();
+        if(!full)return;
         try{
             var d=new System.IO.DriveInfo(Environment.SystemDirectory.Substring(0,1));
             Disk=(1.0-d.TotalFreeSpace/(double)d.TotalSize).ToString("0%");
@@ -65,7 +66,7 @@ static class Stats {
     }
 }
 static class Sound {
-    public static bool Muted,MicMuted;
+    public static bool Muted,MicMuted,Zero;
     [ComImport,Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]class Enumerator{}
     [ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
     interface IEnum { void Unused(); void Get(int flow,int role,out IDev device); }
@@ -84,7 +85,7 @@ static class Sound {
             bool off;v.Muted(out off);
             if(mute){off=!off;v.Mute(off,ref z);}
             if(value>=0){v.Set(Math.Min(100,value)/100f,ref z);if(off)v.Mute(false,ref z);off=false;}
-            float now;v.Read(out now);if(!mic)Muted=off;else MicMuted=off;return off?0:(int)Math.Round(now*100);
+            float now;v.Read(out now);if(!mic){Muted=off;Zero=now<.001f;}else MicMuted=off;return off?0:(int)Math.Round(now*100);
         }catch{return -1;}
         finally{if(v!=null)Marshal.ReleaseComObject(v);if(d!=null)Marshal.ReleaseComObject(d);if(e!=null)Marshal.ReleaseComObject(e);}
     }

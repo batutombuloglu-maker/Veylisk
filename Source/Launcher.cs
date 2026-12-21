@@ -49,7 +49,7 @@ class Launcher:Surface {
         if(ShellImages.Load("ms-photos:")!=null)Built(L("Fotoğraflar","Photos"),"ms-photos:","\uE91B","#238C90");
         else Built(L("Resimler","Pictures"),"shell:My Pictures","\uE91B","#238C90",delegate{Shell.Run("explorer.exe","\"shell:My Pictures\"");});
         Built(L("Saat","Clock"),"ms-clock:","\uE917","#6351BC");
-        Built("Liquid Island",Core.Binary,"\uE91B","#467CAF",Core.OpenSettings);
+        Built("Veylisk",Core.Binary,"\uE91B","#467CAF",Core.OpenSettings);
     }
     public Launcher():base("Start",false){
         var a=Core.Area;

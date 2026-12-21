@@ -317,7 +317,7 @@ partial class Island {
     void Night(){
         bool on=Warmth.Amount>0;
         Notice(StateName(on));
-        Line("\uE708",L("Sıcak ekran","Warm screen"),L("Liquid Island filtresi","Liquid Island filter"),on?L("Kapat","Turn off"):L("Aç","Turn on"),
+        Line("\uE708",L("Sıcak ekran","Warm screen"),L("Veylisk filtresi","Veylisk filter"),on?L("Kapat","Turn off"):L("Aç","Turn on"),
             delegate{Warmth.Set(on?0:38);Fetch(false);},on);
         var slider=Level(Warmth.Amount,0);
         slider.ValueChanged+=delegate{Warmth.Set((int)slider.Value);statusLine.Text=Warmth.Amount+"%";};

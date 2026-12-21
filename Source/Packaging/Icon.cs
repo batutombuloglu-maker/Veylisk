@@ -13,13 +13,10 @@ class IconBuilder {
                 g.FillEllipse(bg,6,6,244,244);
             }
             g.DrawEllipse(new Pen(Color.FromArgb(150,208,244),5),8,8,240,240);
-            var p=new GraphicsPath();p.AddArc(33,81,94,94,90,180);p.AddArc(129,81,94,94,-90,180);p.CloseFigure();
-            using(var b=new LinearGradientBrush(new Point(50,76),new Point(200,178),Color.FromArgb(128,253,223),Color.FromArgb(109,135,246))){
-                g.FillPath(b,p);
+            using(var b=new LinearGradientBrush(new Point(45,70),new Point(180,181),Color.FromArgb(103,255,218),Color.FromArgb(111,138,255))){
+                g.FillPolygon(b,new[]{new Point(39,83),new Point(84,83),new Point(123,149),new Point(170,61),new Point(213,61),new Point(135,201),new Point(109,201)});
             }
-            g.DrawPath(new Pen(Color.FromArgb(200,239,255),4),p);
-            g.FillEllipse(Brushes.White,53,101,55,55);
-            g.DrawLine(new Pen(Color.FromArgb(220,245,255),7),133,127,197,127);
+            g.FillPolygon(Brushes.White,new[]{new Point(93,57),new Point(146,57),new Point(120,105)});
             img.Save(png,ImageFormat.Png);
             using(var writer=new BinaryWriter(File.Create("Liquid.ico"))){
                 writer.Write((short)0);writer.Write((short)1);writer.Write((short)1);writer.Write(0);writer.Write((short)1);writer.Write((short)32);

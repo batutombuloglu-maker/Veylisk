@@ -1,8 +1,8 @@
-![Liquid Island 0.11.3](docs/banner.svg)
+![Veylisk 0.12.0](docs/banner.svg)
 
-# Liquid Island 0.11.3
+# Veylisk 0.12.0
 
-Gmail joins the web panels. Settings now control which app shortcuts appear. The vault has separate profile and region options.
+Media controls move to a dedicated tab. A district forecast, illustrated calendar dates and battery power estimates join the capsule. Existing profiles keep the LiquidIsland folder.
 
 ## About this snapshot
 

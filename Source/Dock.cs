@@ -34,7 +34,16 @@ partial class Dock:Surface {
         };
         if(!C.AutoHide||Core.Testing)Scan();
     }
-    public void MediaUpdated(){if(IsVisible)Build();else signature=null;}
+    Button mediaArtwork;
+    bool hasToggle;
+    public void MediaUpdated(){
+        if(!IsVisible){signature=null;return;}
+        bool active=C.Media&&Music.Source!="";
+        if(active!=(mediaArtwork!=null)||active&&hasToggle!=Music.Toggle){Build();return;}
+        if(!active)return;
+        mediaArtwork.Content=Art(Music.Cover,30);mediaArtwork.ToolTip=Music.Title;
+        Tick();
+    }
     public void Scan(){Scan(false);}
     public void Scan(bool force){
         var next=Shell.Windows();var fg=Shell.GetForegroundWindow();
@@ -109,7 +118,7 @@ partial class Dock:Surface {
     }
     void Divide(){Push(new Border{Background=B("#4F9CAEC6"),Margin=vertical?new Thickness(10,5,10,5):new Thickness(5,10,5,10),Height=vertical?1:24,MaxHeight=vertical?1:24,MaxWidth=vertical?24:1},11);}
     public void Build(){
-        HidePreview();media=null;
+        HidePreview();media=null;mediaArtwork=null;
         Body.Children.Clear();indicators.Clear();buttons.Clear();length=23;
         track=new StackPanel{Orientation=vertical?Orientation.Vertical:Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         var logo=new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,0H10V10H0Z M12,0H22V10H12Z M0,12H10V22H0Z M12,12H22V22H12Z"),Fill=ink};
@@ -131,7 +140,7 @@ partial class Dock:Surface {
         section=3;
         if(C.Media&&Music.Source!=""){
             Divide();
-            Push(Btn(Art(Music.Cover,30),Music.Title,delegate{Core.Top.Open(0,true);}),37);
+            hasToggle=Music.Toggle;mediaArtwork=Btn(Art(Music.Cover,30),Music.Title,delegate{Core.Top.Open(0,true);});Push(mediaArtwork,37);
             media=G(Music.Playing?"\uE769":"\uE768",13);
             if(Music.Toggle)Push(Btn(media,L("Oynat / Duraklat","Play / Pause"),delegate{Music.Control(0);}),25);
             Divide();

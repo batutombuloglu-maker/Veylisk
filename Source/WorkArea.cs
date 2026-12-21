@@ -39,7 +39,7 @@ static class WorkArea {
     public static void Sync(){
         if(Core.Testing||Core.Quitting||Core.C.NoDock||Core.C.AutoHide||!Recovery.Active){Release();return;}
         if(window==null){
-            var options=new HwndSourceParameters("Liquid Island AppBar"){
+            var options=new HwndSourceParameters("Veylisk AppBar"){
                 Width=1,Height=1,WindowStyle=unchecked((int)0x80000000),ExtendedWindowStyle=0x08000080
             };
             window=new HwndSource(options);window.AddHook(Hook);

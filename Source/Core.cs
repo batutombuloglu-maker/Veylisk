@@ -12,8 +12,8 @@ using System.Windows.Interop;
 using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
-[assembly:System.Reflection.AssemblyTitle("Liquid Island")]
-[assembly:System.Reflection.AssemblyVersion("0.11.3.0")]
+[assembly:System.Reflection.AssemblyTitle("Veylisk")]
+[assembly:System.Reflection.AssemblyVersion("0.12.0.0")]
 namespace Liquid {
 public class Config {
     public int Anchor=0;
@@ -29,6 +29,8 @@ public class Config {
     public bool Replace=true,AutoHide=true,WinKey=true;
     public List<string> StartHidden=new List<string>();
     public bool Media=true,SpotifyQuick=true;
+    public string WeatherLocation="";
+    public double Latitude,Longitude;
     public string SpotifyFavorite="";
     public List<string> Pins=new List<string>{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")};
     public List<Reminder> Tasks=new List<Reminder>();
@@ -39,6 +41,7 @@ public class Config {
         Pins=(Pins??new List<string>()).Where(AppCatalog.CanPin).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
         if(Spotify.Destination(SpotifyFavorite)==null)SpotifyFavorite="";
         HiddenApps=(HiddenApps??new List<int>()).Where(i=>i>=0&&i<Island.ChatNames.Length).Distinct().ToList();
+        if(string.IsNullOrWhiteSpace(WeatherLocation)||WeatherLocation.Length>140||!(Latitude>=35&&Latitude<=43&&Longitude>=25&&Longitude<=46))WeatherLocation="";
         if(StartHidden==null)StartHidden=new List<string>();
         Tasks=Tasks.Where(t=>t!=null&&!string.IsNullOrWhiteSpace(t.Text)&&t.Text.Length<=160&&t.Due>=0&&t.Due<DateTime.MaxValue.Ticks).Take(100).ToList();
         Widgets=Widgets.Where(w=>w!=null&&w.Valid()).Take(30).ToList();
@@ -192,7 +195,7 @@ static class Core {
         ApplyIdle(idle);
         if(!Testing)Recovery.Maintain();
         if(tick%2==1){
-            Stats.Update();
+            Stats.Update(tick%10==1||Game||Widgets.Count>0||Bar.IsVisible||Top.Expanded&&(Top.Page==4||Top.Page==5));
             if(!Game&&Top.IsVisible&&!Top.Expanded){
                 int volume=Sound.Change();
                 if(volume!=-1&&lastVolume!=-1&&volume!=lastVolume)Toast(Sound.Loud(volume));
@@ -202,7 +205,7 @@ static class Core {
             if(C.Media&&(!Game||C.Game==2))Music.Refresh();
             if(Bar.IsVisible)Bar.Scan();
         }
-        Top.Tick();Bar.Tick();
+        Top.Tick();if(Bar.IsVisible)Bar.Tick();
         foreach(var w in Widgets)if(w.IsVisible){w.ReturnToDesktop();w.Refresh();}
     }
     static void Show(Window w,bool visible){if(visible&&!w.IsVisible)w.Show();if(!visible&&w.IsVisible)w.Hide();}
@@ -211,9 +214,13 @@ static class Core {
         if(tray!=null)tray.Dispose();Application.Current.Shutdown();
     }
     [STAThread]static void Main(string[] args){
+        if(args.Length==3&&args[0]=="--guard"){Recovery.Watch(args);return;}
+        RunApp(args);
+    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void RunApp(string[] args){
         ChatRuntime.Register();
         if(args.Length==1&&args[0]=="--fixture"){Checks.Fixture();return;}
-        if(args.Length==3&&args[0]=="--guard"){Recovery.Watch(args);return;}
         if(args.Length==1&&args[0]=="--upgrade-startup"){
             try{Environment.ExitCode=Login.OwnLink(Binary)?(Login.Enable(Binary)?0:2):3;}
             catch(Exception ex){Error(ex);Environment.ExitCode=4;}
@@ -221,7 +228,7 @@ static class Core {
         }
         if(args.Contains("--restore")){Recovery.Request();return;}
         bool chatTest=args.Length==2&&args[0]=="--test-chat";
-        Testing=chatTest||args.Contains("--test");if(Testing){C.Game=0;C.AutoHide=false;}
+        Checks.TestForecast=args.Length==2&&args[0]=="--test-release";Testing=chatTest||Checks.TestForecast||args.Contains("--test");if(Testing){C.Game=0;C.AutoHide=false;}
         if(Testing){if(args.Length!=2)return;Dir=Path.GetFullPath(args[1]);if(Directory.Exists(Dir))return;}
         Directory.CreateDirectory(Dir);
         bool first;
@@ -236,6 +243,11 @@ static class Core {
                 try{File.Copy(Settings,Settings+".invalid-"+DateTime.UtcNow.Ticks);}catch{return;}
             }
             Recovery.Prime();
+            RunDesktop(args,chatTest);
+        }
+    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void RunDesktop(string[] args,bool chatTest){
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.DispatcherUnhandledException+=delegate(object o,DispatcherUnhandledExceptionEventArgs e){Error(e.Exception);if(Testing)File.AppendAllText(Path.Combine(Dir,"fatal.txt"),e.Exception.ToString());e.Handled=true;WorkArea.Release();Recovery.Restore();if(Testing)Quit();};
             app.Exit+=delegate{if(!Testing)SystemEvents.SessionSwitch-=OnSessionSwitch;Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();};
@@ -249,7 +261,7 @@ static class Core {
                     if(!Testing){
                         Recovery.Listen();
                         SystemEvents.SessionSwitch+=OnSessionSwitch;
-                        tray=new Forms.NotifyIcon{Text="Liquid Island",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Binary),Visible=true};
+                        tray=new Forms.NotifyIcon{Text="Veylisk",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Binary),Visible=true};
                         tray.DoubleClick+=delegate{OpenSettings();};UpdateTray();
                         HwndSource.FromHwnd(Top.Handle).AddHook(Hook);
                         Shell.RegisterHotKey(Top.Handle,100,0x4003,73);
@@ -258,16 +270,15 @@ static class Core {
                         Recovery.Sync();
                     }
                     foreach(var data in C.Widgets.ToArray())ShowWidget(data);
-                    Tick();
+                    if(Testing)Tick();else app.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(Tick));
                     var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=delegate{Tick();};timer.Start();
-                    app.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(async delegate{await AppCatalog.Refresh();}));
+                    app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(async delegate{if(!Testing)await System.Threading.Tasks.Task.Delay(750);if(!Quitting)await AppCatalog.Refresh();}));
                     if(Testing)Checks.Run();
                     else if(args.Length==2&&args[0]=="--overlay-check"&&!File.Exists(args[1]))Checks.Overlay(args[1]);
                     else if(args.Length==2&&args[0]=="--live-check"&&!File.Exists(args[1]))Checks.Live(args[1]);
                 }catch(Exception e){Error(e);if(Testing)File.WriteAllText(Path.Combine(Dir,"fatal.txt"),e.ToString());Quit();}
             };
             try{app.Run();}finally{if(!Testing)Recovery.Restore();}
-        }
     }
 }
 }

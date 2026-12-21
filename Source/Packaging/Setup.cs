@@ -13,7 +13,7 @@ class Setup {
     // Ask the existing instance of this product to run its registered Quit
     // handler. Never terminate a process or target an unrelated installation.
     static bool ClosePrevious(string path){
-        var h=FindWindow(null,"Liquid Island · Island");
+        var h=FindWindow(null,"Veylisk · Island");if(h==IntPtr.Zero)h=FindWindow(null,"Liquid Island · Island");
         if(h==IntPtr.Zero)return true;
         int pid;GetWindowThreadProcessId(h,out pid);
         using(var p=System.Diagnostics.Process.GetProcessById(pid)){
@@ -24,9 +24,9 @@ class Setup {
     [STAThread] static void Main(string[] args){
         string dest=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","LiquidIsland");
         string app=Path.Combine(dest,"LiquidIsland.exe");
-        string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Liquid Island.lnk");
+        string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Veylisk.lnk");
         string startup=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"LiquidIsland.lnk");
-        const string title="Liquid Island 0.11.3";
+        const string title="Veylisk 0.12.0";
         try{
             byte[] payload;
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("LiquidIsland.exe"))
@@ -36,16 +36,21 @@ class Setup {
             bool update=false;
             if(installed){
                 using(var sha=System.Security.Cryptography.SHA256.Create())
-                    update=new[]{"13C5F9061D78634D37380B5800EA06EF50A4227F739C49A25912095F7ADE0B22","32BBC0A8736E63375C1699F14389D9F5B860150BFC7DD5A125632CA1CAC20D52","AC94658E9C02DD35BEC88758591881D3A3BC7BB2D45198BF0D5AB62F6303D3F0","1814C43155F242A39F289B92B6828E113CE17FB5CF35036C04AE088AAB3DC0EF","95D75B75CF2EB2137D0799D1BEF6ED9A1CE90AC808D101C4C3A8C5FCCBDC8761","56BE109C001C4D3D6C12A10B78DA3E1D6CC6BDA1C5D5B3FDD9256F121738B3F2","EAC2DEFEB26B16FE2C3EBA739A0113070A838752B13011099DA43C8A0C0CDECD","E3120A3D940B4657FFB1B36ED82E7AD8510FD1FE490DDB3981985D43AA4A31F1","3BE13A6D7E7925C14E13F768E613FEF04DB32CAD0F326C6418D8AB46A9AD7C4A","BDF50F227D8B45D9C055BA506AA900E15E2B3CDD430355DD3300F89717B651FD"}.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(app))).Replace("-",""));
+                    update=new[]{"FA0B5B77A04176E8ECE1185F77AEFCACF51F007DAF8B62DA9F5BE16191746FCB","13C5F9061D78634D37380B5800EA06EF50A4227F739C49A25912095F7ADE0B22","32BBC0A8736E63375C1699F14389D9F5B860150BFC7DD5A125632CA1CAC20D52","AC94658E9C02DD35BEC88758591881D3A3BC7BB2D45198BF0D5AB62F6303D3F0","1814C43155F242A39F289B92B6828E113CE17FB5CF35036C04AE088AAB3DC0EF","95D75B75CF2EB2137D0799D1BEF6ED9A1CE90AC808D101C4C3A8C5FCCBDC8761","56BE109C001C4D3D6C12A10B78DA3E1D6CC6BDA1C5D5B3FDD9256F121738B3F2","EAC2DEFEB26B16FE2C3EBA739A0113070A838752B13011099DA43C8A0C0CDECD","E3120A3D940B4657FFB1B36ED82E7AD8510FD1FE490DDB3981985D43AA4A31F1","3BE13A6D7E7925C14E13F768E613FEF04DB32CAD0F326C6418D8AB46A9AD7C4A","BDF50F227D8B45D9C055BA506AA900E15E2B3CDD430355DD3300F89717B651FD"}.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(app))).Replace("-",""));
             }
             if(args.Length==1&&args[0]=="--prepare-upgrade"){
                 Environment.ExitCode=update&&ClosePrevious(app)?0:3;return;
             }
             if(update){
-                if(MessageBox.Show("Önce Liquid Island uygulamasını kapatın. Ayarlarınız korunarak 0.11.3 sürümüne güncellensin mi?\\nUpdate Liquid Island to 0.11.3?".Replace("\\n",Environment.NewLine),title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+                if(MessageBox.Show("Önce çalışan uygulamayı kapatın. Ayarlarınız korunarak 0.12.0 sürümüne güncellensin mi?\\nUpdate to Veylisk 0.12.0?".Replace("\\n",Environment.NewLine),title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
                 string stage=Path.Combine(dest,Guid.NewGuid().ToString("N")+".tmp");
                 try{File.WriteAllBytes(stage,payload);File.Replace(stage,app,null);}
                 finally{if(File.Exists(stage))File.Delete(stage);}
+                string oldLink=Path.Combine(Path.GetDirectoryName(link),"Liquid Island.lnk");
+                if(File.Exists(oldLink)&&!File.Exists(link)){
+                    dynamic legacy=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                    if(string.Equals((string)legacy.CreateShortcut(oldLink).TargetPath,app,StringComparison.OrdinalIgnoreCase))File.Move(oldLink,link);
+                }
                 MessageBox.Show("Güncellendi. / Updated.",title);return;
             }
             if(installed&&!File.ReadAllBytes(app).SequenceEqual(payload)){

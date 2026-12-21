@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.12.0 · Liquid Island becomes Veylisk
+
+Media controls move to a dedicated tab. A district forecast, illustrated calendar dates and battery power estimates join the capsule. Existing profiles keep the LiquidIsland folder.
+
+[Source tag](../../tree/v0.12.0)
+
 ## 0.11.3 · A configurable app strip
 
 Gmail joins the web panels. Settings now control which app shortcuts appear. The vault has separate profile and region options.

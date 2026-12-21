@@ -23,6 +23,9 @@ static class Music {
     public static int Count,Index;
     public static IntPtr Video;
     public static bool YouTube;
+    public static string Provider="";
+    public static bool Active {get{return Core.C.Media&&Playing&&Source!=""&&!Sound.Muted&&!Sound.Zero;}}
+    static bool IsPlaying(Session s){return s.GetPlaybackInfo().PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;}
     static bool manual;
     static DateTime preferUntil;
     public static void PreferSpotify(){
@@ -74,19 +77,22 @@ static class Music {
     public static async void Refresh(){
         if(busy||Core.Quitting||Core.Testing&&Checks.PreviewOnly)return;busy=true;
         var oldVideo=Video;bool oldYouTube=YouTube;
-        string previous=Title+Artist+Source+Count+Next+Prev+Toggle;
+        string previous=Title+Artist+Source+Count+Next+Prev+Toggle+Playing+Provider;
         try{
             if(manager==null)manager=await Wait(Manager.RequestAsync());
             var list=manager.GetSessions();Count=list.Count;
             if(Index>=Count||Count<2){Index=0;manual=false;}
             session=Count==0?null:manual?list[Index]:manager.GetCurrentSession()??list[0];
-            if(!manual&&Core.C.SpotifyQuick&&Count>1){
-                var music=list.FirstOrDefault(s=>Spotify.Source(s.SourceAppUserModelId));
-                if(music!=null&&(DateTime.UtcNow<preferUntil||music.GetPlaybackInfo().PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing))session=music;
+            if(Count>1){
+                if(!manual&&DateTime.UtcNow<preferUntil){
+                    var requested=list.FirstOrDefault(s=>Spotify.Source(s.SourceAppUserModelId)&&IsPlaying(s));
+                    if(requested!=null){session=requested;preferUntil=DateTime.MinValue;}
+                }
+                if(!manual&&!IsPlaying(session))session=list.FirstOrDefault(IsPlaying)??session;
             }
             if(!manual&&session!=null)for(int i=0;i<Count;i++)if(list[i].SourceAppUserModelId==session.SourceAppUserModelId){Index=i;break;}
             if(!Core.C.Media){Clear();return;}
-            if(session==null){if(++misses>1)Clear();return;}
+            if(session==null){Clear();return;}
             misses=0;
             var play=session.GetPlaybackInfo();var controls=play.Controls;
             Next=controls.IsNextEnabled;Prev=controls.IsPreviousEnabled;Seek=controls.IsPlaybackPositionEnabled;
@@ -100,18 +106,19 @@ static class Music {
             var meta=await Wait(session.TryGetMediaPropertiesAsync());
             string src=session.SourceAppUserModelId;
             if(!Core.C.Media){Clear();return;}
-            if(meta==null||Core.Testing&&Checks.PreviewOnly)return;
+            if(Core.Testing&&Checks.PreviewOnly)return;
+            if(meta==null){Clear();return;}
             if((meta.Title??"")!=Title||(meta.Artist??"")!=Artist||Source!=src){
                 Title=meta.Title??"";Artist=meta.Artist??"";Source=src;
                 await ReadArt(meta.Thumbnail);
             }
-            Video=Shell.VideoWindow(Title,Source,play.PlaybackType==Windows.Media.MediaPlaybackType.Video,out YouTube);
+            Video=Shell.VideoWindow(Title,Source,play.PlaybackType==Windows.Media.MediaPlaybackType.Video,out YouTube,out Provider);
             if(!Core.C.LiveVideo)Video=IntPtr.Zero;
         }catch(Exception e){Core.Error(e);manager=null;if(++misses>1)Clear();}
-        finally{busy=false;if(oldVideo!=Video||oldYouTube!=YouTube||previous!=Title+Artist+Source+Count+Next+Prev+Toggle)Core.MediaChanged();}
+        finally{busy=false;if(oldVideo!=Video||oldYouTube!=YouTube||previous!=Title+Artist+Source+Count+Next+Prev+Toggle+Playing+Provider)Core.MediaChanged();}
     }
     public static void Cycle(){if(Count<2)return;manual=true;Index=(Index+1)%Count;Refresh();}
-    public static void Clear(){YouTube=false;Video=IntPtr.Zero;Title=Artist=Source="";Cover=null;Hue=null;Playing=Seek=Next=Prev=Toggle=false;Count=0;Duration=Position=0;session=null;}
+    public static void Clear(){Provider="";YouTube=false;Video=IntPtr.Zero;Title=Artist=Source="";Cover=null;Hue=null;Playing=Seek=Next=Prev=Toggle=false;Count=0;Duration=Position=0;session=null;}
     public static async void Control(int action,double seconds=0){
         if(session==null)return;
         try{

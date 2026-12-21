@@ -9,7 +9,7 @@ using System.Windows.Media;
 namespace Liquid {
 static class Spotify {
     public static CatalogItem Installed {get{return AppCatalog.Items.FirstOrDefault(a=>a.Name.Equals("Spotify",StringComparison.OrdinalIgnoreCase)||a.Key.StartsWith(AppCatalog.Prefix+"SpotifyAB.SpotifyMusic_",StringComparison.OrdinalIgnoreCase));}}
-    public static bool Visible {get{return Core.C.Media&&Core.C.SpotifyQuick&&Installed!=null;}}
+    public static bool Visible {get{return Core.C.SpotifyQuick;}}
     public static bool Source(string id){
         return !string.IsNullOrEmpty(id)&&(id.StartsWith("SpotifyAB.SpotifyMusic_",StringComparison.OrdinalIgnoreCase)||
             id.Equals("Spotify.exe",StringComparison.OrdinalIgnoreCase)||id.Equals("Spotify",StringComparison.OrdinalIgnoreCase)||
@@ -40,7 +40,7 @@ partial class Island {
         var app=Spotify.Installed;
         var image=app==null?null:ShellImages.Load(app.Key);
         if(image!=null)return new Image{Source=image,Height=side,Width=side,Stretch=Stretch.Uniform};
-        var mark=G("\uE8D6",side*.8);mark.Foreground=B("#1ED760");return mark;
+        return ServiceSymbol("Spotify",side);
     }
     void SubmitSpotify(){
         var uri=Spotify.Destination(query);
@@ -50,9 +50,14 @@ partial class Island {
             if(query.Trim().Length>0)spotifyField.Foreground=B(C.Theme==4?"#A81827":"#FFA9A9");
             return;
         }
-        query="";Spotify.Launch(uri);
+        spotifyField.Clear();Spotify.Launch(uri);
     }
-    UIElement SpotifyTools(){
+    internal void DropSpotifyField(){spotifyField=null;}
+    internal UIElement SpotifyTools(){
+        var host=new Border();
+        Action rebuild=null;rebuild=delegate{host.Child=SpotifyRow(rebuild);};rebuild();return host;
+    }
+    UIElement SpotifyRow(Action rebuild){
         var open=Btn(Row(SpotifyMark(21),Space(6),T("Spotify",13,1,true)),L("Spotify’ı aç","Open Spotify"),delegate{Spotify.Launch();},98,36,true);
         open.Background=B("#3521C667");
         var field=spotifyField=Field(query,208);
@@ -77,14 +82,14 @@ partial class Island {
             string uri=Spotify.Destination(query);
             if(uri==null){field.Focus();field.SelectAll();return;}
             C.SpotifyFavorite=uri.StartsWith("spotify:search:",StringComparison.Ordinal)?query.Trim():uri;
-            Core.Save();query="";Rebuild(false);
+            Core.Save();query="";rebuild();
         };
         favorite.Click+=delegate{
             if(savedLink)Spotify.Launch(Spotify.Destination(C.SpotifyFavorite));
             else save();
         };
         favorite.ContextMenu=Menu(Item(L("Kutudakini kaydet","Save input"),save),
-            savedLink?Item(L("Kısayolu kaldır","Remove shortcut"),delegate{C.SpotifyFavorite="";Core.Save();Rebuild(false);}):null);
+            savedLink?Item(L("Kısayolu kaldır","Remove shortcut"),delegate{C.SpotifyFavorite="";Core.Save();rebuild();}):null);
         favorite.ContextMenu.Opened+=delegate{dialog=true;};
         favorite.ContextMenu.Closed+=delegate{dialog=false;Schedule();};
         var tools=Row(open,Space(8),border,Space(8),liked,Space(6),favorite);
@@ -92,8 +97,9 @@ partial class Island {
         return tools;
     }
     internal bool SpotifyFieldTest(){
-        if(!Core.Testing||spotifyField==null||!Expanded||Page!=0)return false;
-        spotifyField.Text="Işık & şarkı";Rebuild(false);
+        if(!Core.Testing)return false;
+        SpotifyTools();
+        spotifyField.Text="Işık & şarkı";SpotifyTools();
         bool ok=spotifyField!=null&&spotifyField.Text=="Işık & şarkı";
         if(spotifyField!=null)spotifyField.Clear();
         return ok;

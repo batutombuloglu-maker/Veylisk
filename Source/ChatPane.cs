@@ -9,12 +9,14 @@ using System.Windows.Interop;
 using Microsoft.Web.WebView2.Core;
 namespace Liquid {
 partial class Island {
-    internal static readonly string[] ChatNames={"WhatsApp","ChatGPT","Gemini","Bitwarden","Gmail"};
-    static readonly string[] ChatUrls={"https://web.whatsapp.com/","https://chatgpt.com/","https://gemini.google.com/app","https://vault.bitwarden.com/","https://mail.google.com/mail/"};
+    internal static readonly string[] ChatNames={"WhatsApp","ChatGPT","Gemini","Bitwarden","Gmail","Spotify"};
+    static readonly string[] ChatUrls={"https://web.whatsapp.com/","https://chatgpt.com/","https://gemini.google.com/app","https://vault.bitwarden.com/","https://mail.google.com/mail/","https://open.spotify.com/"};
     static CatalogItem Client(int index){
+        if(index==5)return Spotify.Installed;
         return AppCatalog.Items.FirstOrDefault(i=>i.Name.Equals(ChatNames[index],StringComparison.OrdinalIgnoreCase));
     }
     internal static UIElement ChatIcon(int i,int side){
+        if(i==5)return ServiceSymbol("Spotify",side);
         var app=Client(i);
         var img=app==null?null:ShellImages.Load(app.Key);
         if(img!=null)return new Image{Source=img,Width=side,Height=side};
@@ -69,7 +71,7 @@ partial class Island {
     void ReleaseRemoved(){
         for(int i=0;i<panels.Length;i++){
             var p=panels[i];if(p==null)continue;
-            if(C.HiddenApps.Contains(i)||i==Vault&&(p.Remember!=C.VaultRemember||p.Home!=(europe?Europe:ChatUrls[Vault])))ReleasePanel(i);
+            if(AppHidden(i)||i==Vault&&(p.Remember!=C.VaultRemember||p.Home!=(europe?Europe:ChatUrls[Vault])))ReleasePanel(i);
         }
     }
     void ParkChat(){
@@ -85,8 +87,10 @@ partial class Island {
             if(foreground!=Handle&&foreground!=active.Handle)Collapse();
         });
     }
+    bool AppHidden(int i){return i==5?!C.SpotifyQuick:C.HiddenApps.Contains(i);}
     internal void SelectTab(int page){
-        if(page>=8&&C.HiddenApps.Contains(page-8))return;
+        if(page==14){Open(14,pinned);return;}
+        if(page>=8&&AppHidden(page-8))return;
         if(page>=8&&page==chatIndex&&chat!=null){Collapse();return;}
         Open(page,page>=8||pinned);
         if(page>=8&&(page!=8+Vault||panels[Vault]!=null))ChatWeb(page-8);
@@ -100,7 +104,7 @@ partial class Island {
     }
     internal ChatWindow ActivePanel {get{return chat;}}
     void ChatWeb(int i){
-        if(!Expanded||Page!=8+i||C.HiddenApps.Contains(i))return;
+        if(!Expanded||Page!=8+i||AppHidden(i))return;
         if(chat!=null){chat.Activate();return;}
         bool vault=i==Vault;
         var pane=panels[i];
@@ -167,7 +171,22 @@ sealed class ChatWindow:Surface {
     bool reloadingVault;
     ulong lockNavigation;
     int lockGeneration;
+    System.Windows.Threading.DispatcherTimer sleepTimer;
+    int sleepGeneration;
+    void SleepLater(){
+        if(Vault||url!="https://chatgpt.com/"&&url!="https://gemini.google.com/app")return;
+        int ticket=++sleepGeneration;
+        if(sleepTimer!=null)sleepTimer.Stop();
+        sleepTimer=Later(test?75:120000,async delegate{
+            if(ticket!=sleepGeneration||!parked||closed||controller==null||!Ready)return;
+            try{
+                var view=controller.CoreWebView2;
+                if(!view.IsDocumentPlayingAudio)await view.TrySuspendAsync();
+            }catch(NotImplementedException){}catch(Exception e){if(!closed)Core.Error(e);}
+        });
+    }
     bool parked;
+    int headerHeight=44;
     public bool Released {get{return closed&&controller==null;}}
     public bool IsPrivate {get{return controller!=null&&controller.CoreWebView2.Profile.IsInPrivateModeEnabled;}}
     public int Completed {get;private set;}
@@ -186,22 +205,26 @@ sealed class ChatWindow:Surface {
         bar.Children.Insert(bar.Children.Count-1,Glyph(Vault?"\uE72E":"\uE921",Vault?L("Kilitle ve küçült","Lock and minimize"):L("Küçült","Minimize"),MinimizePanel,33));
         bar.Height=44;bar.HorizontalAlignment=HorizontalAlignment.Center;
         DockPanel.SetDock(bar,System.Windows.Controls.Dock.Top);body.Children.Add(bar);
+        if(title=="Spotify"&&Spotify.Installed!=null){
+            headerHeight=89;
+            var tools=owner.SpotifyTools();DockPanel.SetDock(tools,System.Windows.Controls.Dock.Top);body.Children.Add(tools);
+        }
         status=T(L("Bağlanıyor…","Connecting…"),14,.9);status.HorizontalAlignment=HorizontalAlignment.Center;
         body.Children.Add(status);Body.Children.Add(body);
         Locate();
         Deactivated+=delegate{anchor.CheckPanelFocus();};
         Loaded+=delegate{Connect();};SizeChanged+=delegate{Fit();};LocationChanged+=delegate{if(controller!=null&&!closed)controller.NotifyParentWindowPositionChanged();};
-        Closed+=delegate{closed=true;ReleaseController();};
+        Closed+=delegate{closed=true;if(sleepTimer!=null)sleepTimer.Stop();ReleaseController();if(title=="Spotify")anchor.DropSpotifyField();};
     }
     public void MinimizePanel(){if(anchor.ActivePanel==this)anchor.Collapse();}
     protected override void Escape(){MinimizePanel();}
     internal void Present(){
-        parked=false;Locate();
+        if(sleepTimer!=null)sleepTimer.Stop();sleepGeneration++;parked=false;Locate();
         if(!IsVisible)Show();
         ApplyVisibility();Activate();
     }
     internal void Park(){
-        parked=true;ApplyVisibility();Hide();
+        parked=true;ApplyVisibility();Hide();SleepLater();
         if(!Vault||closed||reloadingVault)return;
         // Bitwarden documents refresh as a lock, while tab closure logs out.
         // Never show the previous document while a new navigation is pending.
@@ -232,7 +255,7 @@ sealed class ChatWindow:Surface {
     void Fit(){
         if(controller==null||closed||!IsLoaded)return;
         var s=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice;
-        controller.Bounds=new System.Drawing.Rectangle((int)(s.M11*5),(int)(s.M22*44),Math.Max(1,(int)((ActualWidth-10)*s.M11)),Math.Max(1,(int)((ActualHeight-51)*s.M22)));
+        controller.Bounds=new System.Drawing.Rectangle((int)(s.M11*5),(int)(s.M22*headerHeight),Math.Max(1,(int)((ActualWidth-10)*s.M11)),Math.Max(1,(int)((ActualHeight-headerHeight-7)*s.M22)));
         controller.ZoomFactor=Math.Max(.52,Math.Min(1,(ActualWidth-12)/1040d));
     }
     internal static bool SecureAddress(string address,out Uri target){
@@ -245,6 +268,7 @@ sealed class ChatWindow:Surface {
         string name=u.IdnHost.ToLowerInvariant();
         switch(host){
             case "vault.bitwarden.com":case "vault.bitwarden.eu":return name==host;
+            case "open.spotify.com":return name==host||name=="accounts.spotify.com"||name=="accounts.google.com";
             case "web.whatsapp.com":return name==host;
             case "chatgpt.com":return name==host||name=="auth.openai.com"||name=="auth0.openai.com"||name=="accounts.google.com"||name=="login.live.com"||name=="login.microsoftonline.com"||name=="appleid.apple.com";
             case "mail.google.com":return name==host||name=="accounts.google.com"||name=="consent.google.com"||(name=="workspace.google.com"&&u.AbsolutePath.IndexOf("gmail",StringComparison.OrdinalIgnoreCase)>=0);
@@ -339,7 +363,7 @@ sealed class ChatWindow:Surface {
             if(Vault)web.ProcessFailed+=delegate{
                 Dispatcher.BeginInvoke(new Action(delegate{if(!closed&&controller==ctrl)Close();}));
             };
-            if(test)web.NavigateToString("<html><body style='background:#152136;color:white;font-family:Segoe UI'>Liquid Island • WebView2</body></html>");
+            if(test)web.NavigateToString("<html><body style='background:#152136;color:white;font-family:Segoe UI'>Veylisk • WebView2</body></html>");
             else web.Navigate(url);
         }catch(Exception ex){
             Failed=true;

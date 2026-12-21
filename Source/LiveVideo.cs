@@ -22,18 +22,29 @@ static partial class Shell {
         var s=new StringBuilder(512);GetWindowText(h,s,512);
         return TitleMatches(s.ToString(),title)&&(!Music.YouTube||Tube(s.ToString()));
     }
-    public static IntPtr VideoWindow(string title,string source,bool video,out bool youtube){
+    internal static string Identify(string source,string caption){
+        if(Spotify.Source(source))return "Spotify";
+        foreach(var name in new[]{"YouTube","Instagram","TikTok","Spotify","SoundCloud","Twitch","Netflix","Vimeo"}){
+            if(source.IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0||
+                System.Text.RegularExpressions.Regex.IsMatch(caption,@"(?:^|[-–—|•·]\s*)"+name+@"(?: Music)?(?:$|\s*[-–—|•·])",System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant))return name;
+        }
+        return "";
+    }
+    public static IntPtr VideoWindow(string title,string source,bool video,out bool youtube,out string provider){
+        provider=Identify(source,"");
         youtube=false;
         if(string.IsNullOrWhiteSpace(title)||Spotify.Source(source))return IntPtr.Zero;
         var clean=Flat(title);
         if(clean.Length<3)return IntPtr.Zero;
         // Bind only to a visible window matching the current media title.
-        foreach(var item in Windows(caption=>(video||Tube(caption))&&Flat(caption).Contains(clean))){
+        foreach(var item in Windows(caption=>Flat(caption).Contains(clean)&&(video||Tube(caption)||Identify("",caption)!=""))){
             bool tube=Tube(item.Title);
             string process=System.IO.Path.GetFileNameWithoutExtension(item.Path).ToLowerInvariant();
             bool browser=new[]{"chrome","msedge","firefox","brave","opera","vivaldi","zen","librewolf","arc"}.Contains(process);
+            if(browser&&provider=="")provider=Identify("",item.Title);
             if(tube&&!browser&&source.IndexOf("youtube",StringComparison.OrdinalIgnoreCase)<0)continue;
             if(!tube&&(browser||process.Length<3||source.IndexOf(process,StringComparison.OrdinalIgnoreCase)<0))continue;
+            if(tube)provider="YouTube";
             youtube=tube;
             return IsIconic(item.H)?IntPtr.Zero:item.H;
         }
@@ -73,7 +84,7 @@ sealed class VideoView:Window {
     Rect previous;
     public VideoView(Window owner,IntPtr video){
         Owner=owner;Video=video;
-        Title="Liquid Island · Video";ShowInTaskbar=false;ShowActivated=false;
+        Title="Veylisk · Video";ShowInTaskbar=false;ShowActivated=false;
         WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;Topmost=true;
         AllowsTransparency=false;Background=Brushes.Black;Focusable=false;Width=1;Height=1;
         SourceInitialized+=delegate{host=new WindowInteropHelper(this).Handle;Shell.PassThrough(host);token=Shell.LiveStart(host,video);};

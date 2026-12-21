@@ -51,7 +51,7 @@ static class Login {
                 dynamic service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
                 service.Connect();
                 dynamic task=service.NewTask(0);
-                task.RegistrationInfo.Description="Liquid Island • Oturum açıldığında başlat / Start at sign-in";
+                task.RegistrationInfo.Description="Veylisk • Oturum açıldığında başlat / Start at sign-in";
                 task.RegistrationInfo.Source=Source;
                 task.Principal.UserId=Sid;
                 task.Principal.LogonType=3;

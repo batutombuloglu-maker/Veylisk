@@ -90,7 +90,7 @@ static class Warmth {
         if(amount<=0){Off();return;}
         Amount=Math.Min(100,amount);
         if(tint==null){
-            tint=new Window{Title="Liquid Island · Warmth",AllowsTransparency=true,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
+            tint=new Window{Title="Veylisk · Warmth",AllowsTransparency=true,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
                 ShowInTaskbar=false,ShowActivated=false,Topmost=true,Focusable=false,IsHitTestVisible=false,Background=Brushes.Transparent};
             tint.SourceInitialized+=delegate{
                 var h=new WindowInteropHelper(tint).Handle;
