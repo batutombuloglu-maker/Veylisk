@@ -148,6 +148,8 @@ static partial class Shell {
     public static void Close(IntPtr h){PostMessage(h,16,IntPtr.Zero,IntPtr.Zero);}
     public static bool Local(string file){return !string.IsNullOrEmpty(file)&&file.Length>3&&((file[0]>='A'&&file[0]<='Z')||(file[0]>='a'&&file[0]<='z'))&&file[1]==':'&&file[2]=='\\'&&new System.IO.DriveInfo(file.Substring(0,1)).DriveType==DriveType.Fixed;}
     public static void Run(string file,string args=""){
+        if(file=="explorer.exe")file=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),file);
+        else if(file=="mspaint.exe")file=System.IO.Path.Combine(Environment.SystemDirectory,file);
         try { Process.Start(new ProcessStartInfo(file,args){UseShellExecute=true}); }
         catch(Exception ex){Core.Error(ex); Core.Toast(Core.L("Açılamadı","Could not open"));}
     }

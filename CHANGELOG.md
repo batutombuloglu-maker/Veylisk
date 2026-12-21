@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.11.2 · Panel switching and keyboard fixes
+
+Hide a panel and return to it from the same icon. A separate Bitwarden view joins the toolbar. Moving the exit shortcut to Ctrl + Shift + F11 frees AltGr + Q on Turkish keyboards.
+
+[Source tag](../../tree/v0.11.2)
+
 ## 0.11.1 · Reopening a web panel
 
 A panel can reopen after closing. A retry control handles WebView2 startup failures while preserving the local web profile.

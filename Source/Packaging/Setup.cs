@@ -26,7 +26,7 @@ class Setup {
         string app=Path.Combine(dest,"LiquidIsland.exe");
         string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Liquid Island.lnk");
         string startup=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"LiquidIsland.lnk");
-        const string title="Liquid Island 0.11.1";
+        const string title="Liquid Island 0.11.2";
         try{
             byte[] payload;
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("LiquidIsland.exe"))
@@ -36,13 +36,13 @@ class Setup {
             bool update=false;
             if(installed){
                 using(var sha=System.Security.Cryptography.SHA256.Create())
-                    update=new[]{"AC94658E9C02DD35BEC88758591881D3A3BC7BB2D45198BF0D5AB62F6303D3F0","1814C43155F242A39F289B92B6828E113CE17FB5CF35036C04AE088AAB3DC0EF","95D75B75CF2EB2137D0799D1BEF6ED9A1CE90AC808D101C4C3A8C5FCCBDC8761","56BE109C001C4D3D6C12A10B78DA3E1D6CC6BDA1C5D5B3FDD9256F121738B3F2","EAC2DEFEB26B16FE2C3EBA739A0113070A838752B13011099DA43C8A0C0CDECD","E3120A3D940B4657FFB1B36ED82E7AD8510FD1FE490DDB3981985D43AA4A31F1","3BE13A6D7E7925C14E13F768E613FEF04DB32CAD0F326C6418D8AB46A9AD7C4A","BDF50F227D8B45D9C055BA506AA900E15E2B3CDD430355DD3300F89717B651FD"}.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(app))).Replace("-",""));
+                    update=new[]{"32BBC0A8736E63375C1699F14389D9F5B860150BFC7DD5A125632CA1CAC20D52","AC94658E9C02DD35BEC88758591881D3A3BC7BB2D45198BF0D5AB62F6303D3F0","1814C43155F242A39F289B92B6828E113CE17FB5CF35036C04AE088AAB3DC0EF","95D75B75CF2EB2137D0799D1BEF6ED9A1CE90AC808D101C4C3A8C5FCCBDC8761","56BE109C001C4D3D6C12A10B78DA3E1D6CC6BDA1C5D5B3FDD9256F121738B3F2","EAC2DEFEB26B16FE2C3EBA739A0113070A838752B13011099DA43C8A0C0CDECD","E3120A3D940B4657FFB1B36ED82E7AD8510FD1FE490DDB3981985D43AA4A31F1","3BE13A6D7E7925C14E13F768E613FEF04DB32CAD0F326C6418D8AB46A9AD7C4A","BDF50F227D8B45D9C055BA506AA900E15E2B3CDD430355DD3300F89717B651FD"}.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(app))).Replace("-",""));
             }
             if(args.Length==1&&args[0]=="--prepare-upgrade"){
                 Environment.ExitCode=update&&ClosePrevious(app)?0:3;return;
             }
             if(update){
-                if(MessageBox.Show("Önce Liquid Island uygulamasını kapatın. Ayarlarınız korunarak 0.11.1 sürümüne güncellensin mi?\\nUpdate Liquid Island to 0.11.1?".Replace("\\n",Environment.NewLine),title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+                if(MessageBox.Show("Önce Liquid Island uygulamasını kapatın. Ayarlarınız korunarak 0.11.2 sürümüne güncellensin mi?\\nUpdate Liquid Island to 0.11.2?".Replace("\\n",Environment.NewLine),title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
                 string stage=Path.Combine(dest,Guid.NewGuid().ToString("N")+".tmp");
                 try{File.WriteAllBytes(stage,payload);File.Replace(stage,app,null);}
                 finally{if(File.Exists(stage))File.Delete(stage);}

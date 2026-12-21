@@ -1,8 +1,8 @@
-![Liquid Island 0.11.1](docs/banner.svg)
+![Liquid Island 0.11.2](docs/banner.svg)
 
-# Liquid Island 0.11.1
+# Liquid Island 0.11.2
 
-A panel can reopen after closing. A retry control handles WebView2 startup failures while preserving the local web profile.
+Hide a panel and return to it from the same icon. A separate Bitwarden view joins the toolbar. Moving the exit shortcut to Ctrl + Shift + F11 frees AltGr + Q on Turkish keyboards.
 
 ## About this snapshot
 

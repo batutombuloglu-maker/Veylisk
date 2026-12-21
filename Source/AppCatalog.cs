@@ -101,7 +101,7 @@ static class AppCatalog {
         var known=new HashSet<string>(rows.Select(r=>r.Name),Ignore);
         Collect(Environment.GetFolderPath(Environment.SpecialFolder.Programs),rows,known);
         Collect(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),rows,known);
-        foreach(var row in rows)if(Ignore.Equals(row.Name,"WhatsApp")||Ignore.Equals(row.Name,"ChatGPT")||Ignore.Equals(row.Name,"Gemini")||Ignore.Equals(row.Name,"Spotify"))
+        foreach(var row in rows)if(Ignore.Equals(row.Name,"Bitwarden")||Ignore.Equals(row.Name,"WhatsApp")||Ignore.Equals(row.Name,"ChatGPT")||Ignore.Equals(row.Name,"Gemini")||Ignore.Equals(row.Name,"Spotify"))
             ShellImages.Prepare(row.Key);
         return rows.ToArray();
     }

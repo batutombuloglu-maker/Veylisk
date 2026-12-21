@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Liquid Island")]
-[assembly:System.Reflection.AssemblyVersion("0.11.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.11.2.0")]
 namespace Liquid {
 public class Config {
     public int Anchor=0;
@@ -118,6 +118,8 @@ static class Core {
         m.Items.Add(L("Çıkış","Exit"),null,delegate{Quit();});
         tray.ContextMenuStrip=m;if(old!=null)old.Dispose();
     }
+    // Ctrl+Alt+Q is AltGr+Q on Turkish keyboards. Never register it.
+    internal const int ExitModifiers=0x4006,ExitKey=0x7A; // no repeat, Ctrl+Shift+F11
     static void Hotkeys(){
         if(Testing)return;
         StartKey.Sync();
@@ -140,6 +142,13 @@ static class Core {
         return IntPtr.Zero;
     }
     public static void Mic(){int n=Sound.Change(-1,true,true);Toast(n<0?L("Mikrofon yok","No microphone"):n==0?L("Mikrofon sessiz","Mic muted"):L("Mikrofon açık","Mic on"));}
+    static void OnSessionSwitch(object sender,SessionSwitchEventArgs e){
+        if(e.Reason!=SessionSwitchReason.SessionLock&&e.Reason!=SessionSwitchReason.RemoteDisconnect&&e.Reason!=SessionSwitchReason.ConsoleDisconnect)return;
+        var top=Top;
+        if(top!=null&&!Quitting)top.Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{
+            if(!Quitting&&top.ActivePanel!=null)top.Collapse();
+        }));
+    }
     static void Reposition(){
         if(Quitting||Bar==null)return;
         Warmth.Locate();Top.Layout(false);Bar.RefreshMonitor();Bar.Position(false);foreach(var w in Widgets)w.Locate();
@@ -226,7 +235,7 @@ static class Core {
             Recovery.Prime();
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.DispatcherUnhandledException+=delegate(object o,DispatcherUnhandledExceptionEventArgs e){Error(e.Exception);if(Testing)File.AppendAllText(Path.Combine(Dir,"fatal.txt"),e.Exception.ToString());e.Handled=true;WorkArea.Release();Recovery.Restore();if(Testing)Quit();};
-            app.Exit+=delegate{Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();};
+            app.Exit+=delegate{if(!Testing)SystemEvents.SessionSwitch-=OnSessionSwitch;Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();};
             app.Startup+=delegate{
                 try{
                     Surface.Scale=SystemParameters.PrimaryScreenWidth>0?Forms.Screen.PrimaryScreen.Bounds.Width/SystemParameters.PrimaryScreenWidth:1;
@@ -236,11 +245,13 @@ static class Core {
                     Top.Show();
                     if(!Testing){
                         Recovery.Listen();
+                        SystemEvents.SessionSwitch+=OnSessionSwitch;
                         tray=new Forms.NotifyIcon{Text="Liquid Island",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Binary),Visible=true};
                         tray.DoubleClick+=delegate{OpenSettings();};UpdateTray();
                         HwndSource.FromHwnd(Top.Handle).AddHook(Hook);
                         Shell.RegisterHotKey(Top.Handle,100,0x4003,73);
-                        Shell.RegisterHotKey(Top.Handle,101,0x4003,81);Hotkeys();
+                        if(!Shell.RegisterHotKey(Top.Handle,101,ExitModifiers,ExitKey))Toast(L("Çıkış kısayolu kullanımda","Exit shortcut in use"));
+                        Hotkeys();
                         Recovery.Sync();
                     }
                     foreach(var data in C.Widgets.ToArray())ShowWidget(data);

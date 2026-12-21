@@ -28,7 +28,7 @@ class Preferences:Surface {
             var b=Btn(Row(icon,Island.Space(12),name),pageNames[k],delegate{Select(k);},179,43,i==section);
             b.Margin=new Thickness(0,2,0,2);nav.Children.Add(b);
         }
-        var rail=Col(nav,Island.Space(1,30),Btn(L("Uygulamadan çık","Exit Liquid Island"),"Ctrl + Alt + Q",delegate{Core.Quit();},179,38,true));
+        var rail=Col(nav,Island.Space(1,30),Btn(L("Uygulamadan çık","Exit Liquid Island"),"Ctrl + Shift + F11",delegate{Core.Quit();},179,38,true));
         rail.VerticalAlignment=VerticalAlignment.Top;
         var logo=T("Liquid Island",21,1,true);logo.Width=165;
         var heading=T(pageNames[section],20,1,true);heading.Width=435;
@@ -148,15 +148,15 @@ class Preferences:Surface {
             });
             ActionRow(L("Ayarları içe aktar","Import settings"),delegate{
                 var d=new OpenFileDialog{Filter="JSON|*.json"};
-                if(d.ShowDialog()==true)try{var p=Core.Read(d.FileName);if(MessageBox.Show(L("Yalnızca güvendiğin dosyaları aç. Sabitlenmiş uygulamalar ve not değişecek.","Use trusted profiles only. Replace pins and note?"),"Liquid Island",MessageBoxButton.OKCancel)==MessageBoxResult.OK){C.MicKey=false;Core.C=p;Changed();}}catch{MessageBox.Show(L("Geçersiz dosya","Invalid file"));}
+                if(d.ShowDialog()==true)try{var p=Core.Read(d.FileName);if(MessageBox.Show(L("Yalnızca güvendiğin dosyaları aç. Sabitlenmiş uygulamalar ve not değişecek.","Use trusted profiles only. Replace pins and note?"),"Liquid Island",MessageBoxButton.OKCancel)==MessageBoxResult.OK){p.MicKey=C.MicKey;Core.C=p;Changed();}}catch{MessageBox.Show(L("Geçersiz dosya","Invalid file"));}
             });
             ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Liquid Island",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Changed();}});
         }
         if(page==6){
-            Info("Liquid Island    0.11   /   Windows x64");
+            Info("Liquid Island    0.11.2   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Hesap, telemetri, ekran yakalama veya pano dinleme yok. Not, görevler, sabitlenen yollar ve tercihler yerel JSON dosyasındadır.","No account, telemetry, screen capture or clipboard monitoring. Notes, tasks, pins and preferences are stored in local JSON."));
-            Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Alt + Q    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Alt + Q    Restore and exit"));
+            Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Shift + F11    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Shift + F11    Restore and exit"));
             ActionRow(L("Yerel veri klasörünü aç","Open local data"),delegate{Shell.Run(Core.Dir);});
             ActionRow(L("Windows çubuğunu geri getir ve çık","Restore taskbar and exit"),Core.Quit);
         }

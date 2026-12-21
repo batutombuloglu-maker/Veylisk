@@ -210,7 +210,7 @@ static class Checks {
             Log("Date "+day.ToString("MMdd")+" events="+Occasion.On(day).Count);
         }
         Log("Calendar overlap="+(Occasion.On(new DateTime(2027,5,19)).Count==2)+" monthly="+(Occasion.On(new DateTime(2026,3,19)).Count==1));
-        for(int i=8;i<11;i++){Core.Top.Open(i,true);await Task.Delay(400);Render(Core.Top,"chat"+i);}
+        for(int i=8;i<12;i++){Core.Top.Open(i,true);await Task.Delay(400);Render(Core.Top,"chat"+i);}
         Log("Deferred browser="+!AppDomain.CurrentDomain.GetAssemblies().Any(a=>a.GetName().Name=="Microsoft.Web.WebView2.Core"));
         await PanelChecks();
     }
@@ -222,7 +222,36 @@ static class Checks {
         }catch(Exception ex){Log(ex.GetType().Name);Environment.ExitCode=1;}
         finally{Core.Quit();}
     }
+    static void Verify(string label,bool valid){
+        Log(label+"="+valid);
+        if(!valid)throw new InvalidOperationException(label);
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern int GetKeyboardLayoutList(int count,[System.Runtime.InteropServices.Out] IntPtr[] layouts);
+    [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern short VkKeyScanEx(char c,IntPtr layout);
+    static void CheckKeyboard(){
+        var keys=new IntPtr[64];int n=GetKeyboardLayoutList(keys.Length,keys);
+        for(int i=0;i<n;i++){
+            if((keys[i].ToInt64()&0xffff)!=0x041f)continue;
+            int value=VkKeyScanEx('@',keys[i]);
+            if(value<0)continue;
+            int mods=((value&0x100)!=0?4:0)|((value&0x200)!=0?2:0)|((value&0x400)!=0?1:0);
+            Log("TR layout @ key="+(value&255)+" modifiers="+mods);
+            Verify("At sign free of exit binding",(value&255)!=Core.ExitKey||mods!=(Core.ExitModifiers&15));
+        }
+    }
     static async Task PanelChecks(){
+        CheckKeyboard();
+        Verify("Exit Ctrl Shift F11",Core.ExitModifiers==0x4006&&Core.ExitKey==0x7a);
+        string us="vault.bitwarden.com",eu="vault.bitwarden.eu";
+        Verify("Vault addresses",ChatWindow.CanNavigate(us,"https://"+us+"/")&&ChatWindow.CanNavigate(eu,"https://"+eu+"/")&&
+            !ChatWindow.CanNavigate(us,"https://"+eu+"/")&&!ChatWindow.CanNavigate(us,"http://"+us+"/")&&!ChatWindow.CanNavigate(us,"https://example.invalid/")&&
+            !ChatWindow.CanNavigate(us,"https://"+us+":8443/")&&!ChatWindow.CanNavigate(us,"file:///test"));
+        Verify("Chat addresses",ChatWindow.CanNavigate("web.whatsapp.com","https://web.whatsapp.com/")&&ChatWindow.CanNavigate("chatgpt.com","https://chatgpt.com/")&&
+            ChatWindow.CanNavigate("gemini.google.com","https://gemini.google.com/app")&&!ChatWindow.CanNavigate("web.whatsapp.com","https://"+us+"/"));
+        Core.Top.Open(11,true);await Task.Delay(385);Render(Core.Top,"vault");
+
         // Exercise the same island, launcher and controller as the actual tabs.
         // Test mode always uses an isolated user data directory and local HTML.
         int n=0;
@@ -231,11 +260,29 @@ static class Checks {
             for(int i=0;i<120&&!chat.Ready&&!chat.Failed;i++)await Task.Delay(100);
             Log("Local panel "+(++n)+" tab="+(index+8)+" ready="+chat.Ready);
             if(!chat.Ready){Environment.ExitCode=1;Core.Top.Collapse();return;}
-            if(n==1)chat.Close();
-            if(n==2)Core.Top.Collapse();
+            if(n==1){Verify("Direct WhatsApp icon",Core.Top.ActivePanel==chat&&chat.IsVisible);chat.Close();}
+            if(n==2){
+                var value=chat.Completed;
+                chat.MinimizePanel();await Task.Delay(310);
+                Verify("Parked",!chat.IsVisible&&!chat.Released&&!Core.Top.Expanded);
+                Core.Top.Open(2,false);await Task.Delay(380);Render(Core.Top,"resume");
+                Verify("No automatic reveal",!chat.IsVisible);
+                Core.Top.SelectTab(8);await Task.Delay(340);
+                Verify("Resume same web view",Core.Top.ActivePanel==chat&&chat.IsVisible&&chat.Completed==value);
+                Core.Top.SelectTab(2);await Task.Delay(170);
+                Verify("Other tab keeps chat",!chat.IsVisible&&!chat.Released);
+                Core.Top.SelectTab(8);await Task.Delay(230);
+                Verify("Return without navigation",Core.Top.ActivePanel==chat&&chat.Completed==value&&chat.IsVisible);
+            }
             if(n==3){Core.Top.TestPanel(0).Close();}
             if(n==5){chat.Close();await Task.Delay(1600);}
         }
+        var vault=Core.Top.TestPanel(3);
+        for(int i=0;i<120&&!vault.Ready&&!vault.Failed;i++)await Task.Delay(100);
+        Verify("Private vault panel",vault.Vault&&vault.Ready&&vault.IsPrivate);
+        Core.Top.SelectTab(9);
+        Verify("Vault closed on switch",vault.Released&&!vault.IsVisible);
+        Verify("Normal chat isolated",Core.Top.ActivePanel!=null&&!Core.Top.ActivePanel.IsPrivate);
         Core.Top.Collapse();
     }
     public static async void Run(){

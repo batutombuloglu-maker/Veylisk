@@ -33,10 +33,10 @@ partial class Island:Surface {
         MouseEnter+=delegate{
             if(leave!=null)leave.Stop();
             if(enter!=null)enter.Stop();
-            if(!Expanded&&!Core.Game)enter=Later(125,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game&&(quick==null||!quick.IsMouseOver))Open(Page,false);});
+            if(!Expanded&&!Core.Game)enter=Later(125,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game&&(quick==null||!quick.IsMouseOver))Open(Page==8?0:Page,false);});
         };
         MouseLeave+=delegate{if(enter!=null)enter.Stop();Schedule();};
-        MouseLeftButtonUp+=delegate{if(!Expanded&&!Core.Game)Open(Page,false);};
+        MouseLeftButtonUp+=delegate{if(!Expanded&&!Core.Game)Open(Page==8?0:Page,false);};
         MouseWheel+=delegate(object o,MouseWheelEventArgs e){if(!Expanded)Sound.Wheel(e.Delta);};
         AllowDrop=true;
         DragEnter+=delegate(object o,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop)&&(!Expanded||Page!=3))Open(3,false);};
@@ -47,6 +47,7 @@ partial class Island:Surface {
             foreach(var path in paths)if(shelf.Count<100&&Shell.Local(path)&&File.Exists(path)&&!shelf.Contains(path))shelf.Add(path);
             Open(3,true);
         };
+        Deactivated+=delegate{CheckPanelFocus();};
         Rebuild();
     }
     protected override void Escape(){if(Expanded&&Page==4&&quickPage>=0)Open(4,pinned);else Collapse();}
@@ -80,8 +81,8 @@ partial class Island:Surface {
         var a=Core.Bounds;
         double w=C.Width,h=C.Mode==2?30:C.Height;
         if(Expanded){
-            w=new double[]{Music.Video!=IntPtr.Zero?574:530,534,536,514,514,514,512,514,514,514,514}[Page];
-            h=new double[]{Spotify.Visible?292:236,348,448,314,quickPage>=0?354:310,272,235,328,266,266,266}[Page];
+            w=new double[]{Music.Video!=IntPtr.Zero?574:530,534,536,514,514,514,512,514,514,514,514,514}[Page];
+            h=new double[]{Spotify.Visible?292:236,348,448,314,quickPage>=0?354:310,272,235,328,266,266,266,282}[Page];
         }
         else if(Core.Game){w=344;h=32;}
         else if(message!=null){w=Math.Max(w,294);h=44;}
@@ -101,7 +102,7 @@ partial class Island:Surface {
     }
     public void Rebuild(bool fade=true){
         StopVideo();
-        if(!Expanded||Page<8||Page!=chatIndex)CloseChat();
+        if(!Expanded||Page!=chatIndex)ParkChat();
         if(!C.Media&&Page==0)Page=1;
         bool restoreQuery=spotifyField!=null&&spotifyField.IsKeyboardFocused;
         int caret=restoreQuery?spotifyField.CaretIndex:0;
@@ -126,7 +127,7 @@ partial class Island:Surface {
                         if(Music.Video!=IntPtr.Zero&&Shell.SameVideo(Music.Video,Music.Title))Shell.Switch(Music.Video,false);
                         else Open(0,true);
                     },26,27):Btn(SpotifyMark(21),L("Spotify’ı aç","Open Spotify"),delegate{Spotify.Launch();},26,27);
-                    quick.MouseLeave+=delegate{if(!Expanded&&IsMouseOver)enter=Later(135,delegate{if(IsMouseOver&&!Expanded&&quick!=null&&!quick.IsMouseOver)Open(Page,false);});};
+                    quick.MouseLeave+=delegate{if(!Expanded&&IsMouseOver)enter=Later(135,delegate{if(IsMouseOver&&!Expanded&&quick!=null&&!quick.IsMouseOver)Open(Page==8?0:Page,false);});};
                     row.Children.Add(quick);row.Children.Add(Space(5));
                     if(Music.Cover!=null){row.Children.Add(cover);row.Children.Add(Space(6));caption.MaxWidth=Math.Max(36,C.Width-168);}
                 }else{row.Children.Add(cover);row.Children.Add(Space(9));}
@@ -140,14 +141,18 @@ partial class Island:Surface {
             var tabs=Row();
             string[] icons={"\uE8D6","\uECA5","\uE787","\uE8B7","\uE9E9","\uE9D9","\uE916","\uE73E"};
             string[] names={L("Müzik","Music"),L("Widget’lar","Widgets"),L("Takvim","Calendar"),L("Dosya rafı","Shelf"),L("Hızlı ayarlar","Quick settings"),L("Performans","Performance"),L("Odak","Focus"),L("Görevler","Tasks")};
-            foreach(int i in new[]{0,8,9,10,2,3,4,5,6,7,1}){
+            foreach(int i in new[]{0,8,9,10,11,2,3,4,5,6,7,1}){
                 if(i==0&&!C.Media)continue;
                 int j=i;
-                var tab=Glyph(i>=8?"\uE8F2":icons[i],i>=8?ChatNames[i-8]:names[i],delegate{Open(j,j>=8||pinned);},32,32);
+                var tab=Glyph(i>=8?"\uE8F2":icons[i],i>=8?ChatNames[i-8]:names[i],delegate{SelectTab(j);},30,32);
                 tab.Opacity=Page==i||i>=8?1:.67;
                 if(i==Page){tab.Background=mist;((TextBlock)tab.Content).Foreground=accent;}
                 if(i==0&&Spotify.Visible)tab.Content=SpotifyMark(19);
-                if(i>=8)tab.Content=ChatIcon(i-8,19);
+                if(i>=8)tab.Content=ChatTab(i-8);
+                if(i==8){
+                    tab.ToolTip=L("WhatsApp • Sağ tıkla seçenekleri aç","WhatsApp • Right-click for options");
+                    tab.ContextMenu=WhatsAppOptions();
+                }
                 tabs.Children.Add(tab);
             }
             tabs.Children.Add(Space(10));
@@ -159,9 +164,9 @@ partial class Island:Surface {
             UIElement part=Page>=8?ChatPage(Page-8):Page==0?Player():Page==1?Tiles():Page==2?CalendarPage():Page==3?Shelf():Page==4?Quick():Page==5?Performance():Page==7?Agenda():FocusPanel();
             if(Page==0&&Spotify.Visible)part=Col(SpotifyTools(),Space(0,14),part);
             var header=new Viewbox{Child=tabs,StretchDirection=StretchDirection.DownOnly,Height=34};
-            var page=Col(header,Space(0,8),part);
+            var page=Col(header,Space(0,Page>=8?17:8),part);
             page.HorizontalAlignment=HorizontalAlignment.Center;
-            content=new Viewbox{Child=page,StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(12,9,12,10)};
+            content=new Viewbox{Child=page,StretchDirection=StretchDirection.DownOnly,VerticalAlignment=Page>=8?VerticalAlignment.Top:VerticalAlignment.Center,Margin=new Thickness(12,9,12,10)};
         }
         Body.Children.Add(content);
         if(restoreQuery&&spotifyField!=null){spotifyField.Focus();spotifyField.CaretIndex=Math.Min(query.Length,caret);}
