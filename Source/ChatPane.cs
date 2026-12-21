@@ -9,15 +9,22 @@ using System.Windows.Interop;
 using Microsoft.Web.WebView2.Core;
 namespace Liquid {
 partial class Island {
-    static readonly string[] ChatNames={"WhatsApp","ChatGPT","Gemini","Bitwarden"};
-    static readonly string[] ChatUrls={"https://web.whatsapp.com/","https://chatgpt.com/","https://gemini.google.com/app","https://vault.bitwarden.com/"};
+    internal static readonly string[] ChatNames={"WhatsApp","ChatGPT","Gemini","Bitwarden","Gmail"};
+    static readonly string[] ChatUrls={"https://web.whatsapp.com/","https://chatgpt.com/","https://gemini.google.com/app","https://vault.bitwarden.com/","https://mail.google.com/mail/"};
     static CatalogItem Client(int index){
         return AppCatalog.Items.FirstOrDefault(i=>i.Name.Equals(ChatNames[index],StringComparison.OrdinalIgnoreCase));
     }
-    static UIElement ChatIcon(int i,int side){
+    internal static UIElement ChatIcon(int i,int side){
         var app=Client(i);
         var img=app==null?null:ShellImages.Load(app.Key);
         if(img!=null)return new Image{Source=img,Width=side,Height=side};
+        if(i==4){
+            var logo=new Grid{Width=24,Height=18};
+            string[] pieces={"M0 4L5 7V18H2Q0 18 0 16Z","M19 7L24 4V16Q24 18 22 18H19Z","M0 4V2Q1 -1 4 1L12 7L20 1Q23 -1 24 2V4L12 13Z","M19 2L21 0Q24 -1 24 2V5L19 9Z","M0 2Q0 -1 3 0L5 2V9L0 5Z"};
+            string[] colors={"#4285F4","#34A853","#EA4335","#FBBC04","#C5221F"};
+            for(int k=0;k<pieces.Length;k++)logo.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse(pieces[k]),Fill=B(colors[k])});
+            return new Viewbox{Width=side,Height=side,Child=logo};
+        }
         if(i==3){
             var shield=new System.Windows.Shapes.Path{Data=Geometry.Parse("F0 M12 1 L22 5 V12 Q22 19 12 24 Q2 19 2 12 V5 Z M12 4 V20 Q19 16 19 12 V7 Z"),Stretch=Stretch.Uniform,Fill=Brushes.White,Width=side*.62,Height=side*.72};
             return new Border{Child=shield,Background=B("#1965DC"),Width=side,Height=side,CornerRadius=new CornerRadius(side*.25)};
@@ -27,30 +34,47 @@ partial class Island {
     }
     const int Vault=3;
     const string Europe="https://vault.bitwarden.eu/";
-    readonly ChatWindow[] panels=new ChatWindow[3];
+    readonly ChatWindow[] panels=new ChatWindow[ChatNames.Length];
     ChatWindow chat;
     int chatIndex=-1;
-    bool europe;
+    bool europe {get{return C.VaultEurope;}}
     UIElement ChatTab(int i){
         var tile=new Grid{Width=23,Height=24};
         tile.Children.Add(ChatIcon(i,18));
-        if(i<Vault&&panels[i]!=null&&panels[i]!=chat)
+        if(panels[i]!=null&&panels[i]!=chat)
             tile.Children.Add(new Border{Height=3,Width=11,Background=accent,CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Bottom});
         return tile;
     }
-    ContextMenu WhatsAppOptions(){
-        var app=Client(0);
+    ContextMenu AppOptions(int i){
+        var app=Client(i);
         return Menu(
-            Item(L("Panelde aç","Open in panel"),delegate{if(chatIndex==8&&chat!=null)chat.Activate();else SelectTab(8);}),
+            Item(L("Panelde aç","Open in panel"),delegate{if(chatIndex==8+i&&chat!=null)chat.Activate();else SelectTab(8+i);}),
             app==null?null:Item(L("Masaüstü uygulaması","Desktop app"),delegate{Collapse();if(!Core.Testing)AppCatalog.Open(app.Key);}),
-            Item(L("Tarayıcıda aç","Open in browser"),delegate{Collapse();if(!Core.Testing)Shell.Run(ChatUrls[0]);}),
-            Item(L("Bildirim merkezi","Notification center"),delegate{ShowQuick(6);}),
-            panels[0]==null?null:Item(L("Sohbet panelini kapat","Close chat panel"),delegate{var window=panels[0];if(window!=null)window.Close();if(Expanded)Rebuild(false);}));
+            Item(L("Tarayıcıda aç","Open in browser"),delegate{Collapse();if(!Core.Testing)Shell.Run(ChatUrls[i]);}),
+            i!=0?null:Item(L("Bildirim merkezi","Notification center"),delegate{ShowQuick(6);}),
+            panels[i]==null?null:Item(L("Paneli kapat","Close panel"),delegate{ReleasePanel(i);if(Expanded)Rebuild(false);}));
+    }
+    void ReleasePanel(int i){
+        var pane=panels[i];
+        if(pane==null)return;
+        panels[i]=null;
+        if(chat==pane){chat=null;chatIndex=-1;}
+        pane.Close();
+    }
+    internal void EndVault(){
+        var active=chat!=null&&chat.Vault;
+        ReleasePanel(Vault);
+        if(active&&!Core.Quitting)Collapse();
+    }
+    void ReleaseRemoved(){
+        for(int i=0;i<panels.Length;i++){
+            var p=panels[i];if(p==null)continue;
+            if(C.HiddenApps.Contains(i)||i==Vault&&(p.Remember!=C.VaultRemember||p.Home!=(europe?Europe:ChatUrls[Vault])))ReleasePanel(i);
+        }
     }
     void ParkChat(){
         var old=chat;chat=null;chatIndex=-1;
-        if(old==null)return;
-        if(old.Vault)old.Close();else old.Park();
+        if(old!=null)old.Park();
     }
     internal void CheckPanelFocus(){
         var active=chat;
@@ -62,32 +86,33 @@ partial class Island {
         });
     }
     internal void SelectTab(int page){
+        if(page>=8&&C.HiddenApps.Contains(page-8))return;
         if(page>=8&&page==chatIndex&&chat!=null){Collapse();return;}
         Open(page,page>=8||pinned);
-        if(page==8||page>8&&page<8+Vault&&panels[page-8]!=null)ChatWeb(page-8);
+        if(page>=8&&(page!=8+Vault||panels[Vault]!=null))ChatWeb(page-8);
     }
     internal ChatWindow TestPanel(int i){
         if(!Core.Testing)throw new InvalidOperationException();
         SelectTab(i+8);
-        if(i==0&&chat==null)throw new InvalidOperationException("WhatsApp direct open");
+        if(i!=Vault&&chat==null)throw new InvalidOperationException("Direct open");
         if(chat==null)ChatWeb(i);
         return chat;
     }
     internal ChatWindow ActivePanel {get{return chat;}}
     void ChatWeb(int i){
-        if(!Expanded||Page!=8+i)return;
+        if(!Expanded||Page!=8+i||C.HiddenApps.Contains(i))return;
         if(chat!=null){chat.Activate();return;}
         bool vault=i==Vault;
-        var pane=vault?null:panels[i];
+        var pane=panels[i];
         if(pane==null){
             var home=vault&&europe?Europe:ChatUrls[i];
             pane=new ChatWindow(ChatNames[i],home,this,Core.Testing,vault);
-            if(!vault)panels[i]=pane;
+            panels[i]=pane;
             pane.Closed+=delegate{
-                if(!vault&&panels[i]==pane)panels[i]=null;
+                if(panels[i]==pane)panels[i]=null;
                 if(chat==pane){
                     chat=null;chatIndex=-1;
-                    if(!Core.Quitting&&IsLoaded&&Expanded){if(i==0)Collapse();else Rebuild(false);}
+                    if(!Core.Quitting&&IsLoaded&&Expanded){if(!vault)Collapse();else Rebuild(false);}
                 }
             };
         }
@@ -96,15 +121,15 @@ partial class Island {
     }
     UIElement VaultPage(){
         var app=Client(Vault);
-        var title=Row(ChatIcon(Vault,39),Space(12),Col(T("Bitwarden",21,1,true),T(L("Özel oturum","Private session"),12,.82)));
+        var title=Row(ChatIcon(Vault,39),Space(12),Col(T("Bitwarden",21,1,true),T(C.VaultRemember?L("Ayrı cihaz profili","Separate device profile"):L("Özel oturum","Private session"),12,.82)));
         title.HorizontalAlignment=HorizontalAlignment.Center;
-        var hint=T(L("Hesabının sunucusunu seç. Panelden ayrıldığında kasa kapanır.","Select your account region. Leaving this panel closes the vault."),13,.9);
+        var hint=T(L("Küçültünce kasa kilitlenir. X ile kapatırsan tekrar giriş gerekir.","Minimizing locks the vault. Closing it requires signing in again."),13,.9);
         hint.HorizontalAlignment=HorizontalAlignment.Center;
         var regions=Row();
         for(int j=0;j<2;j++){
             bool eu=j==1;
             var host=eu?"vault.bitwarden.eu":"vault.bitwarden.com";
-            var b=Btn(Row(G(europe==eu?"\uE73E":"\uEA3A",13),Space(7),T(host,13,1,true)),host,delegate{europe=eu;Rebuild(false);},201,35,true);
+            var b=Btn(Row(G(europe==eu?"\uE73E":"\uEA3A",13),Space(7),T(host,13,1,true)),host,delegate{C.VaultEurope=eu;Core.Save();Rebuild(false);},201,35,true);
             if(europe==eu)b.Background=B("#6044AAAD");
             regions.Children.Add(b);if(!eu)regions.Children.Add(Space(8));
         }
@@ -114,35 +139,17 @@ partial class Island {
         var link=europe?Europe:ChatUrls[Vault];
         var browser=Btn(L("Tarayıcıda aç","Open in browser"),link,delegate{Collapse();if(!Core.Testing)Shell.Run(link);},201,40,true);
         var buttons=Row(open,Space(8),browser);buttons.HorizontalAlignment=HorizontalAlignment.Center;
-        var result=Col(Space(1,6),title,Space(1,12),hint,Space(1,13),regions,Space(1,9),buttons);
+        var remember=Btn(Row(G(C.VaultRemember?"\uE73D":"\uE739",16),Space(9),T(L("Bitwarden bu cihazı hatırlayabilsin","Allow Bitwarden to remember this device"),13)),L("Ayrı yerel profil kullanır. Parolanı kaydetmez.","Uses a separate local profile without saving the password."),delegate{C.VaultRemember=!C.VaultRemember;Core.Save();Rebuild(false);},410,31);
+        remember.HorizontalAlignment=HorizontalAlignment.Center;
+        var result=Col(Space(1,4),title,Space(1,10),hint,Space(1,10),regions,Space(1,4),remember,Space(1,6),buttons);
         if(app!=null){var native=Btn(L("Bitwarden masaüstü","Bitwarden desktop"),"Bitwarden",delegate{Collapse();if(!Core.Testing)AppCatalog.Open(app.Key);},202,30);native.HorizontalAlignment=HorizontalAlignment.Center;result.Children.Add(native);}
         return result;
     }
     UIElement ChatPage(int i){
         if(i==Vault)return VaultPage();
-        if(i==0){
-            // Direct launch never presents an extra confirmation screen.
-            var label=Row(ChatIcon(0,30),Space(10),T("WhatsApp",19,1,true));
-            label.HorizontalAlignment=HorizontalAlignment.Center;
-            return Col(Space(1,58),label);
-        }
-        var app=Client(i);
-        var title=T(ChatNames[i],21,1,true);
-        var status=T(app==null?L("Web erişimi","Web access"):L("Bu bilgisayarda yüklü","Installed on this PC"),13,.8);
-        var tag=Row(ChatIcon(i,42),Space(13),Col(title,status));tag.HorizontalAlignment=HorizontalAlignment.Center;
-        string info=L("Paneldeki web oturumu ayrıdır. Mevcut uygulama oturumun için masaüstünü seç.","The panel has a separate web session. Choose desktop to use an existing app session.");
-        var note=T(info,13,.84);note.Width=396;note.TextAlignment=TextAlignment.Center;note.TextWrapping=TextWrapping.Wrap;
-        var open=Btn(Row(G("\uE8A7",15),Space(9),T(L("Panelde aç","Open in panel"),14,1,true)),ChatNames[i],delegate{ChatWeb(i);},185,42,true);
-        open.Background=B("#5843B5A3");
-        var device=Btn(app!=null?L("Masaüstü","Desktop app"):L("Tarayıcı","Browser"),ChatNames[i],delegate{
-            Collapse();if(Core.Testing)return;
-            if(app!=null)AppCatalog.Open(app.Key);else Shell.Run(ChatUrls[i]);
-        },177,42,true);
-        var choices=Row(open,Space(10),device);choices.HorizontalAlignment=HorizontalAlignment.Center;
-        var bottom=Row();
-        if(app!=null)bottom.Children.Add(Btn(L("Tarayıcıda aç","Open in browser"),ChatUrls[i],delegate{Collapse();if(!Core.Testing)Shell.Run(ChatUrls[i]);},145,29));
-        bottom.HorizontalAlignment=HorizontalAlignment.Center;
-        return Col(Space(1,6),tag,Space(1,12),note,Space(1,16),choices,Space(1,7),bottom);
+        var label=Row(ChatIcon(i,30),Space(10),T(ChatNames[i],19,1,true));
+        label.HorizontalAlignment=HorizontalAlignment.Center;
+        return Col(Space(1,58),label);
     }
 }
 sealed class ChatWindow:Surface {
@@ -155,7 +162,11 @@ sealed class ChatWindow:Surface {
     readonly string url;
     readonly TextBlock status,domain;
     readonly bool test;
-    public readonly bool Vault;
+    public readonly bool Vault,Remember;
+    internal string Home {get{return url;}}
+    bool reloadingVault;
+    ulong lockNavigation;
+    int lockGeneration;
     bool parked;
     public bool Released {get{return closed&&controller==null;}}
     public bool IsPrivate {get{return controller!=null&&controller.CoreWebView2.Profile.IsInPrivateModeEnabled;}}
@@ -163,7 +174,7 @@ sealed class ChatWindow:Surface {
     bool closed;
     public bool Ready,Failed;
     public ChatWindow(string title,string home,Island owner,bool local,bool vault):base("Chat",false){
-        test=local;Vault=vault;url=home;anchor=owner;Owner=owner;
+        test=local;Vault=vault;Remember=vault&&C.VaultRemember;url=home;anchor=owner;Owner=owner;
         AllowsTransparency=false;Background=B("#141F33");Radius=20;
         var body=new DockPanel();
         domain=T(new Uri(url).Host,12,.79);domain.Width=207;
@@ -172,7 +183,7 @@ sealed class ChatWindow:Surface {
             Glyph("\uE72C",L("Yenile","Reload"),Retry,33),
             Glyph("\uE8A7",L("Tarayıcıda aç","Open in browser"),delegate{if(!test)Shell.Run(url);},33),
             Glyph("\uE711",L("Kapat","Close"),Close,33));
-        if(!Vault)bar.Children.Insert(bar.Children.Count-1,Glyph("\uE921",L("Küçült • Sohbeti koru","Minimize • Keep conversation"),MinimizePanel,33));
+        bar.Children.Insert(bar.Children.Count-1,Glyph(Vault?"\uE72E":"\uE921",Vault?L("Kilitle ve küçült","Lock and minimize"):L("Küçült","Minimize"),MinimizePanel,33));
         bar.Height=44;bar.HorizontalAlignment=HorizontalAlignment.Center;
         DockPanel.SetDock(bar,System.Windows.Controls.Dock.Top);body.Children.Add(bar);
         status=T(L("Bağlanıyor…","Connecting…"),14,.9);status.HorizontalAlignment=HorizontalAlignment.Center;
@@ -191,11 +202,23 @@ sealed class ChatWindow:Surface {
     }
     internal void Park(){
         parked=true;ApplyVisibility();Hide();
+        if(!Vault||closed||reloadingVault)return;
+        // Bitwarden documents refresh as a lock, while tab closure logs out.
+        // Never show the previous document while a new navigation is pending.
+        if(controller==null||!Ready||Failed){Close();return;}
+        reloadingVault=true;lockNavigation=0;Ready=false;
+        int generation=++lockGeneration;
+        status.Text=L("Kasa kilitleniyor…","Locking vault…");
+        try{
+            controller.IsVisible=false;
+            controller.CoreWebView2.Reload();
+            Later(15000,delegate{if(!closed&&reloadingVault&&lockGeneration==generation)Close();});
+        }catch(Exception ex){Core.Error(ex);Close();}
     }
     void ApplyVisibility(){
         if(controller==null||closed)return;
         try{
-            controller.IsVisible=!parked&&!Failed;
+            controller.IsVisible=!parked&&!Failed&&!reloadingVault;
             controller.CoreWebView2.MemoryUsageTargetLevel=parked?CoreWebView2MemoryUsageTargetLevel.Low:CoreWebView2MemoryUsageTargetLevel.Normal;
         }catch(NotImplementedException){}catch(Exception ex){Core.Error(ex);}
     }
@@ -224,6 +247,7 @@ sealed class ChatWindow:Surface {
             case "vault.bitwarden.com":case "vault.bitwarden.eu":return name==host;
             case "web.whatsapp.com":return name==host;
             case "chatgpt.com":return name==host||name=="auth.openai.com"||name=="auth0.openai.com"||name=="accounts.google.com"||name=="login.live.com"||name=="login.microsoftonline.com"||name=="appleid.apple.com";
+            case "mail.google.com":return name==host||name=="accounts.google.com"||name=="consent.google.com"||(name=="workspace.google.com"&&u.AbsolutePath.IndexOf("gmail",StringComparison.OrdinalIgnoreCase)>=0);
             case "gemini.google.com":return name==host||name=="accounts.google.com"||name=="consent.google.com";
             default:return false;
         }
@@ -241,7 +265,7 @@ sealed class ChatWindow:Surface {
         if(old!=null)try{old.Close();}catch(Exception ex){Core.Error(ex);}
     }
     internal void Retry(){
-        if(closed||connecting)return;
+        if(closed||connecting||reloadingVault)return;
         if(controller!=null){
             try{controller.CoreWebView2.Reload();return;}
             catch(Exception ex){Core.Error(ex);ReleaseController();}
@@ -258,7 +282,7 @@ sealed class ChatWindow:Surface {
             CoreWebView2Controller ctrl;
             if(Vault){
                 var options=env.CreateCoreWebView2ControllerOptions();
-                options.ProfileName="PrivateVault";options.IsInPrivateModeEnabled=true;
+                options.ProfileName=Remember?"DeviceVault":"PrivateVault";options.IsInPrivateModeEnabled=!Remember;
                 ctrl=await env.CreateCoreWebView2ControllerAsync(Handle,options);
             }else ctrl=await env.CreateCoreWebView2ControllerAsync(Handle);
             if(closed){ctrl.Close();return;}
@@ -271,7 +295,7 @@ sealed class ChatWindow:Surface {
             ctrl.AllowExternalDrop=false;
             string origin=new Uri(url).IdnHost;
             if(Vault){
-                if(!IsPrivate)throw new InvalidOperationException("Private profile required");
+                if(IsPrivate==Remember)throw new InvalidOperationException("Unexpected vault profile");
                 web.Settings.AreDefaultContextMenusEnabled=false;
                 web.Settings.IsBuiltInErrorPageEnabled=false;
             }
@@ -285,6 +309,7 @@ sealed class ChatWindow:Surface {
                 e.Cancel=true;
             };
             web.NavigationStarting+=delegate(object sender,CoreWebView2NavigationStartingEventArgs e){
+                if(reloadingVault)lockNavigation=e.NavigationId;
                 if(test){e.Cancel=e.Uri!="about:blank"&&!e.Uri.StartsWith("data:text/html",StringComparison.OrdinalIgnoreCase);return;}
                 if(!CanNavigate(origin,e.Uri)){
                     e.Cancel=true;Uri external;
@@ -298,12 +323,22 @@ sealed class ChatWindow:Surface {
             };
             web.NavigationCompleted+=delegate(object sender,CoreWebView2NavigationCompletedEventArgs e){
                 if(closed||controller!=ctrl)return;
+                if(reloadingVault){
+                    if(lockNavigation==0||lockNavigation!=e.NavigationId)return;
+                    if(!e.IsSuccess||!test&&!CanNavigate(origin,web.Source)){
+                        Dispatcher.BeginInvoke(new Action(delegate{if(!closed)Close();}));return;
+                    }
+                    reloadingVault=false;
+                }
                 if(!e.IsSuccess&&e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled&&Ready)return;
                 Ready=e.IsSuccess;Failed=!Ready;Completed++;
                 if(!Ready){controller.IsVisible=false;status.Text=L("Bağlantı kurulamadı. Yenile veya tarayıcıda aç.","Try reloading or opening in your browser.");}
                 else{controller.IsVisible=!parked;status.Text="";}
             };
             web.WindowCloseRequested+=delegate{if(!closed&&controller==ctrl)Close();};
+            if(Vault)web.ProcessFailed+=delegate{
+                Dispatcher.BeginInvoke(new Action(delegate{if(!closed&&controller==ctrl)Close();}));
+            };
             if(test)web.NavigateToString("<html><body style='background:#152136;color:white;font-family:Segoe UI'>Liquid Island • WebView2</body></html>");
             else web.Navigate(url);
         }catch(Exception ex){

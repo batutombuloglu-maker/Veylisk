@@ -19,16 +19,16 @@ class Preferences:Surface {
     }
     public void Select(int page){
         section=page;Body.Children.Clear();
-        var pageNames=new[]{L("Görünüm","Appearance"),"Dynamic Island",L("Görev çubuğu","Taskbar"),L("Ses ve medya","Audio & media"),L("Widget’lar","Widgets"),L("Sistem","System"),L("Gizlilik","Privacy")};
-        string[] glyphs={"\uE790","\uE91B","\uE737","\uE8D6","\uECA5","\uE770","\uE72E"};
+        var pageNames=new[]{L("Görünüm","Appearance"),"Dynamic Island",L("Görev çubuğu","Taskbar"),L("Ses ve medya","Audio & media"),L("Widget’lar","Widgets"),L("Sistem","System"),L("Gizlilik","Privacy"),L("Üst çubuk","Top bar")};
+        string[] glyphs={"\uE790","\uE91B","\uE737","\uE8D6","\uECA5","\uE770","\uE72E","\uECAA"};
         var nav=Col();nav.VerticalAlignment=VerticalAlignment.Top;
         for(int i=0;i<pageNames.Length;i++){
             int k=i;var name=T(pageNames[k],14,i==section?1:.8,true);name.Width=121;
             var icon=G(glyphs[i],16);if(i==section)icon.Foreground=accent;
-            var b=Btn(Row(icon,Island.Space(12),name),pageNames[k],delegate{Select(k);},179,43,i==section);
+            var b=Btn(Row(icon,Island.Space(12),name),pageNames[k],delegate{Select(k);},179,39,i==section);
             b.Margin=new Thickness(0,2,0,2);nav.Children.Add(b);
         }
-        var rail=Col(nav,Island.Space(1,30),Btn(L("Uygulamadan çık","Exit Liquid Island"),"Ctrl + Shift + F11",delegate{Core.Quit();},179,38,true));
+        var rail=Col(nav,Island.Space(1,17),Btn(L("Uygulamadan çık","Exit Liquid Island"),"Ctrl + Shift + F11",delegate{Core.Quit();},179,38,true));
         rail.VerticalAlignment=VerticalAlignment.Top;
         var logo=T("Liquid Island",21,1,true);logo.Width=165;
         var heading=T(pageNames[section],20,1,true);heading.Width=435;
@@ -38,6 +38,11 @@ class Preferences:Surface {
         var scroller=Scroll(list);current=scroller;scroller.Height=412;scroller.Width=493;
         var layout=Col(head,Island.Space(1,20),Row(rail,Island.Space(22),scroller));
         Body.Children.Add(new Viewbox{Child=layout,StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(19)});
+        if(page==7){
+            Info(L("Bir simgeyi kaldırdığında o uygulamanın paneli de kapanır.","Removing an icon also closes its panel."));
+            foreach(int index in new[]{0,1,2,4,3,-1})AppRow(index);
+            Info(L("Google girişi engellenirse sağ tıkla ve tarayıcıda aç.","If Google blocks sign-in, right-click to open in your browser."));
+        }
         if(page==0){
             var wrap=new WrapPanel{Width=465};
             for(int i=0;i<Themes.Length;i++){
@@ -148,12 +153,12 @@ class Preferences:Surface {
             });
             ActionRow(L("Ayarları içe aktar","Import settings"),delegate{
                 var d=new OpenFileDialog{Filter="JSON|*.json"};
-                if(d.ShowDialog()==true)try{var p=Core.Read(d.FileName);if(MessageBox.Show(L("Yalnızca güvendiğin dosyaları aç. Sabitlenmiş uygulamalar ve not değişecek.","Use trusted profiles only. Replace pins and note?"),"Liquid Island",MessageBoxButton.OKCancel)==MessageBoxResult.OK){p.MicKey=C.MicKey;Core.C=p;Changed();}}catch{MessageBox.Show(L("Geçersiz dosya","Invalid file"));}
+                if(d.ShowDialog()==true)try{var p=Core.Read(d.FileName);if(MessageBox.Show(L("Yalnızca güvendiğin dosyaları aç. Sabitlenmiş uygulamalar ve not değişecek.","Use trusted profiles only. Replace pins and note?"),"Liquid Island",MessageBoxButton.OKCancel)==MessageBoxResult.OK){p.MicKey=C.MicKey;p.VaultRemember=C.VaultRemember;p.VaultEurope=C.VaultEurope;Core.C=p;Changed();}}catch{MessageBox.Show(L("Geçersiz dosya","Invalid file"));}
             });
             ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Liquid Island",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Changed();}});
         }
         if(page==6){
-            Info("Liquid Island    0.11.2   /   Windows x64");
+            Info("Liquid Island    0.11.3   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Hesap, telemetri, ekran yakalama veya pano dinleme yok. Not, görevler, sabitlenen yollar ve tercihler yerel JSON dosyasındadır.","No account, telemetry, screen capture or clipboard monitoring. Notes, tasks, pins and preferences are stored in local JSON."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Shift + F11    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Shift + F11    Restore and exit"));
@@ -177,6 +182,32 @@ class Preferences:Surface {
             if(!found||read()!=(step==0?!first:first))return false;
         }
         return true;
+    }
+    void AppRow(int index){
+        bool spotify=index<0;
+        bool enabled=spotify?C.SpotifyQuick:!C.HiddenApps.Contains(index);
+        string title=spotify?"Spotify":Island.ChatNames[index];
+        var name=T(title,14,1,true);name.Width=257;
+        var icon=spotify?Core.Top.SpotifyMark(23):Island.ChatIcon(index,23);
+        var action=Btn(Row(G(enabled?"\uE738":"\uE710",13),Island.Space(8),T(enabled?L("Kaldır","Remove"):L("Ekle","Add"),13,1,true)),title,delegate{
+            if(spotify)C.SpotifyQuick=!enabled;
+            else if(enabled)C.HiddenApps.Add(index);
+            else C.HiddenApps.Remove(index);
+            Changed();
+        },126,31,true);
+        action.Tag=title;action.Background=enabled?mist:B("#6044AAAD");
+        var row=Row(icon,Island.Space(14),name,action);
+        list.Children.Add(Tile(row,455,47));
+    }
+    internal bool TestApp(string name){
+        if(!Core.Testing)return false;
+        Select(7);
+        foreach(var tile in list.Children.OfType<Border>()){
+            var row=tile.Child as StackPanel;if(row==null)continue;
+            var button=row.Children.OfType<Button>().FirstOrDefault(b=>name.Equals(b.Tag));
+            if(button!=null){button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));return true;}
+        }
+        return false;
     }
     void Info(string value){var t=T(value,14,.84);t.Width=435;t.TextWrapping=TextWrapping.Wrap;t.Margin=new Thickness(9);list.Children.Add(t);}
     void ActionRow(string text,Action a){var b=Btn(text,text,a,455,40,true);b.Margin=new Thickness(4);list.Children.Add(b);}

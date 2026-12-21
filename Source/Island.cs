@@ -33,10 +33,10 @@ partial class Island:Surface {
         MouseEnter+=delegate{
             if(leave!=null)leave.Stop();
             if(enter!=null)enter.Stop();
-            if(!Expanded&&!Core.Game)enter=Later(125,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game&&(quick==null||!quick.IsMouseOver))Open(Page==8?0:Page,false);});
+            if(!Expanded&&!Core.Game)enter=Later(125,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game&&(quick==null||!quick.IsMouseOver))Open(Page>=8?0:Page,false);});
         };
         MouseLeave+=delegate{if(enter!=null)enter.Stop();Schedule();};
-        MouseLeftButtonUp+=delegate{if(!Expanded&&!Core.Game)Open(Page==8?0:Page,false);};
+        MouseLeftButtonUp+=delegate{if(!Expanded&&!Core.Game)Open(Page>=8?0:Page,false);};
         MouseWheel+=delegate(object o,MouseWheelEventArgs e){if(!Expanded)Sound.Wheel(e.Delta);};
         AllowDrop=true;
         DragEnter+=delegate(object o,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop)&&(!Expanded||Page!=3))Open(3,false);};
@@ -81,8 +81,8 @@ partial class Island:Surface {
         var a=Core.Bounds;
         double w=C.Width,h=C.Mode==2?30:C.Height;
         if(Expanded){
-            w=new double[]{Music.Video!=IntPtr.Zero?574:530,534,536,514,514,514,512,514,514,514,514,514}[Page];
-            h=new double[]{Spotify.Visible?292:236,348,448,314,quickPage>=0?354:310,272,235,328,266,266,266,282}[Page];
+            w=new double[]{Music.Video!=IntPtr.Zero?574:530,534,536,514,514,514,512,514,514,514,514,514,514}[Page];
+            h=new double[]{Spotify.Visible?292:236,348,448,314,quickPage>=0?354:310,272,235,328,266,266,266,308,266}[Page];
         }
         else if(Core.Game){w=344;h=32;}
         else if(message!=null){w=Math.Max(w,294);h=44;}
@@ -102,7 +102,9 @@ partial class Island:Surface {
     }
     public void Rebuild(bool fade=true){
         StopVideo();
+        if(Page>=8&&C.HiddenApps.Contains(Page-8))Page=C.Media?0:1;
         if(!Expanded||Page!=chatIndex)ParkChat();
+        ReleaseRemoved();
         if(!C.Media&&Page==0)Page=1;
         bool restoreQuery=spotifyField!=null&&spotifyField.IsKeyboardFocused;
         int caret=restoreQuery?spotifyField.CaretIndex:0;
@@ -127,7 +129,7 @@ partial class Island:Surface {
                         if(Music.Video!=IntPtr.Zero&&Shell.SameVideo(Music.Video,Music.Title))Shell.Switch(Music.Video,false);
                         else Open(0,true);
                     },26,27):Btn(SpotifyMark(21),L("Spotify’ı aç","Open Spotify"),delegate{Spotify.Launch();},26,27);
-                    quick.MouseLeave+=delegate{if(!Expanded&&IsMouseOver)enter=Later(135,delegate{if(IsMouseOver&&!Expanded&&quick!=null&&!quick.IsMouseOver)Open(Page==8?0:Page,false);});};
+                    quick.MouseLeave+=delegate{if(!Expanded&&IsMouseOver)enter=Later(135,delegate{if(IsMouseOver&&!Expanded&&quick!=null&&!quick.IsMouseOver)Open(Page>=8?0:Page,false);});};
                     row.Children.Add(quick);row.Children.Add(Space(5));
                     if(Music.Cover!=null){row.Children.Add(cover);row.Children.Add(Space(6));caption.MaxWidth=Math.Max(36,C.Width-168);}
                 }else{row.Children.Add(cover);row.Children.Add(Space(9));}
@@ -141,17 +143,17 @@ partial class Island:Surface {
             var tabs=Row();
             string[] icons={"\uE8D6","\uECA5","\uE787","\uE8B7","\uE9E9","\uE9D9","\uE916","\uE73E"};
             string[] names={L("Müzik","Music"),L("Widget’lar","Widgets"),L("Takvim","Calendar"),L("Dosya rafı","Shelf"),L("Hızlı ayarlar","Quick settings"),L("Performans","Performance"),L("Odak","Focus"),L("Görevler","Tasks")};
-            foreach(int i in new[]{0,8,9,10,11,2,3,4,5,6,7,1}){
-                if(i==0&&!C.Media)continue;
+            foreach(int i in new[]{0,8,9,10,12,11,2,3,4,5,6,7,1}){
+                if(i==0&&!C.Media||i>=8&&C.HiddenApps.Contains(i-8))continue;
                 int j=i;
                 var tab=Glyph(i>=8?"\uE8F2":icons[i],i>=8?ChatNames[i-8]:names[i],delegate{SelectTab(j);},30,32);
                 tab.Opacity=Page==i||i>=8?1:.67;
                 if(i==Page){tab.Background=mist;((TextBlock)tab.Content).Foreground=accent;}
                 if(i==0&&Spotify.Visible)tab.Content=SpotifyMark(19);
                 if(i>=8)tab.Content=ChatTab(i-8);
-                if(i==8){
-                    tab.ToolTip=L("WhatsApp • Sağ tıkla seçenekleri aç","WhatsApp • Right-click for options");
-                    tab.ContextMenu=WhatsAppOptions();
+                if(i>=8&&i!=8+Vault){
+                    tab.ToolTip=ChatNames[i-8]+L(" • Sağ tıkla seçenekleri aç"," • Right-click for options");
+                    tab.ContextMenu=AppOptions(i-8);
                 }
                 tabs.Children.Add(tab);
             }

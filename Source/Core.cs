@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Liquid Island")]
-[assembly:System.Reflection.AssemblyVersion("0.11.2.0")]
+[assembly:System.Reflection.AssemblyVersion("0.11.3.0")]
 namespace Liquid {
 public class Config {
     public int Anchor=0;
@@ -23,6 +23,8 @@ public class Config {
     public string Custom="#214956",Note="";
     public bool English,Clock12,Oled,Reduced,Edge,Native,NoDock,NoPreview,NoBattery,MicKey;
     public bool LiveVideo=true;
+    public bool VaultEurope,VaultRemember;
+    public List<int> HiddenApps=new List<int>();
     public int Revision=0;
     public bool Replace=true,AutoHide=true,WinKey=true;
     public List<string> StartHidden=new List<string>();
@@ -36,6 +38,7 @@ public class Config {
         if(Theme<0||Theme>10||Opacity<60||Opacity>255||Blur<0||Blur>2||Mode<0||Mode>3||Side<0||Side>2||Gap<0||Gap>60||BarGap<0||BarGap>60||Radius<4||Radius>40||Width<170||Width>460||Height<30||Height>64||Zoom<0||Zoom>80||Quality<0||Quality>2||Game<0||Game>2||Screen<0||!System.Text.RegularExpressions.Regex.IsMatch(Custom,"^#[A-Fa-f0-9]{6}$"))throw new InvalidDataException();
         Pins=(Pins??new List<string>()).Where(AppCatalog.CanPin).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
         if(Spotify.Destination(SpotifyFavorite)==null)SpotifyFavorite="";
+        HiddenApps=(HiddenApps??new List<int>()).Where(i=>i>=0&&i<Island.ChatNames.Length).Distinct().ToList();
         if(StartHidden==null)StartHidden=new List<string>();
         Tasks=Tasks.Where(t=>t!=null&&!string.IsNullOrWhiteSpace(t.Text)&&t.Text.Length<=160&&t.Due>=0&&t.Due<DateTime.MaxValue.Ticks).Take(100).ToList();
         Widgets=Widgets.Where(w=>w!=null&&w.Valid()).Take(30).ToList();
@@ -146,7 +149,7 @@ static class Core {
         if(e.Reason!=SessionSwitchReason.SessionLock&&e.Reason!=SessionSwitchReason.RemoteDisconnect&&e.Reason!=SessionSwitchReason.ConsoleDisconnect)return;
         var top=Top;
         if(top!=null&&!Quitting)top.Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{
-            if(!Quitting&&top.ActivePanel!=null)top.Collapse();
+            if(!Quitting){top.EndVault();if(top.ActivePanel!=null)top.Collapse();}
         }));
     }
     static void Reposition(){
@@ -164,7 +167,7 @@ static class Core {
     internal static void ApplyIdle(uint idle){
         if(Quitting)return;
         Top.Opacity=Bar.Opacity=idle>45?.48:C.Oled?.91:1;
-        if(idle>=180&&Top.Expanded)Top.Collapse();
+        if(idle>=180){Top.EndVault();if(Top.Expanded)Top.Collapse();}
         Show(Top,(!Game||C.Game==2)&&idle<180);
         Bar.SetAvailable(!Game&&!C.NoDock&&idle<180);
         if(idle>45){

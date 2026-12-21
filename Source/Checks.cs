@@ -210,7 +210,7 @@ static class Checks {
             Log("Date "+day.ToString("MMdd")+" events="+Occasion.On(day).Count);
         }
         Log("Calendar overlap="+(Occasion.On(new DateTime(2027,5,19)).Count==2)+" monthly="+(Occasion.On(new DateTime(2026,3,19)).Count==1));
-        for(int i=8;i<12;i++){Core.Top.Open(i,true);await Task.Delay(400);Render(Core.Top,"chat"+i);}
+        for(int i=8;i<13;i++){Core.Top.Open(i,true);await Task.Delay(400);Render(Core.Top,"chat"+i);}
         Log("Deferred browser="+!AppDomain.CurrentDomain.GetAssemblies().Any(a=>a.GetName().Name=="Microsoft.Web.WebView2.Core"));
         await PanelChecks();
     }
@@ -250,12 +250,13 @@ static class Checks {
             !ChatWindow.CanNavigate(us,"https://"+us+":8443/")&&!ChatWindow.CanNavigate(us,"file:///test"));
         Verify("Chat addresses",ChatWindow.CanNavigate("web.whatsapp.com","https://web.whatsapp.com/")&&ChatWindow.CanNavigate("chatgpt.com","https://chatgpt.com/")&&
             ChatWindow.CanNavigate("gemini.google.com","https://gemini.google.com/app")&&!ChatWindow.CanNavigate("web.whatsapp.com","https://"+us+"/"));
+        Verify("Gmail navigation",ChatWindow.CanNavigate("mail.google.com","https://mail.google.com/mail/")&&ChatWindow.CanNavigate("mail.google.com","https://accounts.google.com/")&&!ChatWindow.CanNavigate("mail.google.com","https://example.invalid/"));
         Core.Top.Open(11,true);await Task.Delay(385);Render(Core.Top,"vault");
 
         // Exercise the same island, launcher and controller as the actual tabs.
         // Test mode always uses an isolated user data directory and local HTML.
         int n=0;
-        foreach(int index in new[]{0,0,1,2,0,1}){
+        foreach(int index in new[]{0,0,1,2,0,1,4}){
             var chat=Core.Top.TestPanel(index);
             for(int i=0;i<120&&!chat.Ready&&!chat.Failed;i++)await Task.Delay(100);
             Log("Local panel "+(++n)+" tab="+(index+8)+" ready="+chat.Ready);
@@ -274,14 +275,41 @@ static class Checks {
                 Core.Top.SelectTab(8);await Task.Delay(230);
                 Verify("Return without navigation",Core.Top.ActivePanel==chat&&chat.Completed==value&&chat.IsVisible);
             }
+            if(index==1||index==2||index==4){
+                var done=chat.Completed;
+                Verify(Island.ChatNames[index]+" direct open",Core.Top.ActivePanel==chat&&chat.IsVisible);
+                Core.Top.SelectTab(8+index);await Task.Delay(120);
+                Verify(Island.ChatNames[index]+" toggle hide",!chat.IsVisible&&!Core.Top.Expanded);
+                Core.Top.SelectTab(8+index);await Task.Delay(180);
+                Verify(Island.ChatNames[index]+" toggle resume",Core.Top.ActivePanel==chat&&chat.IsVisible&&chat.Completed==done);
+            }
             if(n==3){Core.Top.TestPanel(0).Close();}
             if(n==5){chat.Close();await Task.Delay(1600);}
         }
+        var gmail=Core.Top.ActivePanel;
+        Core.C.HiddenApps.Add(4);Core.Top.Rebuild();
+        Verify("Remove closes Gmail",gmail.Released&&Core.Top.ActivePanel==null);
+        Core.Top.SelectTab(12);Verify("Hidden app stays hidden",Core.Top.ActivePanel==null);
+        Core.C.HiddenApps.Clear();
         var vault=Core.Top.TestPanel(3);
         for(int i=0;i<120&&!vault.Ready&&!vault.Failed;i++)await Task.Delay(100);
         Verify("Private vault panel",vault.Vault&&vault.Ready&&vault.IsPrivate);
+        var initial=vault.Completed;
         Core.Top.SelectTab(9);
-        Verify("Vault closed on switch",vault.Released&&!vault.IsVisible);
+        for(int i=0;i<80&&!vault.Ready&&!vault.Released;i++)await Task.Delay(100);
+        Verify("Vault refreshed while hidden",!vault.IsVisible&&vault.Ready&&vault.Completed>initial);
+        Core.Top.SelectTab(11);
+        Verify("Vault resumed in same tab",Core.Top.ActivePanel==vault&&vault.IsVisible);
+        Core.Top.EndVault();
+        Verify("Full vault close",vault.Released&&!vault.IsVisible);
+        Core.C.VaultRemember=true;Core.C.VaultEurope=true;Core.Save();
+        var config=Core.Read(Core.Settings);
+        Verify("Region saved",config.VaultEurope&&config.VaultRemember);
+        var device=Core.Top.TestPanel(3);
+        for(int i=0;i<120&&!device.Ready&&!device.Failed;i++)await Task.Delay(100);
+        Verify("Optional separate profile",device.Ready&&!device.IsPrivate&&device.Home=="https://vault.bitwarden.eu/");
+        Core.Top.EndVault();Core.C.VaultRemember=false;Core.C.VaultEurope=false;
+        Core.Top.SelectTab(9);
         Verify("Normal chat isolated",Core.Top.ActivePanel!=null&&!Core.Top.ActivePanel.IsPrivate);
         Core.Top.Collapse();
     }
@@ -331,7 +359,14 @@ static class Checks {
             Log("Settings Spotify "+pref.CheckSwitch(3,"Üst panelde Spotify",()=>Core.C.SpotifyQuick));
             Log("Settings English "+pref.CheckSwitch(5,"English",()=>Core.C.English));
             Core.C.AutoHide=true;
-            for(int i=0;i<7;i++){Core.Pref.Select(i);await Task.Delay(100);Render(Core.Pref,"pref"+i);}
+            for(int j=0;j<Island.ChatNames.Length;j++){
+                string name=Island.ChatNames[j];
+                Verify(name+" remove saved",pref.TestApp(name)&&Core.Read(Core.Settings).HiddenApps.Contains(j));
+                if(j==2){await Task.Delay(160);Render(pref,"apps-edit");}
+                Verify(name+" add saved",pref.TestApp(name)&&!Core.Read(Core.Settings).HiddenApps.Contains(j));
+            }
+            Verify("Spotify toggle",pref.TestApp("Spotify")&&!Core.C.SpotifyQuick&&pref.TestApp("Spotify")&&Core.C.SpotifyQuick);
+            for(int i=0;i<8;i++){Core.Pref.Select(i);await Task.Delay(100);Render(Core.Pref,"pref"+i);}
             Core.Pref.Close();Core.C.AutoHide=false;
             Core.Launch();await Task.Delay(800);if(Core.Start!=null){var menu=Core.Start;Probe(menu);Render(menu,"launcher");
                 menu.PowerPanel(-1);await Task.Delay(245);Render(menu,"power");

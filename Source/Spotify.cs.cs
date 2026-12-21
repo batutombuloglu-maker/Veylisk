@@ -36,7 +36,7 @@ partial class Island {
     Button quick;
     TextBox spotifyField;
     string query="";
-    UIElement SpotifyMark(int side){
+    internal UIElement SpotifyMark(int side){
         var app=Spotify.Installed;
         var image=app==null?null:ShellImages.Load(app.Key);
         if(image!=null)return new Image{Source=image,Height=side,Width=side,Stretch=Stretch.Uniform};

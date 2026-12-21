@@ -1,8 +1,8 @@
-![Liquid Island 0.11.2](docs/banner.svg)
+![Liquid Island 0.11.3](docs/banner.svg)
 
-# Liquid Island 0.11.2
+# Liquid Island 0.11.3
 
-Hide a panel and return to it from the same icon. A separate Bitwarden view joins the toolbar. Moving the exit shortcut to Ctrl + Shift + F11 frees AltGr + Q on Turkish keyboards.
+Gmail joins the web panels. Settings now control which app shortcuts appear. The vault has separate profile and region options.
 
 ## About this snapshot
 

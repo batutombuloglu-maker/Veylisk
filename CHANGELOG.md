@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.11.3 · A configurable app strip
+
+Gmail joins the web panels. Settings now control which app shortcuts appear. The vault has separate profile and region options.
+
+[Source tag](../../tree/v0.11.3)
+
 ## 0.11.2 · Panel switching and keyboard fixes
 
 Hide a panel and return to it from the same icon. A separate Bitwarden view joins the toolbar. Moving the exit shortcut to Ctrl + Shift + F11 frees AltGr + Q on Turkish keyboards.
