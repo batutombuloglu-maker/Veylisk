@@ -1,0 +1,72 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace Liquid {
+// Only a pending Windows-key tap is retained. Other inputs go straight to
+// Windows and cancel the tap. No text conversion, keystroke history or log.
+internal static class StartKey {
+    const int Left=0x5b,Right=0x5c;
+    delegate IntPtr Callback(int n,IntPtr msg,IntPtr data);
+    static readonly Callback handler=Filter;
+    static IntPtr handle;
+    static int waiting;
+    public static bool Installed {get{return handle!=IntPtr.Zero;}}
+    [DllImport("user32.dll")]static extern IntPtr SetWindowsHookEx(int type,Callback callback,IntPtr module,uint tid);
+    [DllImport("user32.dll")]static extern bool UnhookWindowsHookEx(IntPtr hook);
+    [DllImport("user32.dll")]static extern IntPtr CallNextHookEx(IntPtr hook,int code,IntPtr msg,IntPtr data);
+    [DllImport("user32.dll")]static extern short GetAsyncKeyState(int vk);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern IntPtr GetModuleHandle(string name);
+    [StructLayout(LayoutKind.Explicit,Size=40)]
+    struct Input {
+        [FieldOffset(0)]public uint type;
+        [FieldOffset(8)]public ushort key;
+        [FieldOffset(12)]public uint flags;
+    }
+    [DllImport("user32.dll")]static extern uint SendInput(uint count,Input[] input,int size);
+    static bool Down(int key){return (GetAsyncKeyState(key)&0x8000)!=0;}
+    public static void Sync(){
+        if(Core.Testing||Core.C.Native||!Core.C.WinKey||Core.Quitting){Stop();return;}
+        if(handle==IntPtr.Zero){
+            handle=SetWindowsHookEx(13,handler,GetModuleHandle(null),0);
+            if(handle==IntPtr.Zero)Core.Toast(Core.L("Win tuşu Windows’ta kaldı","Windows handles the Win key"));
+        }
+    }
+    public static void Stop(){
+        if(handle!=IntPtr.Zero)UnhookWindowsHookEx(handle);
+        handle=IntPtr.Zero;waiting=0;
+    }
+    internal static bool Tap(ref int held,int win,bool up,bool modified){
+        if(win==0||modified){held=0;return false;}
+        if(!up){held=win;return false;}
+        bool single=held==win;held=0;return single;
+    }
+    static IntPtr Filter(int n,IntPtr msg,IntPtr data){
+        if(n>=0&&!Core.Quitting&&handle!=IntPtr.Zero){
+            try{
+                int vk=Marshal.ReadInt32(data);
+                if(vk!=Left&&vk!=Right||Core.Game){waiting=0;}
+                else if((Marshal.ReadInt32(data,8)&0x10)==0){
+                    bool up=msg.ToInt32()==0x101||msg.ToInt32()==0x105;
+                    bool chord=Down(16)||Down(17)||Down(18)||Down(1)||Down(2)||Down(vk==Left?Right:Left);
+                    if(Tap(ref waiting,vk,up,chord)){
+                        // Windows already saw the real key down, so Win+E etc.
+                        // still work. Mark only a solo release as handled, and
+                        // send the matching release to avoid a stuck modifier.
+                        var end=new[]{new Input{type=1,key=0xe8},new Input{type=1,key=0xe8,flags=2},
+                            new Input{type=1,key=(ushort)vk,flags=3}};
+                        if(SendInput(3,end,40)==3){
+                            Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(delegate{
+                                if(!Core.Quitting&&!Core.Game&&Installed)Core.Launch();
+                            }));
+                            return new IntPtr(1);
+                        }
+                    }
+                }
+            }catch{waiting=0;}
+        }else waiting=0;
+        return CallNextHookEx(handle,n,msg,data);
+    }
+}
+}

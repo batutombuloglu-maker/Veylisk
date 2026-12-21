@@ -31,7 +31,7 @@ class Surface:Window {
     public bool Composed;
     public readonly Grid Frame=new Grid();
     public Rect Box {get;private set;}
-    bool Elastic {get{return (this is Island||this is Dock)&&C.Blur==0;}}
+    bool Elastic {get{return ((this is Island||this is Dock)&&C.Blur==0)||(this is Dock&&C.AutoHide);}}
     public int SizeEvents;
     
     public Surface(string title,bool noFocus=true,bool top=true){
@@ -70,10 +70,10 @@ class Surface:Window {
         bool pure=i==3||i==4;
         int mode=pure||C.Blur==0||C.Quality==0?0:C.Blur==2||i==2?4:3;
         bool was=Composed;
-        if(!AllowsTransparency)mode=0;
+        if(!AllowsTransparency||this is Dock&&C.AutoHide)mode=0;
         Composed=Handle!=IntPtr.Zero&&mode!=0&&Shell.Glass(Handle,mode);
         if(was&&!Composed){Shell.Glass(Handle,0);Shell.Unclip(Handle);}
-        bool ok=Composed||C.Blur==0;
+        bool ok=Composed||C.Blur==0||this is Dock&&C.AutoHide;
         var c=ColorOf(i==10?C.Custom:Tints[i]);
         c.A=(byte)(pure?255:Math.Max(ok&&mode>0?0:205,Density>0?Density:C.Opacity));
         var bg=new LinearGradientBrush(c,c,90);
@@ -187,8 +187,22 @@ class Surface:Window {
     protected static MenuItem Item(string text,Action click){
         var i=new MenuItem{Header=text,Padding=new Thickness(9,5,9,5)};i.Click+=delegate{click();};return i;
     }
+    static ControlTemplate popupMenu=(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContextMenu'>
+      <Border CornerRadius='15' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' Padding='6'>
+        <ItemsPresenter/></Border></ControlTemplate>");
+    static ControlTemplate popupItem=(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='MenuItem'>
+      <Border Name='t' CornerRadius='9' Background='Transparent' Padding='14,8'><ContentPresenter ContentSource='Header'/></Border>
+      <ControlTemplate.Triggers><Trigger Property='IsHighlighted' Value='True'><Setter TargetName='t' Property='Background' Value='#427CB3D6'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
     protected static ContextMenu Menu(params MenuItem[] items){
-        var m=new ContextMenu();foreach(var i in items)if(i!=null)m.Items.Add(i);return m;
+        var m=new ContextMenu{Foreground=ink,FontSize=13,Background=B(C.Theme==4?"#FCF5F8FF":"#FC162136"),BorderBrush=B("#5A90A8C7"),Padding=new Thickness(5)};
+        m.Template=popupMenu;
+        foreach(var i in items)if(i!=null){
+            i.Foreground=ink;
+            if(!i.HasItems)i.Template=popupItem;
+            else foreach(var sub in i.Items)if(sub is MenuItem)((MenuItem)sub).Foreground=SystemColors.MenuTextBrush;
+            m.Items.Add(i);
+        }
+        return m;
     }
     protected static UIElement Art(ImageSource img,double side,double round=7){
         if(img==null)return TileIcon("\uE8D6",side,round);

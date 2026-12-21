@@ -4,12 +4,29 @@ using System.Windows.Forms;
 using System.Reflection;
 using System.Linq;
 class Setup {
+    [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern IntPtr FindWindow(string cls,string name);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+    // Ask the existing instance of this product to run its registered Quit
+    // handler. Never terminate a process or target an unrelated installation.
+    static bool ClosePrevious(string path){
+        var h=FindWindow(null,"Liquid Island · Island");
+        if(h==IntPtr.Zero)return true;
+        int pid;GetWindowThreadProcessId(h,out pid);
+        using(var p=System.Diagnostics.Process.GetProcessById(pid)){
+            if(!String.Equals(p.MainModule.FileName,path,StringComparison.OrdinalIgnoreCase))return false;
+            return PostMessage(h,0x312,(IntPtr)101,IntPtr.Zero)&&p.WaitForExit(6000);
+        }
+    }
     [STAThread] static void Main(string[] args){
         string dest=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","LiquidIsland");
         string app=Path.Combine(dest,"LiquidIsland.exe");
         string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Liquid Island.lnk");
         string startup=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"LiquidIsland.lnk");
-        const string title="Liquid Island 0.6";
+        const string title="Liquid Island 0.7";
         try{
             byte[] payload;
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("LiquidIsland.exe"))
@@ -19,10 +36,13 @@ class Setup {
             bool update=false;
             if(installed){
                 using(var sha=System.Security.Cryptography.SHA256.Create())
-                    update=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(app))).Replace("-","")=="3BE13A6D7E7925C14E13F768E613FEF04DB32CAD0F326C6418D8AB46A9AD7C4A";
+                    update=new[]{"3BE13A6D7E7925C14E13F768E613FEF04DB32CAD0F326C6418D8AB46A9AD7C4A","BDF50F227D8B45D9C055BA506AA900E15E2B3CDD430355DD3300F89717B651FD"}.Contains(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(app))).Replace("-",""));
+            }
+            if(args.Length==1&&args[0]=="--prepare-upgrade"){
+                Environment.ExitCode=update&&ClosePrevious(app)?0:3;return;
             }
             if(update){
-                if(MessageBox.Show("Liquid Island 0.5 sürümünü kapatın. Ayarlarınız korunarak 0.6 sürümüne güncellensin mi?\\nUpdate Liquid Island 0.5 to 0.6?".Replace("\\n",Environment.NewLine),title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+                if(MessageBox.Show("Önce Liquid Island uygulamasını kapatın. Ayarlarınız korunarak 0.7 sürümüne güncellensin mi?\\nUpdate Liquid Island to 0.7?".Replace("\\n",Environment.NewLine),title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
                 string stage=Path.Combine(dest,Guid.NewGuid().ToString("N")+".tmp");
                 try{File.WriteAllBytes(stage,payload);File.Replace(stage,app,null);}
                 finally{if(File.Exists(stage))File.Delete(stage);}

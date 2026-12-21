@@ -42,11 +42,12 @@ class Launcher:Surface {
         Built(L("Not Defteri","Notepad"),sys+"notepad.exe","\uE70B","#1BA0CA");
         Built(L("Hesap Makinesi","Calculator"),sys+"calc.exe","\uE8EF","#3F799D");
         Built(L("Ekran Alıntısı","Snipping Tool"),"ms-screenclip:","\uE8C8","#B94875");
-        Built("Paint","mspaint.exe","\uE790","#7461D5");
+        Built("Paint","mspaint.exe","\uE790","#7461D5",delegate{if(ShellImages.Load("mspaint.exe")!=null)Shell.Run("explorer.exe",@"shell:AppsFolder\Microsoft.Paint_8wekyb3d8bbwe!App");else Shell.Run("mspaint.exe");});
         Built("PowerShell",sys+@"WindowsPowerShell\v1.0\powershell.exe","\uE756","#377DD0");
         Built(L("Görev Yön.","Task Manager"),sys+"Taskmgr.exe","\uE9D9","#1D8EB7");
         Built("Store","ms-windows-store:","\uE719","#4776D9");
-        Built(L("Fotoğraflar","Photos"),"ms-photos:","\uE91B","#238C90");
+        if(ShellImages.Load("ms-photos:")!=null)Built(L("Fotoğraflar","Photos"),"ms-photos:","\uE91B","#238C90");
+        else Built(L("Resimler","Pictures"),"shell:My Pictures","\uE91B","#238C90",delegate{Shell.Run("explorer.exe","\"shell:My Pictures\"");});
         Built(L("Saat","Clock"),"ms-clock:","\uE917","#6351BC");
         Built("Liquid Island",Core.Binary,"\uE91B","#467CAF",Core.OpenSettings);
     }
@@ -72,21 +73,20 @@ class Launcher:Surface {
         var head=Row(heading,mode);head.HorizontalAlignment=HorizontalAlignment.Center;
         stage=new Grid{Width=536,Height=350};
         var power=Glyph("\uE7E8",L("Güç","Power"),null,40,37);
-        power.ContextMenu=Menu(Item(L("Kilitle","Lock"),delegate{Shell.LockWorkStation();}),
-            Item(L("Uyku","Sleep"),delegate{Confirm(0);}),Item(L("Yeniden başlat","Restart"),delegate{Confirm(1);}),Item(L("Bilgisayarı kapat","Shut down"),delegate{Confirm(2);}));
-        power.Click+=delegate{power.ContextMenu.IsOpen=true;};
+        power.Click+=delegate{Dock.Pulse(power);PowerPanel(-1);};
         var avatar=TileIcon("\uE77B",32,16);
         var user=T(Core.Testing?L("Yerel hesap","Local account"):Environment.UserName,13,1,true);user.Width=281;
         var profile=Btn(Row(avatar,Island.Space(11),user),L("Hesap ayarları","Account settings"),delegate{OpenUri("ms-settings:yourinfo");},340,44);
         var foot=Row(profile,Glyph("\uE8B7",L("Gezgin","Explorer"),delegate{OpenUri("explorer.exe");},39),Glyph("\uE713","Windows",delegate{OpenUri("ms-settings:");},39),
-          Glyph("\uE72E",L("Kilitle","Lock"),delegate{Shell.LockWorkStation();},39),power);
+          Glyph("\uE72E",L("Kilitle","Lock"),delegate{PowerPanel(3);},39),power);
         foot.HorizontalAlignment=HorizontalAlignment.Center;
         var line=new Border{Background=B("#3A8EACC7"),Height=1,Width=531};
         var col=Col(glass,Island.Space(1,19),head,Island.Space(1,10),stage,Island.Space(1,11),line,Island.Space(1,10),foot);
         Body.Children.Add(new Viewbox{Child=col,Margin=new Thickness(20,19,20,14),StretchDirection=StretchDirection.DownOnly});
         Closing+=delegate{closed=true;};
-        Deactivated+=delegate{if(!busy&&!closed)Dispatcher.BeginInvoke(new Action(delegate{if(!closed&&!busy&&!IsActive&&!power.ContextMenu.IsOpen)Close();}));};
+        Deactivated+=delegate{if(!busy&&!closed)Dispatcher.BeginInvoke(new Action(delegate{if(!closed&&!busy&&!IsActive)Close();}));};
         PreviewKeyDown+=delegate(object o,KeyEventArgs e){
+            if(powerLayer!=null)return;
             if(e.Key==Key.Escape&&(all||search.Text.Length>0)){all=false;search.Clear();Refresh();e.Handled=true;return;}
             if(results.Length==0)return;
             if(e.Key==Key.Enter&&search.IsKeyboardFocused){Run(results[selected]);e.Handled=true;}
@@ -104,13 +104,58 @@ class Launcher:Surface {
             }
         };
     }
-    protected override void Escape(){if(search!=null&&(all||search.Text.Length>0)){all=false;search.Clear();Refresh();}else Close();}
+    protected override void Escape(){if(powerLayer!=null){HidePower();return;}if(search!=null&&(all||search.Text.Length>0)){all=false;search.Clear();Refresh();}else Close();}
     void OpenUri(string uri){Shell.Run(uri);if(!closed)Close();}
+    Grid powerLayer;
+    void HidePower(){
+        if(powerLayer!=null)Body.Children.Remove(powerLayer);
+        powerLayer=null;search.Focus();
+    }
+    internal void PowerPanel(int action){
+        if(powerLayer!=null)Body.Children.Remove(powerLayer);
+        string[] names={L("Uyku","Sleep"),L("Yeniden başlat","Restart"),L("Bilgisayarı kapat","Shut down"),L("Kilitle","Lock")};
+        string[] glyphs={"\uE708","\uE777","\uE7E8","\uE72E"};
+        var overlay=powerLayer=new Grid();
+        var shade=new Border{CornerRadius=new CornerRadius(Radius),Background=B("#53030A14")};
+        shade.MouseLeftButtonDown+=delegate{HidePower();};overlay.Children.Add(shade);
+        var rows=Col();
+        var card=Tile(rows,action<0?248:330,double.NaN,21);
+        card.HorizontalAlignment=action<0?HorizontalAlignment.Right:HorizontalAlignment.Center;
+        card.VerticalAlignment=action<0?VerticalAlignment.Bottom:VerticalAlignment.Center;
+        card.Margin=action<0?new Thickness(0,0,24,72):new Thickness(0);
+        card.Padding=new Thickness(12);
+        var tint=ColorOf(C.Theme==10?C.Custom:Tints[C.Theme]);
+        card.Background=new SolidColorBrush(Color.FromArgb(255,tint.R,tint.G,tint.B));
+        card.BorderBrush=B("#6395B8D1");card.BorderThickness=new Thickness(1);
+        if(action<0){
+            var title=T(L("Güç seçenekleri","Power options"),13,.74,true);title.Width=171;
+            rows.Children.Add(Row(Island.Space(9),title,Glyph("\uE711",L("Kapat","Close"),HidePower,33,30)));
+            foreach(int id in new[]{3,0,1,2}){
+                int n=id;var text=T(names[n],14,1,true);text.Width=152;
+                var glyph=G(glyphs[n],17);glyph.Foreground=n==2?B(C.Theme==4?"#AB3145":"#FF98A6"):accent;
+                rows.Children.Add(Btn(Row(glyph,Island.Space(14),text),names[n],delegate{PowerPanel(n);},215,42));
+            }
+        }else{
+            var icon=TileIcon(glyphs[action],46,15);
+            var name=T(names[action]+"?",18,1,true);name.Width=222;
+            rows.Children.Add(Row(icon,Island.Space(12),name));
+            if(action==1||action==2){
+                var warning=T(L("Önce açık çalışmalarını kaydet.","Save your work before continuing."),13,.77);
+                warning.Margin=new Thickness(5,13,0,0);rows.Children.Add(warning);
+            }
+            var yes=Btn(names[action],names[action],delegate{HidePower();Confirm(action);},164,40,true);
+            yes.Background=B(action==1||action==2?"#738C374B":"#7451979F");
+            rows.Children.Add(Island.Space(1,17));
+            rows.Children.Add(Row(Btn(L("Vazgeç","Cancel"),L("Vazgeç","Cancel"),HidePower,121,40,true),Island.Space(9),yes));
+        }
+        overlay.Children.Add(card);Body.Children.Add(overlay);
+        overlay.Focusable=true;overlay.Focus();card.Opacity=.08;Animate(card,OpacityProperty,1,165);
+    }
     void Confirm(int i){
+        if(Core.Testing)return;
         busy=true;
         try{
-            var name=i==0?L("Uyku","Sleep"):i==1?L("Yeniden başlat","Restart"):L("Bilgisayarı kapat","Shut down");
-            if(MessageBox.Show(name+"?","Liquid Island",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            if(i==3){Shell.LockWorkStation();return;}
             if(i!=0){WorkArea.Release();Recovery.Restore();}
             if(i==0)System.Windows.Forms.Application.SetSuspendState(System.Windows.Forms.PowerState.Suspend,false,false);
             else Shell.Run(Path.Combine(Environment.SystemDirectory,"shutdown.exe"),i==1?"/r /t 0":"/s /t 0");
@@ -144,7 +189,7 @@ class Launcher:Surface {
         if(list.Children.Count>0)((Button)list.Children[selected]).BringIntoView();
     }
     FrameworkElement ImageFor(Entry e,double size){
-        var img=Shell.Local(e.Path)&&!e.Path.EndsWith("calc.exe",StringComparison.OrdinalIgnoreCase)?Shell.Icon(e.Path):null;
+        var img=ShellImages.Load(e.Path);
         if(img!=null)return new Image{Width=size,Height=size,Source=img,Stretch=Stretch.Uniform};
         var glyph=G(e.Symbol??"\uE8A9",size*.56);glyph.Foreground=Brushes.White;
         var c=ColorOf(e.Color??"#516693");
@@ -182,6 +227,7 @@ class Launcher:Surface {
         }
         stage.Children.Add(Col(tiles,Island.Space(1,9),subtitle,Island.Space(1,9),picks));
     }
+    internal void EscapeTest(){HidePower();}
     public void SearchTest(string text){search.Text=text;}
     public int ResultCount {get{return results.Length;}}
     void Refresh(){

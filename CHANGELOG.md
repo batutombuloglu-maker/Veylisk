@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.7.0 · Edge reveal and Windows key support
+
+Move the pointer to an edge to reveal the dock over a maximized window. A tap on the Windows key opens Start while key combinations pass through.
+
+[Source tag](../../tree/v0.7.0)
+
 ## 0.6.0 · Start menu and taskbar recovery
 
 A new launcher groups pinned apps, search and power controls. The dock can take the place of the Windows taskbar while the app runs. A separate recovery process helps restore it on exit.

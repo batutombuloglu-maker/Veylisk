@@ -9,7 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 namespace Liquid {
-class Dock:Surface {
+partial class Dock:Surface {
     List<TaskItem> tasks=new List<TaskItem>();
     List<Action> indicators=new List<Action>();
     List<Button> buttons=new List<Button>();
@@ -24,6 +24,7 @@ class Dock:Surface {
     IntPtr front;
     bool vertical {get{return C.Side!=0;}}
     public Dock():base("Dock"){
+        InitReveal();InitStatus();
         MouseLeave+=delegate{Grow(-1);Dismiss();};
         AllowDrop=true;
         DragOver+=delegate(object o,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop))e.Effects=DragDropEffects.Copy;};
@@ -106,11 +107,9 @@ class Dock:Surface {
         }
         section=4;
         Push(Glyph("\uE70E",L("Sistem tepsisine odaklan","Focus system tray"),delegate{Shell.Keys(91,66);}),27);
-        section=5;network=Glyph("\uE774",L("Ağ","Network"),delegate{Shell.Run("ms-settings:network-status");});
-        Push(network,29);
-        section=6;var audio=Glyph("\uE767",L("Ses • Tekerlekle değiştir","Volume • Scroll to change"),delegate{Core.Top.Open(4,true);});
-        audio.MouseWheel+=delegate(object o,MouseWheelEventArgs e){Sound.Wheel(e.Delta);};
-        audio.MouseRightButtonUp+=delegate{Sound.Change(-1,false,true);};Push(audio,32);
+        section=5;network=Glyph("\uE774",L("Ağ","Network"),delegate{Pulse((TextBlock)network.Content);Shell.Run(Stats.Connection==2?"ms-settings:network-wifi":"ms-settings:network-status");});
+        lastLink=-1;Push(network,31);
+        section=6;Push(SpeakerButton(),34);
         section=7;power=T(Stats.Power,11,1,true);
         if(Stats.Power!="")Push(Btn(power,L("Pil","Battery"),delegate{Shell.Run("ms-settings:batterysaver");}),40);
         section=8;hour=T(Core.Clock,vertical?10:13,1,true);date=T(Core.Date,11,.8);
@@ -136,7 +135,7 @@ class Dock:Surface {
     void AppButton(string k){
         var list=tasks.Where(t=>t.Key==k).ToArray();
         var active=list.Any(t=>t.H==front);
-        var img=Shell.Icon(k);var content=new Grid{IsHitTestVisible=false};
+        var img=ShellImages.Load(k);var content=new Grid{IsHitTestVisible=false};
         content.Children.Add(img==null?(UIElement)G("\uE737",25):new Image{Source=img,Width=30,Height=30});
         content.Height=41;content.Width=40;
         if(list.Length>0)content.Children.Add(new Border{Height=3,Width=active?17:5,Background=active?accent:ink,CornerRadius=new CornerRadius(3),VerticalAlignment=VerticalAlignment.Bottom});
@@ -177,9 +176,9 @@ class Dock:Surface {
         if(hour==null)return;
         hour.Text=Core.Clock;date.Text=Core.Date;
         if(power.Text!=Stats.Power&&(power.Text==""||Stats.Power=="")){Build();return;}
-        power.Text=Stats.Power;
-        ((TextBlock)network.Content).Opacity=Stats.Online?1:.45;
-        if(media!=null)media.Text=Music.Playing?"\uE769":"\uE768";
+        if(power.Text!=Stats.Power){power.Text=Stats.Power;Pulse(power);}
+        UpdateConnection();
+        if(media!=null){string glyph=Music.Playing?"\uE769":"\uE768";if(media.Text!=glyph){media.Text=glyph;Pulse(media);}}
         if(preview!=null&&!preview.IsMouseOver&&!IsMouseOver)Dismiss();
     }
     public void Dismiss(){if(exit!=null)exit.Stop();exit=Later(300,delegate{if(preview!=null&&!preview.IsMouseOver)HidePreview();});}

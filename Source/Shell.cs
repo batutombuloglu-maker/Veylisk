@@ -80,10 +80,11 @@ static class Shell {
         if(SetWindowRgn(h,a,true)==0)DeleteObject(a);
     }
     static int self=Process.GetCurrentProcess().Id;
+    [DllImport(U)] static extern bool IsZoomed(IntPtr h);
     public static bool Full(Forms.Screen screen){
         var h=GetForegroundWindow();int pid;Box b;
         GetWindowThreadProcessId(h,out pid);
-        if(pid==self||!GetWindowRect(h,out b))return false;
+        if(pid==self||IsZoomed(h)||!GetWindowRect(h,out b))return false;
         var s=new StringBuilder(128);GetClassName(h,s,128);
         if(new[]{"Progman","WorkerW","Shell_TrayWnd"}.Contains(s.ToString()))return false;
         var r=screen.Bounds;

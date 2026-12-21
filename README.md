@@ -1,8 +1,8 @@
-![Liquid Island 0.6.0](docs/banner.svg)
+![Liquid Island 0.7.0](docs/banner.svg)
 
-# Liquid Island 0.6.0
+# Liquid Island 0.7.0
 
-A new launcher groups pinned apps, search and power controls. The dock can take the place of the Windows taskbar while the app runs. A separate recovery process helps restore it on exit.
+Move the pointer to an edge to reveal the dock over a maximized window. A tap on the Windows key opens Start while key combinations pass through.
 
 ## About this snapshot
 

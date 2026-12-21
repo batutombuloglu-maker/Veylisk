@@ -91,6 +91,51 @@ static class Checks {
         }
         Log("WM size changes island "+(Core.Top.SizeEvents-sizes)+" dock "+(Core.Bar.SizeEvents-bar));
     }
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    static extern int DwmGetWindowAttribute(IntPtr h,int attr,out Shell.Box r,int len);
+    public static async void Overlay(string file){
+        var report=new System.Text.StringBuilder();
+        var d=Core.Bar;var b=Core.Monitor.Bounds;
+        var middle=new System.Drawing.Point(b.Left+b.Width/2,b.Top+b.Height/2);
+        var edge=new System.Drawing.Point(b.Left+b.Width/2,b.Bottom-1);
+        Window test=null;
+        try{
+            d.TestPoint=middle;
+            await Task.Delay(1700);
+            var c=Core.C;
+            report.AppendLine("WinKey installed="+StartKey.Installed);
+            report.AppendLine("AutoHide="+c.AutoHide+" Guard="+Recovery.Active+" NativeVisible="+Recovery.Visible+" ScreenHeight="+b.Height);
+            test=new Window{Title="Liquid Island • Window size test",ShowActivated=false,ShowInTaskbar=false,
+                Left=b.Left/Surface.Scale+60,Top=b.Top/Surface.Scale+90,Height=275,Width=430,
+                Background=Surface.B("#172231"),Foreground=Brushes.White,Content="Liquid Island   /   Otomatik gizleme testi",FontSize=18};
+            test.Show();test.WindowState=WindowState.Maximized;
+            await Task.Delay(500);
+            var h=new System.Windows.Interop.WindowInteropHelper(test).Handle;
+            Action<string> sample=delegate(string label){
+                Shell.Box r;
+                int hr=DwmGetWindowAttribute(h,9,out r,16);
+                var p=new System.Drawing.Point((int)((d.Box.X+d.Box.Width/2)*Surface.Scale),(int)((d.Box.Y+d.Box.Height/2)*Surface.Scale));
+                report.AppendLine(label+" dock="+d.IsVisible+" raised="+d.Raised+" hit="+(d.IsVisible&&WindowFromPoint(p)==d.Handle)+" appbar="+WorkArea.Active+" workBottom="+Math.Round(Core.Area.Bottom*Surface.Scale)+" clientFrame="+(hr==0?r.B-r.T:-1)+" frameBottom="+r.B+" WindowsTray="+Recovery.Visible);
+            };
+            sample("Initial");
+            d.TestPoint=new System.Drawing.Point(edge.X,edge.Y-15);await Task.Delay(220);sample("Near");
+            d.TestPoint=edge;await Task.Delay(480);sample("Edge");
+            d.TestPoint=new System.Drawing.Point(edge.X,edge.Y-40);await Task.Delay(760);sample("OverDock");
+            d.TestPoint=middle;await Task.Delay(180);sample("Grace");await Task.Delay(600);sample("Left");
+            d.TestPoint=edge;await Task.Delay(400);d.TestPoint=middle;await Task.Delay(450);d.TestPoint=edge;await Task.Delay(360);sample("Reenter");
+            d.TestPoint=middle;await Task.Delay(800);sample("Idle");
+            c.AutoHide=false;WorkArea.Sync();d.Position(false);d.SetAvailable(true);await Task.Delay(800);sample("Fixed");
+            c.AutoHide=true;WorkArea.Sync();d.Position(false);d.SetAvailable(true);await Task.Delay(900);sample("AutoAgain");
+            report.AppendLine("Triggers bottom="+Dock.AtEdge(b,0,edge)+" left="+Dock.AtEdge(b,1,new System.Drawing.Point(b.Left,middle.Y))+" right="+Dock.AtEdge(b,2,new System.Drawing.Point(b.Right-1,middle.Y))+" outside="+Dock.AtEdge(b,0,new System.Drawing.Point(b.Right,b.Bottom-1)));
+        }catch(Exception ex){report.AppendLine(ex.ToString());}
+        finally{
+            if(test!=null)test.Close();
+            WorkArea.Release();Recovery.Restore();
+            report.AppendLine("Restored="+Recovery.Visible+" Marker="+Recovery.Active);
+            File.WriteAllText(file,report.ToString());
+            Core.Quitting=true;Application.Current.Shutdown();
+        }
+    }
     public static async void Live(string file){
         try{
             await Task.Delay(2000);
@@ -113,6 +158,11 @@ static class Checks {
             Log("Windows "+Shell.Windows().Count+" Audio endpoint "+(Sound.Change()>=0)+" sessions "+Music.Count+" has metadata "+(Music.Title!="")+" art "+(Music.Cover!=null));
             Log("CPU "+Stats.Cpu+" RAM "+Stats.Ram+" Disk "+Stats.Disk+" Battery "+Stats.Power);
             Log("Turkish "+(Launcher.Match("İstanbul","istanbul")&&Launcher.Match("Işık","ışık")));
+            int held=0;
+            StartKey.Tap(ref held,91,false,false);bool tap=StartKey.Tap(ref held,91,true,false);
+            StartKey.Tap(ref held,92,false,false);StartKey.Tap(ref held,0,false,false);bool chord=StartKey.Tap(ref held,92,true,false);
+            Log("Win routing solo="+tap+" chord intercepted="+chord);
+            Log("Volume states="+new[]{Dock.VolumeGlyph(50,true),Dock.VolumeGlyph(15,false),Dock.VolumeGlyph(55,false),Dock.VolumeGlyph(85,false)}.Distinct().Count()+" network states="+new[]{Dock.LinkGlyph(0),Dock.LinkGlyph(1),Dock.LinkGlyph(2)}.Distinct().Count());
             Log("Composition call "+Core.Top.Composed+" low "+Core.Low);
             Probe(Core.Top);Probe(Core.Bar);await Motion();
             var proc=Process.GetCurrentProcess();
@@ -129,9 +179,19 @@ static class Checks {
             Render(Core.Top,"closed");Log("After close "+Core.Top.Frame.Width+" x "+Core.Top.Frame.Height);
             Core.OpenSettings();await Task.Delay(400);
             Render(Core.Top,"island");Render(Core.Bar,"dock");
+            Log("Status animations "+Core.Bar.AnimationCheck());
+            var pref=Core.Pref;
+            Log("Settings 12h "+pref.CheckSwitch(1,"12 saat biçimi",()=>Core.C.Clock12));
+            Log("Settings Reduce motion "+pref.CheckSwitch(0,"Hareketi azalt",()=>Core.C.Reduced));
+            Log("Settings auto-hide "+pref.CheckSwitch(2,"Görev çubuğunu otomatik gizle",()=>Core.C.AutoHide));
+            Log("Settings WinKey "+pref.CheckSwitch(2,"Win tuşuyla Liquid Başlat",()=>Core.C.WinKey));
+            Log("Settings English "+pref.CheckSwitch(5,"English",()=>Core.C.English));
+            Core.C.AutoHide=true;
             for(int i=0;i<7;i++){Core.Pref.Select(i);await Task.Delay(100);Render(Core.Pref,"pref"+i);}
-            Core.Pref.Close();
+            Core.Pref.Close();Core.C.AutoHide=false;
             Core.Launch();await Task.Delay(800);if(Core.Start!=null){var menu=Core.Start;Probe(menu);Render(menu,"launcher");
+                menu.PowerPanel(-1);await Task.Delay(245);Render(menu,"power");
+                menu.PowerPanel(2);await Task.Delay(245);Render(menu,"power-confirm");menu.EscapeTest();
                 menu.SearchTest("Hesap");await Task.Delay(280);
                 Log("Launcher match "+menu.ResultCount);if(Core.Start!=null){Render(menu,"search");menu.Close();}}
             for(int i=0;i<Widget.Names.Length;i++){
@@ -145,7 +205,7 @@ static class Checks {
                 Render(Core.Bar,"dock"+k);
             }
             Core.C.Note="İstanbul Işık";Core.C.Theme=7;Core.Save();
-            var cfg=Core.Read(Core.Settings);Log("Profile "+(cfg.Theme==7&&cfg.Note==Core.C.Note&&cfg.HiddenSections.Contains(6)&&cfg.Sections.SequenceEqual(Core.C.Sections)));
+            var cfg=Core.Read(Core.Settings);Log("Profile "+(cfg.AutoHide==Core.C.AutoHide&&cfg.WinKey==Core.C.WinKey&&cfg.Theme==7&&cfg.Note==Core.C.Note&&cfg.HiddenSections.Contains(6)&&cfg.Sections.SequenceEqual(Core.C.Sections)));
             Core.C.English=true;Core.C.Mode=0;Core.C.Game=0;Core.C.Media=false;Core.Apply();Core.Top.Open(0,true);
             await Task.Delay(650);Render(Core.Top,"widgets-en");Log("English + media off "+(Core.Top.Page==1));
             Core.Top.Open(7,true);

@@ -20,6 +20,7 @@ static class WorkArea {
     static Rect? reserved;
     public static Rect DockBounds {
         get{
+            if(Core.C.AutoHide&&Core.C.Replace&&Recovery.Active)return Core.Bounds;
             Rect a=Core.Area;
             if(reserved.HasValue){
                 var b=reserved.Value;
@@ -36,7 +37,7 @@ static class WorkArea {
         if(window!=null){window.RemoveHook(Hook);window.Dispose();window=null;}
     }
     public static void Sync(){
-        if(Core.Testing||Core.Quitting||Core.C.NoDock||!Recovery.Active){Release();return;}
+        if(Core.Testing||Core.Quitting||Core.C.NoDock||Core.C.AutoHide||!Recovery.Active){Release();return;}
         if(window==null){
             var options=new HwndSourceParameters("Liquid Island AppBar"){
                 Width=1,Height=1,WindowStyle=unchecked((int)0x80000000),ExtendedWindowStyle=0x08000080

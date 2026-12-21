@@ -13,6 +13,7 @@ static class Stats {
     static DateTime at;
     public static string Cpu="—",Ram="—",Power="",Down="—",Up="—",Disk="—";
     public static bool Online,OnBattery;
+    public static int Connection;
     public static Queue<double> Graph=new Queue<double>();
     static string Rate(double n){return n<0?"—":n>1048576?(n/1048576).ToString("0.0")+" MB/s":(n/1024).ToString("0")+" KB/s";}
     public static void Update(){
@@ -33,7 +34,10 @@ static class Stats {
             var d=new System.IO.DriveInfo(Environment.SystemDirectory.Substring(0,1));
             Disk=(1.0-d.TotalFreeSpace/(double)d.TotalSize).ToString("0%");
             var net=NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.NetworkInterfaceType!=NetworkInterfaceType.Loopback&&n.OperationalStatus==OperationalStatus.Up).ToList();
-            Online=net.Count>0;
+            var links=net.Where(n=>n.GetIPProperties().GatewayAddresses.Count>0).ToList();
+            Online=links.Count>0;
+            Connection=links.Any(n=>n.NetworkInterfaceType==NetworkInterfaceType.Wireless80211)?2:
+                links.Any(n=>n.NetworkInterfaceType==NetworkInterfaceType.Ethernet||n.NetworkInterfaceType==NetworkInterfaceType.GigabitEthernet)?1:Online?3:0;
             long r=0,t=0;foreach(var n in net){var x=n.GetIPStatistics();r+=x.BytesReceived;t+=x.BytesSent;}
             var now=DateTime.UtcNow;double seconds=(now-at).TotalSeconds;
             if(rx>=0&&seconds>0){Down=Rate((r-rx)/seconds);Up=Rate((t-tx)/seconds);}
@@ -42,6 +46,7 @@ static class Stats {
     }
 }
 static class Sound {
+    public static bool Muted;
     [ComImport,Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]class Enumerator{}
     [ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
     interface IEnum { void Unused(); void Get(int flow,int role,out IDev device); }
@@ -60,7 +65,7 @@ static class Sound {
             bool off;v.Muted(out off);
             if(mute){off=!off;v.Mute(off,ref z);}
             if(value>=0){v.Set(Math.Min(100,value)/100f,ref z);if(off)v.Mute(false,ref z);off=false;}
-            float now;v.Read(out now);return off?0:(int)Math.Round(now*100);
+            float now;v.Read(out now);if(!mic)Muted=off;return off?0:(int)Math.Round(now*100);
         }catch{return -1;}
         finally{if(v!=null)Marshal.ReleaseComObject(v);if(d!=null)Marshal.ReleaseComObject(d);if(e!=null)Marshal.ReleaseComObject(e);}
     }

@@ -82,7 +82,7 @@ static class Recovery {
         if(!Active&&!Start()){
             Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;
         }
-        WorkArea.Sync();
+        WorkArea.Sync();Core.Bar.Position(false);
         // Explorer may show its own bar once after the work area changes.
         var settle=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(125)};
         int n=0;settle.Tick+=delegate{

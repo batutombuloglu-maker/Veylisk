@@ -74,12 +74,15 @@ class Preferences:Surface {
         if(page==2){
             Switch(L("Liquid Dock göster","Show Liquid Dock"),!C.NoDock,x=>C.NoDock=!x);
             Switch(L("Windows çubuğunun yerini al","Replace Windows taskbar"),C.Replace,x=>{C.Replace=x;if(x)C.NoDock=false;});
+            Switch(L("Görev çubuğunu otomatik gizle","Auto-hide the dock"),C.AutoHide,x=>{C.AutoHide=x;if(x)C.NoDock=false;});
+            Info(L("Fare ekran kenarına gelince çubuk pencerelerin üzerine kayar. Pencere boyutu değişmez.","Move to the screen edge to show the dock over your windows without resizing them."));
+            Switch(L("Win tuşuyla Liquid Başlat","Win opens Liquid Start"),C.WinKey&&!C.Native,x=>{C.WinKey=x;if(x)C.Native=false;});
             Choice(L("Konum","Position"),new[]{L("Alt","Bottom"),L("Sol","Left"),L("Sağ","Right")},C.Side,x=>C.Side=x);
             Switch("Notch",C.Edge,x=>C.Edge=x);
             Range(L("Boşluk","Gap"),0,60,C.BarGap,x=>C.BarGap=x);
             Range(L("Büyütme %","Magnification %"),0,80,C.Zoom,x=>C.Zoom=x);
             Switch(L("Canlı önizlemeler","Live previews"),!C.NoPreview,x=>C.NoPreview=!x);
-            Switch(L("Windows Başlat menüsü","Native Start"),C.Native,x=>C.Native=x);
+            Switch(L("Windows Başlat menüsü","Native Start"),C.Native,x=>{C.Native=x;if(x)C.WinKey=false;});
             Info(L("Bölüm sırası ve görünürlük","Section order and visibility"));
             string[] titles={L("Başlat","Start"),L("Sabitlenenler","Pinned"),L("Açık pencereler","Running"),L("Müzik","Music"),L("Tepsi","Tray"),L("Ağ","Network"),L("Ses","Volume"),L("Pil","Battery"),L("Saat","Clock"),L("Bildirimler","Notifications"),L("Masaüstü","Desktop")};
             foreach(int id in C.Sections.ToArray()){
@@ -136,12 +139,30 @@ class Preferences:Surface {
             ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Liquid Island",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Changed();}});
         }
         if(page==6){
-            Info("Liquid Island    0.6   /   Windows x64");
+            Info("Liquid Island    0.7   /   Windows x64");
+            Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Hesap, telemetri, ekran yakalama veya pano dinleme yok. Not, görevler, sabitlenen yollar ve tercihler yerel JSON dosyasındadır.","No account, telemetry, screen capture or clipboard monitoring. Notes, tasks, pins and preferences are stored in local JSON."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Alt + Q    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Alt + Q    Restore and exit"));
             ActionRow(L("Yerel veri klasörünü aç","Open local data"),delegate{Shell.Run(Core.Dir);});
             ActionRow(L("Windows çubuğunu geri getir ve çık","Restore taskbar and exit"),Core.Quit);
         }
+    }
+    internal bool CheckSwitch(int page,string label,Func<bool> read){
+        if(!Core.Testing)return false;
+        bool first=read();
+        for(int step=0;step<2;step++){
+            Select(page);
+            bool found=false;
+            foreach(UIElement el in list.Children){
+                var tile=el as Border;var row=tile==null?null:tile.Child as StackPanel;
+                if(row==null||row.Children.Count!=2)continue;
+                var caption=row.Children[0] as TextBlock;var btn=row.Children[1] as Button;
+                if(caption==null||caption.Text!=label||btn==null)continue;
+                btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));found=true;break;
+            }
+            if(!found||read()!=(step==0?!first:first))return false;
+        }
+        return true;
     }
     void Info(string value){var t=T(value,14,.84);t.Width=435;t.TextWrapping=TextWrapping.Wrap;t.Margin=new Thickness(9);list.Children.Add(t);}
     void ActionRow(string text,Action a){var b=Btn(text,text,a,455,40,true);b.Margin=new Thickness(4);list.Children.Add(b);}
