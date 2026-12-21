@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Liquid Island")]
-[assembly:System.Reflection.AssemblyVersion("0.11.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.11.1.0")]
 namespace Liquid {
 public class Config {
     public int Anchor=0;
@@ -208,7 +208,8 @@ static class Core {
             return;
         }
         if(args.Contains("--restore")){Recovery.Request();return;}
-        Testing=args.Contains("--test");if(Testing){C.Game=0;C.AutoHide=false;}
+        bool chatTest=args.Length==2&&args[0]=="--test-chat";
+        Testing=chatTest||args.Contains("--test");if(Testing){C.Game=0;C.AutoHide=false;}
         if(Testing){if(args.Length!=2)return;Dir=Path.GetFullPath(args[1]);if(Directory.Exists(Dir))return;}
         Directory.CreateDirectory(Dir);
         bool first;
@@ -229,7 +230,9 @@ static class Core {
             app.Startup+=delegate{
                 try{
                     Surface.Scale=SystemParameters.PrimaryScreenWidth>0?Forms.Screen.PrimaryScreen.Bounds.Width/SystemParameters.PrimaryScreenWidth:1;
-                    Top=new Island();Bar=new Dock();
+                    Top=new Island();
+                    if(chatTest){Top.Show();Checks.RunChat();return;}
+                    Bar=new Dock();
                     Top.Show();
                     if(!Testing){
                         Recovery.Listen();

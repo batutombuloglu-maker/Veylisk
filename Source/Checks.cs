@@ -212,13 +212,30 @@ static class Checks {
         Log("Calendar overlap="+(Occasion.On(new DateTime(2027,5,19)).Count==2)+" monthly="+(Occasion.On(new DateTime(2026,3,19)).Count==1));
         for(int i=8;i<11;i++){Core.Top.Open(i,true);await Task.Delay(400);Render(Core.Top,"chat"+i);}
         Log("Deferred browser="+!AppDomain.CurrentDomain.GetAssemblies().Any(a=>a.GetName().Name=="Microsoft.Web.WebView2.Core"));
+        await PanelChecks();
+    }
+    internal static async void RunChat(){
         try{
-            var chat=new ChatWindow("Test","https://example.invalid/",Core.Top,true);
-            chat.Show();
-            for(int i=0;i<100&&!chat.Ready;i++)await Task.Delay(120);
-            Log("Offline browser content "+chat.Ready);
-            chat.Close();
-        }catch(Exception ex){Log("Offline browser "+ex);}
+            await Task.Delay(180);
+            await PanelChecks();
+            Log("Done");
+        }catch(Exception ex){Log(ex.GetType().Name);Environment.ExitCode=1;}
+        finally{Core.Quit();}
+    }
+    static async Task PanelChecks(){
+        // Exercise the same island, launcher and controller as the actual tabs.
+        // Test mode always uses an isolated user data directory and local HTML.
+        int n=0;
+        foreach(int index in new[]{0,0,1,2,0,1}){
+            var chat=Core.Top.TestPanel(index);
+            for(int i=0;i<120&&!chat.Ready&&!chat.Failed;i++)await Task.Delay(100);
+            Log("Local panel "+(++n)+" tab="+(index+8)+" ready="+chat.Ready);
+            if(!chat.Ready){Environment.ExitCode=1;Core.Top.Collapse();return;}
+            if(n==1)chat.Close();
+            if(n==2)Core.Top.Collapse();
+            if(n==3){Core.Top.TestPanel(0).Close();}
+            if(n==5){chat.Close();await Task.Delay(1600);}
+        }
         Core.Top.Collapse();
     }
     public static async void Run(){

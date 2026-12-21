@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.11.1 · Reopening a web panel
+
+A panel can reopen after closing. A retry control handles WebView2 startup failures while preserving the local web profile.
+
+[Source tag](../../tree/v0.11.1)
+
 ## 0.11.0 · Web panels, media and calendar
 
 WhatsApp, ChatGPT and Gemini open in WebView2 panels. The calendar highlights Turkish holidays and anniversaries. Media previews use matching windows when available.

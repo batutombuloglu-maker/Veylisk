@@ -1,8 +1,8 @@
-![Liquid Island 0.11.0](docs/banner.svg)
+![Liquid Island 0.11.1](docs/banner.svg)
 
-# Liquid Island 0.11.0
+# Liquid Island 0.11.1
 
-WhatsApp, ChatGPT and Gemini open in WebView2 panels. The calendar highlights Turkish holidays and anniversaries. Media previews use matching windows when available.
+A panel can reopen after closing. A retry control handles WebView2 startup failures while preserving the local web profile.
 
 ## About this snapshot
 

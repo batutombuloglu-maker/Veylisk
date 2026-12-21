@@ -24,11 +24,15 @@ partial class Island {
     ChatWindow chat;
     int chatIndex=-1;
     void CloseChat(){if(chat!=null){chat.Close();chat=null;}}
+    internal ChatWindow TestPanel(int i){
+        if(!Core.Testing)throw new InvalidOperationException();
+        Open(i+8,true);ChatWeb(i);
+        return chat;
+    }
     void ChatWeb(int i){
-        if(Core.Testing)return;
         if(chat!=null){chat.Activate();return;}
         chatIndex=Page;pinned=true;Rebuild(false);
-        var pane=new ChatWindow(ChatNames[i],ChatUrls[i],this,false);chat=pane;
+        var pane=new ChatWindow(ChatNames[i],Core.Testing?"https://example.invalid/":ChatUrls[i],this,Core.Testing);chat=pane;
         pane.Closed+=delegate{if(chat==pane)chat=null;};
         pane.Show();pane.Activate();
     }
@@ -56,13 +60,16 @@ partial class Island {
 }
 sealed class ChatWindow:Surface {
     CoreWebView2Controller controller;
-    static Task<CoreWebView2Environment> environment;
+    // Only the UI dispatcher enters Init. The loaded DLL outlives every
+    // environment and controller, including those closed during navigation.
+    static bool loaderConfigured;
+    bool connecting;
     readonly Island anchor;
     readonly string url;
     readonly TextBlock status,domain;
     readonly bool test;
     bool closed;
-    public bool Ready;
+    public bool Ready,Failed;
     public ChatWindow(string title,string home,Island owner,bool local):base("Chat",false){
         test=local;url=home;anchor=owner;Owner=owner;
         AllowsTransparency=false;Background=B("#141F33");Radius=20;
@@ -70,7 +77,7 @@ sealed class ChatWindow:Surface {
         domain=T(new Uri(url).Host,12,.79);domain.Width=207;
         var titleBlock=T(title,15,1,true);titleBlock.Width=99;
         var bar=Row(Island.Space(12),titleBlock,domain,
-            Glyph("\uE72C",L("Yenile","Reload"),delegate{if(controller!=null)controller.CoreWebView2.Reload();},33),
+            Glyph("\uE72C",L("Yenile","Reload"),Retry,33),
             Glyph("\uE8A7",L("Tarayıcıda aç","Open in browser"),delegate{if(!test)Shell.Run(url);},33),
             Glyph("\uE711",L("Kapat","Close"),Close,33));
         bar.Height=44;bar.HorizontalAlignment=HorizontalAlignment.Center;
@@ -79,7 +86,7 @@ sealed class ChatWindow:Surface {
         body.Children.Add(status);Body.Children.Add(body);
         Locate();
         Loaded+=delegate{Connect();};SizeChanged+=delegate{Fit();};LocationChanged+=delegate{if(controller!=null&&!closed)controller.NotifyParentWindowPositionChanged();};
-        Closed+=delegate{closed=true;if(controller!=null){controller.Close();controller=null;}environment=null;};
+        Closed+=delegate{closed=true;ReleaseController();};
     }
     public void Locate(){
         var a=Core.Area;var b=anchor.Box;
@@ -94,14 +101,32 @@ sealed class ChatWindow:Surface {
         controller.Bounds=new System.Drawing.Rectangle((int)(s.M11*5),(int)(s.M22*44),Math.Max(1,(int)((ActualWidth-10)*s.M11)),Math.Max(1,(int)((ActualHeight-51)*s.M22)));
         controller.ZoomFactor=Math.Max(.52,Math.Min(1,(ActualWidth-12)/1040d));
     }
-    static async Task<CoreWebView2Environment> Init(){
-        CoreWebView2Environment.SetLoaderDllFolderPath(ChatRuntime.Extract());
-        return await CoreWebView2Environment.CreateAsync(null,Path.Combine(Core.Dir,"ChatBrowser"),null);
+    static Task<CoreWebView2Environment> Init(){
+        if(!loaderConfigured){
+            CoreWebView2Environment.SetLoaderDllFolderPath(ChatRuntime.Extract());
+            loaderConfigured=true;
+        }
+        return CoreWebView2Environment.CreateAsync(null,Path.Combine(Core.Dir,"ChatBrowser"),null);
+    }
+    void ReleaseController(){
+        var old=controller;
+        controller=null;
+        if(old!=null)try{old.Close();}catch(Exception ex){Core.Error(ex);}
+    }
+    internal void Retry(){
+        if(closed||connecting)return;
+        if(controller!=null){
+            try{controller.CoreWebView2.Reload();return;}
+            catch(Exception ex){Core.Error(ex);ReleaseController();}
+        }
+        Connect();
     }
     async void Connect(){
+        if(closed||connecting||controller!=null)return;
+        connecting=true;Failed=false;Ready=false;
+        status.Text=L("Bağlanıyor…","Connecting…");
         try{
-            if(environment==null)environment=Init();
-            var env=await environment;
+            var env=await Init();
             if(closed)return;
             var ctrl=await env.CreateCoreWebView2ControllerAsync(Handle);
             if(closed){ctrl.Close();return;}
@@ -120,18 +145,22 @@ sealed class ChatWindow:Surface {
                 if(!test&&e.IsUserInitiated&&Uri.TryCreate(e.Uri,UriKind.Absolute,out u)&&u.Scheme=="https")Shell.Run(u.AbsoluteUri);
             };
             web.NavigationCompleted+=delegate(object sender,CoreWebView2NavigationCompletedEventArgs e){
-                if(closed)return;
+                if(closed||controller!=ctrl)return;
                 Ready=e.IsSuccess;
                 if(!Ready){controller.IsVisible=false;status.Text=L("Bağlantı kurulamadı. Yenile veya tarayıcıda aç.","Try reloading or opening in your browser.");}
                 else{controller.IsVisible=true;status.Text="";}
             };
-            web.WindowCloseRequested+=delegate{if(!closed)Close();};
+            web.WindowCloseRequested+=delegate{if(!closed&&controller==ctrl)Close();};
             if(test)web.NavigateToString("<html><body style='background:#152136;color:white;font-family:Segoe UI'>Liquid Island • WebView2</body></html>");
             else web.Navigate(url);
         }catch(Exception ex){
-            if(environment!=null&&environment.IsFaulted)environment=null;
-            if(!closed){if(controller!=null){controller.Close();controller=null;}status.Text=L("WebView2 açılamadı. Tarayıcı düğmesini kullan.","WebView2 unavailable. Use the browser button.");Core.Error(ex);}
-        }
+            Failed=true;
+            if(!closed){
+                ReleaseController();
+                status.Text=L("Panel açılamadı. Yenile ile tekrar dene veya tarayıcıda aç.","Panel unavailable. Retry or open in your browser.");
+                Core.Error(ex);
+            }
+        }finally{connecting=false;}
     }
 }
 }
