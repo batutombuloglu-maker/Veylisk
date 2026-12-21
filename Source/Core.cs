@@ -13,15 +13,18 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Liquid Island")]
-[assembly:System.Reflection.AssemblyVersion("0.5.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.6.0.0")]
 namespace Liquid {
 public class Config {
     public int Anchor=0;
     public List<int> Sections=Enumerable.Range(0,11).ToList();
     public List<int> HiddenSections=new List<int>();
-    public int Theme=0,Opacity=153,Blur=1,Mode=0,Side=0,Gap=8,BarGap=10,Radius=25,Width=244,Height=39,Zoom=36,Quality=1,Game=1,Screen=0;
+    public int Theme=0,Opacity=183,Blur=0,Mode=0,Side=0,Gap=8,BarGap=10,Radius=25,Width=244,Height=39,Zoom=36,Quality=1,Game=1,Screen=0;
     public string Custom="#214956",Note="";
     public bool English,Clock12,Oled,Reduced,Edge,Native,NoDock,NoPreview,NoBattery,MicKey;
+    public int Revision=0;
+    public bool Replace=true;
+    public List<string> StartHidden=new List<string>();
     public bool Media=true;
     public List<string> Pins=new List<string>{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")};
     public List<Reminder> Tasks=new List<Reminder>();
@@ -30,6 +33,7 @@ public class Config {
         if(Anchor<0||Anchor>2||Sections.Count!=11||!Sections.OrderBy(x=>x).SequenceEqual(Enumerable.Range(0,11))||HiddenSections==null)throw new InvalidDataException();
         if(Theme<0||Theme>10||Opacity<60||Opacity>255||Blur<0||Blur>2||Mode<0||Mode>3||Side<0||Side>2||Gap<0||Gap>60||BarGap<0||BarGap>60||Radius<4||Radius>40||Width<170||Width>460||Height<30||Height>64||Zoom<0||Zoom>80||Quality<0||Quality>2||Game<0||Game>2||Screen<0||!System.Text.RegularExpressions.Regex.IsMatch(Custom,"^#[A-Fa-f0-9]{6}$"))throw new InvalidDataException();
         Pins=Pins.Where(x=>Shell.Local(x)&&new[]{".lnk",".exe"}.Contains(Path.GetExtension(x).ToLowerInvariant())).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
+        if(StartHidden==null)StartHidden=new List<string>();
         Tasks=Tasks.Where(t=>t!=null&&!string.IsNullOrWhiteSpace(t.Text)&&t.Text.Length<=160&&t.Due>=0&&t.Due<DateTime.MaxValue.Ticks).Take(100).ToList();
         Widgets=Widgets.Where(w=>w!=null&&w.Valid()).Take(30).ToList();
     }
@@ -43,7 +47,7 @@ static class Core {
     public static CultureInfo Culture {get{return CultureInfo.GetCultureInfo(L("tr-TR","en-US"));}}
     public static string Clock {get{return DateTime.Now.ToString(C.Clock12?"h:mm tt":"HH:mm",Culture);}}
     public static string Date {get{return DateTime.Now.ToString("d MMM",Culture);}}
-    public static bool Low {get{return C.Quality==0||C.Quality==1&&Stats.OnBattery;}}
+    public static bool Low {get{return C.Quality==0;}}
     public static Forms.Screen Monitor {get{var screens=Forms.Screen.AllScreens;return C.Screen==0||C.Screen>screens.Length?Forms.Screen.PrimaryScreen:screens[C.Screen-1];}}
     static Rect Convert(System.Drawing.Rectangle r){double s=Surface.Scale;return new Rect(r.X/s,r.Y/s,r.Width/s,r.Height/s);}
     public static Rect Bounds {get{return Convert(Monitor.Bounds);}}
@@ -65,17 +69,19 @@ static class Core {
     }
     public static Config Read(string path){
         if(new FileInfo(path).Length>500000)throw new InvalidDataException();
-        var c=new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(path));c.Validate();return c;
+        var c=new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(path));c.Validate();
+        if(c.Revision<6){c.Blur=0;c.Revision=6;if(c.Opacity==153)c.Opacity=183;}
+        return c;
     }
     public static void Save(){
         try{
-            string tmp=Settings+".tmp";
+            C.Revision=6;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
     }
     public static void Toast(string s){if(Top!=null)Top.Toast(s);}
-    public static void MediaChanged(){if(Top!=null){Top.Rebuild();Bar.Build();foreach(var w in Widgets)w.Refresh();}}
+    public static void MediaChanged(){if(Top!=null){if(!Top.Expanded||Top.Page==0)Top.Rebuild(false);Bar.Build();foreach(var w in Widgets)w.Refresh();}}
     public static void OpenSettings(){
         if(Pref==null){Pref=new Preferences();Pref.Closed+=delegate{Pref=null;};Pref.Show();}
         Pref.Activate();
@@ -97,14 +103,13 @@ static class Core {
         foreach(var w in Widgets)w.Close();
         Widgets.Clear();foreach(var d in C.Widgets.ToArray())ShowWidget(d);
         if(!C.Media)Music.Clear();
-        if(C.NoDock&&Recovery.Active)Recovery.Restore();
-        WorkArea.Sync();Bar.Paint();Bar.Build();Top.Paint();Top.Rebuild();Hotkeys();UpdateTray();Tick();
+        Recovery.Sync();Bar.Paint();Bar.Build();Top.Paint();Top.Rebuild();Hotkeys();UpdateTray();Tick();
     }
     static void UpdateTray(){
         if(tray==null)return;
         var old=tray.ContextMenuStrip;var m=new Forms.ContextMenuStrip();
         m.Items.Add(L("Ayarlar","Settings"),null,delegate{OpenSettings();});
-        m.Items.Add(L("Windows çubuğunu geri getir","Restore Windows taskbar"),null,delegate{Recovery.Restore();WorkArea.Release();Reposition();});
+        m.Items.Add(L("Windows çubuğunu geri getir","Restore Windows taskbar"),null,delegate{Recovery.Disable();Reposition();});
         m.Items.Add(L("Çıkış","Exit"),null,delegate{Quit();});
         tray.ContextMenuStrip=m;if(old!=null)old.Dispose();
     }
@@ -116,7 +121,7 @@ static class Core {
     static IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){
         if(msg==0x312){
             if(w.ToInt32()==100)OpenSettings();
-            if(w.ToInt32()==101){Recovery.Restore();Quit();}
+            if(w.ToInt32()==101)Quit();
             if(w.ToInt32()==102)Mic();
         }
         if(msg==126||msg==0x218||msg==26)Application.Current.Dispatcher.BeginInvoke(new Action(Reposition));
@@ -130,17 +135,19 @@ static class Core {
     static int tick;
     public static int Shift;
     static bool lastLow;
+    static int fullSamples;
     static int lastVolume=-1;
     static void Tick(){
         if(Quitting)return;
         tick++;
         bool game=C.Game!=0&&Shell.Full(Monitor);
-        if(game!=Game){Game=game;Top.Collapse();Bar.HidePreview();}
+        if(game==Game)fullSamples=0;else if(++fullSamples>=2){fullSamples=0;Game=game;Top.Collapse();Bar.HidePreview();}
         uint idle=C.Oled?Shell.Idle():0;
         int offset=C.Oled?(int)((DateTime.Now.Ticks/TimeSpan.TicksPerMinute)%5)-2:0;
         if(offset!=Shift){Shift=offset;Reposition();}
         Top.Opacity=Bar.Opacity=idle>45?.48:C.Oled?.91:1;
         Show(Top,(!Game||C.Game==2)&&idle<180);Show(Bar,!Game&&!C.NoDock&&idle<180);
+        if(!Testing)Recovery.Maintain();
         if(tick%2==1){
             Stats.Update();
             if(!Game&&Top.IsVisible&&!Top.Expanded){
@@ -163,13 +170,16 @@ static class Core {
     [STAThread]static void Main(string[] args){
         if(args.Length==1&&args[0]=="--fixture"){Checks.Fixture();return;}
         if(args.Length==3&&args[0]=="--guard"){Recovery.Watch(args);return;}
-        if(args.Contains("--restore")){Recovery.Restore();return;}
+        if(args.Contains("--restore")){Recovery.Request();return;}
         Testing=args.Contains("--test");if(Testing)C.Game=0;
         if(Testing){if(args.Length!=2)return;Dir=Path.GetFullPath(args[1]);if(Directory.Exists(Dir))return;}
         Directory.CreateDirectory(Dir);
         bool first;
         using(var mutex=new Mutex(true,@"Local\LiquidIsland.v05"+Testing,out first)){
             if(!first)return;
+            if(args.Length==2&&(args[0]=="--shell-test"||args[0]=="--guard-test")){
+                Environment.ExitCode=Checks.ShellTest(args[1],args[0]=="--guard-test");return;
+            }
             Recovery.Restore();
             if(!Testing&&File.Exists(Settings))try{C=Read(Settings);}catch(Exception e){Error(e);}
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
@@ -181,16 +191,19 @@ static class Core {
                     Top=new Island();Bar=new Dock();
                     Top.Show();if(!C.NoDock)Bar.Show();
                     if(!Testing){
+                        Recovery.Listen();
                         tray=new Forms.NotifyIcon{Text="Liquid Island",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Binary),Visible=true};
                         tray.DoubleClick+=delegate{OpenSettings();};UpdateTray();
                         HwndSource.FromHwnd(Top.Handle).AddHook(Hook);
                         Shell.RegisterHotKey(Top.Handle,100,0x4003,73);
                         Shell.RegisterHotKey(Top.Handle,101,0x4003,81);Hotkeys();
+                        app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(Recovery.Sync));
                     }
                     foreach(var data in C.Widgets.ToArray())ShowWidget(data);
                     Tick();
                     var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=delegate{Tick();};timer.Start();
                     if(Testing)Checks.Run();
+                    else if(args.Length==2&&args[0]=="--live-check"&&!File.Exists(args[1]))Checks.Live(args[1]);
                 }catch(Exception e){Error(e);if(Testing)File.WriteAllText(Path.Combine(Dir,"fatal.txt"),e.ToString());Quit();}
             };
             app.Run();

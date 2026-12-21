@@ -31,9 +31,9 @@ partial class Island:Surface {
         MouseEnter+=delegate{
             if(leave!=null)leave.Stop();
             if(enter!=null)enter.Stop();
-            if(!Expanded&&!Core.Game)enter=Later(170,delegate{if(IsMouseOver)Open(Page,false);});
+            if(!Expanded&&!Core.Game)enter=Later(125,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game)Open(Page,false);});
         };
-        MouseLeave+=delegate{Schedule();};
+        MouseLeave+=delegate{if(enter!=null)enter.Stop();Schedule();};
         MouseLeftButtonUp+=delegate{if(!Expanded&&!Core.Game)Open(Page,false);};
         MouseWheel+=delegate(object o,MouseWheelEventArgs e){if(!Expanded)Sound.Wheel(e.Delta);};
         AllowDrop=true;
@@ -48,18 +48,31 @@ partial class Island:Surface {
         Rebuild();
     }
     protected override void Escape(){Collapse();}
+    bool WithinMargin(){
+        var p=System.Windows.Forms.Cursor.Position;
+        var b=Box;b.Inflate(5,5);
+        return b.Contains(p.X/Scale,p.Y/Scale);
+    }
     void Schedule(){
-        if(leave!=null)leave.Stop();leave=Later(465,delegate{if(!IsMouseOver&&!pinned&&!dialog&&Expanded&&!(Page==7&&draft!=null&&draft.IsKeyboardFocused))Collapse();});
+        if(leave!=null)leave.Stop();leave=Later(465,delegate{if(Expanded&&!pinned&&!IsMouseOver&&WithinMargin()){Schedule();return;}if(!IsMouseOver&&!pinned&&!dialog&&Expanded&&!(Page==7&&draft!=null&&draft.IsKeyboardFocused))Collapse();});
     }
     public void Open(int page,bool stay){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
         Expanded=true;pinned=stay;Page=page;Rebuild();
     }
-    public void Collapse(){pinned=false;Expanded=false;Rebuild();}
+    public void Collapse(){
+        if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
+        pinned=false;Expanded=false;Rebuild();
+    }
     public void Toast(string text){
+        if(message!=null&&!Expanded&&compact!=null){
+            message=text;compact.Text=text;
+            if(notice!=null){notice.Stop();notice.Start();}
+            return;
+        }
         if(notice!=null)notice.Stop();message=text;
-        if(Expanded){if(now!=null)now.Text=text;}else Rebuild();
-        notice=Later(2100,delegate{message=null;if(!Expanded)Rebuild();else if(now!=null)now.Text=Core.Clock;});
+        if(Expanded){if(now!=null)now.Text=text;}else Rebuild(false);
+        notice=Later(2100,delegate{message=null;if(!Expanded)Rebuild(false);else if(now!=null)now.Text=Core.Clock;});
     }
     public void Layout(bool animate){
         var a=Core.Bounds;
@@ -80,7 +93,7 @@ partial class Island:Surface {
         }
         Place(x,y,w,h,animate?(Expanded?288:230):0);ClipPane();
     }
-    public void Rebuild(){
+    public void Rebuild(bool fade=true){
         if(!C.Media&&Page==0)Page=1;
         Body.Children.Clear();wave=null;volume=null;timer=compact=caption=battery=elapsed=left=lyric=toggle=now=null;stats=null;
         Layout(IsLoaded);
@@ -126,7 +139,7 @@ partial class Island:Surface {
         }
         Body.Children.Add(content);
         var element=(FrameworkElement)content;
-        if(IsLoaded&&!C.Reduced){element.Opacity=.05;Animate(element,OpacityProperty,1,Expanded?270:170);}
+        if(fade&&IsLoaded&&!C.Reduced){element.Opacity=.05;Animate(element,OpacityProperty,1,Expanded?270:170);}
         Tick();
     }
     public static Border Space(double w,double h=1){return new Border{Width=w,Height=h};}

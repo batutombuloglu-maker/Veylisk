@@ -16,6 +16,7 @@ static class WorkArea {
     static HwndSource window;
     static Data data;
     static bool active,placing,pending;
+    public static bool Active {get{return active;}}
     static Rect? reserved;
     public static Rect DockBounds {
         get{
@@ -59,11 +60,16 @@ static class WorkArea {
             if(side==1)data.r.R=b.Left+span;
             if(side==2)data.r.L=b.Right-span;
             if(SHAppBarMessage(2,ref data)==UIntPtr.Zero)return;
+            int shellInset=side==0?b.Bottom-data.r.B:side==1?data.r.L-b.Left:b.Right-data.r.R;
+            span=Math.Max(1,span-Math.Max(0,shellInset));
             if(side==0)data.r.T=data.r.B-span;
             if(side==1)data.r.R=data.r.L+span;
             if(side==2)data.r.L=data.r.R-span;
             if(SHAppBarMessage(3,ref data)==UIntPtr.Zero)return;
             var r=data.r;
+            // The shell may retain Explorer's old reservation after SW_HIDE.
+            // Anchor the visible dock to the display edge, never to that empty strip.
+            if(side==0)r.B=b.Bottom;else if(side==1)r.L=b.Left;else r.R=b.Right;
             if(r.R<=r.L||r.B<=r.T)return;
             reserved=new Rect(r.L/scale,r.T/scale,(r.R-r.L)/scale,(r.B-r.T)/scale);
             Shell.SetWindowPos(window.Handle,IntPtr.Zero,r.L,r.T,r.R-r.L,r.B-r.T,0x14);
@@ -72,7 +78,7 @@ static class WorkArea {
     }
     static IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){
         if(msg==restarted)active=false;
-        if(active&&msg==0x47)SHAppBarMessage(9,ref data);
+        if(active&&msg==0x47&&!placing)SHAppBarMessage(9,ref data);
         if(active&&msg==6)SHAppBarMessage(6,ref data);
         if((msg==restarted||msg==126||msg==0x8124&&w.ToInt32()==1)&&!placing&&!pending&&!Core.Quitting){
             pending=true;

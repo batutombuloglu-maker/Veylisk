@@ -11,6 +11,7 @@ using System.Windows.Threading;
 namespace Liquid {
 class Dock:Surface {
     List<TaskItem> tasks=new List<TaskItem>();
+    List<Action> indicators=new List<Action>();
     List<Button> buttons=new List<Button>();
     List<string> order=new List<string>();
     string signature="";
@@ -36,7 +37,8 @@ class Dock:Surface {
         var next=Shell.Windows();var fg=Shell.GetForegroundWindow();
         string id=string.Join("|",next.OrderBy(x=>x.H.ToInt64()).Select(x=>x.H+x.Key));
         tasks=next;
-        if(id!=signature||fg!=front||track==null){signature=id;front=fg;Build();}
+        if(id!=signature||track==null){signature=id;front=fg;Build();}
+        else if(fg!=front){front=fg;foreach(var update in indicators)update();}
     }
     public void Pin(string path){
         if(C.Pins.Contains(path,StringComparer.OrdinalIgnoreCase))C.Pins.RemoveAll(x=>string.Equals(x,path,StringComparison.OrdinalIgnoreCase));
@@ -57,7 +59,7 @@ class Dock:Surface {
         for(int j=0;j<buttons.Count;j++){
             int distance=Math.Abs(index-j);
             double factor=1+(index<0||distance>2?0:zoom*(distance==0?1:distance==1?.45:.13));
-            var s=(ScaleTransform)buttons[j].RenderTransform;
+            var s=(ScaleTransform)((Grid)buttons[j].Content).RenderTransform;
             foreach(var p in new[]{ScaleTransform.ScaleXProperty,ScaleTransform.ScaleYProperty}){
                 double from=(double)s.GetValue(p);s.BeginAnimation(p,new DoubleAnimation(from,factor,TimeSpan.FromMilliseconds(135)){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}});
             }
@@ -76,7 +78,7 @@ class Dock:Surface {
     void Divide(){Push(new Border{Background=B("#4F9CAEC6"),Margin=vertical?new Thickness(10,5,10,5):new Thickness(5,10,5,10),Height=vertical?1:24,MaxHeight=vertical?1:24,MaxWidth=vertical?24:1},11);}
     public void Build(){
         if(hover!=null)hover.Stop();
-        Body.Children.Clear();buttons.Clear();extra=0;length=23;
+        Body.Children.Clear();indicators.Clear();buttons.Clear();extra=0;length=23;
         track=new StackPanel{Orientation=vertical?Orientation.Vertical:Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         var logo=new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,0H10V10H0Z M12,0H22V10H12Z M0,12H10V22H0Z M12,12H22V22H12Z"),Fill=ink};
         var start=Btn(logo,L("Başlat","Start"),Core.Launch,43,42);
@@ -134,14 +136,19 @@ class Dock:Surface {
     void AppButton(string k){
         var list=tasks.Where(t=>t.Key==k).ToArray();
         var active=list.Any(t=>t.H==front);
-        var img=Shell.Icon(k);var content=new Grid();
+        var img=Shell.Icon(k);var content=new Grid{IsHitTestVisible=false};
         content.Children.Add(img==null?(UIElement)G("\uE737",25):new Image{Source=img,Width=30,Height=30});
         content.Height=41;content.Width=40;
         if(list.Length>0)content.Children.Add(new Border{Height=3,Width=active?17:5,Background=active?accent:ink,CornerRadius=new CornerRadius(3),VerticalAlignment=VerticalAlignment.Bottom});
         int index=buttons.Count;
         var b=Btn(content,NameFor(k),delegate{HidePreview();Select(k);},46,44,active);
         if(!C.NoPreview&&list.Length>0)b.ToolTip=null;
-        b.RenderTransformOrigin=new Point(.5,.5);b.RenderTransform=new ScaleTransform();
+        content.RenderTransformOrigin=new Point(.5,.5);content.RenderTransform=new ScaleTransform();
+        if(list.Length>0)indicators.Add(delegate{
+            bool selected=list.Any(t=>t.H==front);
+            b.Background=selected?mist:Brushes.Transparent;
+            var marker=(Border)content.Children[1];marker.Width=selected?17:5;marker.Background=selected?accent:ink;
+        });
         bool pinned=C.Pins.Contains(k,StringComparer.OrdinalIgnoreCase);
         b.ContextMenu=Menu(!Shell.Local(k)?null:Item(pinned?L("Sabitlemeyi kaldır","Unpin"):L("Sabitle","Pin"),delegate{Pin(k);}),
             !Shell.Local(k)?null:Item(L("Yeni pencere","New window"),delegate{Shell.Run(k);}),
@@ -150,7 +157,7 @@ class Dock:Surface {
             Grow(index);if(hover!=null)hover.Stop();
             if(!C.NoPreview&&list.Length>0)hover=Later(420,delegate{if(b.IsMouseOver&&!b.ContextMenu.IsOpen){HidePreview();preview=new Preview(this,list,b);preview.Show();}});
         };
-        b.MouseLeave+=delegate{Dismiss();Grow(-1);};
+        b.MouseLeave+=delegate{Dismiss();Later(65,delegate{if(!buttons.Any(btn=>btn.IsMouseOver))Grow(-1);});};
         b.DragEnter+=delegate(object o,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop)&&list.Length>0)Shell.Switch(list[0].H,false);};
         if(pinned){
             Point down=new Point();
@@ -186,8 +193,8 @@ class Preview:Surface {
         int rows=Math.Min((tasks.Length+cols-1)/cols,Math.Max(1,(int)((Core.Area.Height-110)/158)));
         double w=214*cols+16,h=158*rows+16;
         Point p=owner.PointToScreen(new Point(0,0));
-        double x=C.Side==0?p.X/Scale-w*.5+23:C.Side==1?dock.Left+dock.Width+8:dock.Left-w-8;
-        double y=C.Side==0?dock.Top-h-10:p.Y/Scale-h*.5;
+        double x=C.Side==0?p.X/Scale-w*.5+23:C.Side==1?dock.Box.Right+8:dock.Box.Left-w-8;
+        double y=C.Side==0?dock.Box.Top-h-10:p.Y/Scale-h*.5;
         Place(Math.Max(Core.Area.Left,Math.Min(x,Core.Area.Right-w)),Math.Max(Core.Area.Top,Math.Min(y,Core.Area.Bottom-h)),w,h);
         var canvas=new Canvas();Body.Children.Add(canvas);
         int i=0;

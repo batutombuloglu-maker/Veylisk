@@ -68,6 +68,7 @@ static class Shell {
         catch {return false;} finally{Marshal.FreeHGlobal(d.ptr);}
     }
     // Coordinates of the compositor clip are physical pixels.
+    public static void Unclip(IntPtr h){SetWindowRgn(h,IntPtr.Zero,true);}
     public static void Clip(IntPtr h,int w,int t,int r,int edge){
         if(w<2||t<2)return;
         r=Math.Min(Math.Min(w,t)/2,r);

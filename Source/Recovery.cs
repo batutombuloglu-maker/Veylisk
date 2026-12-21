@@ -15,36 +15,130 @@ static class Recovery {
         return (int)SHAppBarMessage(set<0?4u:10u,ref b).ToUInt32();
     }
     public static bool Active {get{return File.Exists(marker);}}
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string cls,string name);
+    [DllImport("user32")]static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32")]static extern bool ShowWindowAsync(IntPtr h,int cmd);
+    [DllImport("user32")]static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
+    [DllImport("user32")]static extern IntPtr GetShellWindow();
     static Process helper;
+    static string target;
+    static int lastAttempt;
+    static IntPtr observed,subscription;
+    delegate void WindowEvent(IntPtr hook,uint evt,IntPtr h,int obj,int child,uint tid,uint stamp);
+    [DllImport("user32")]static extern IntPtr SetWinEventHook(uint first,uint last,IntPtr dll,WindowEvent cb,uint process,uint thread,uint flags);
+    [DllImport("user32")]static extern bool UnhookWinEvent(IntPtr hook);
+    static readonly WindowEvent handler=OnShow;
+    public static int Reappearances;
+    static void OnShow(IntPtr hook,uint evt,IntPtr h,int obj,int child,uint tid,uint stamp){
+        if(h!=observed||obj!=0||child!=0||target==null||hook!=subscription||!IsWindowVisible(h))return;
+        if(!Active||!OwnShellWindow(h)||helper==null||helper.HasExited)return;
+        if(unchecked(Environment.TickCount-lastAttempt)<35)return;
+        Reappearances++;lastAttempt=Environment.TickCount;ShowWindowAsync(h,0);
+    }
+    static void Observe(IntPtr h){
+        if(observed==h)return;
+        if(subscription!=IntPtr.Zero)UnhookWinEvent(subscription);
+        observed=h;subscription=IntPtr.Zero;
+        if(h==IntPtr.Zero)return;
+        int pid;uint thread=GetWindowThreadProcessId(h,out pid);
+        if(pid!=0&&thread!=0)subscription=SetWinEventHook(0x8002,0x8002,IntPtr.Zero,handler,(uint)pid,thread,0);
+    }
+    static EventWaitHandle reset;
+    public static void Listen(){reset=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\LiquidIsland.Restore6");}
+    public static void Request(){
+        try{using(var e=EventWaitHandle.OpenExisting(@"Local\LiquidIsland.Restore6")){e.Set();return;}}catch(WaitHandleCannotBeOpenedException){}
+        Restore();
+    }
+    static bool OwnShellWindow(IntPtr h){
+        int explorer,pid;GetWindowThreadProcessId(GetShellWindow(),out explorer);
+        GetWindowThreadProcessId(h,out pid);return pid!=0&&explorer==pid;
+    }
+    static IntPtr Tray(string screen){
+        var primary=FindWindow("Shell_TrayWnd",null);
+        if(primary!=IntPtr.Zero&&OwnShellWindow(primary)&&(screen=="primary"||System.Windows.Forms.Screen.FromHandle(primary).DeviceName==screen))return primary;
+        IntPtr next=IntPtr.Zero;
+        while((next=FindWindowEx(IntPtr.Zero,next,"Shell_SecondaryTrayWnd",null))!=IntPtr.Zero)
+            if(OwnShellWindow(next)&&System.Windows.Forms.Screen.FromHandle(next).DeviceName==screen)return next;
+        return IntPtr.Zero;
+    }
+    public static bool Visible {get{var h=Tray(target??Core.Monitor.DeviceName);return h!=IntPtr.Zero&&IsWindowVisible(h);}}
+    public static void Maintain(){
+        if(reset!=null&&reset.WaitOne(0)){Disable();return;}
+        if(target==null)return;
+        if(!Active||helper==null||helper.HasExited){
+            target=null;WorkArea.Release();Restore();Core.C.Replace=false;Core.Bar.Position(false);return;
+        }
+        var h=Tray(target);Observe(h);
+        if(h!=IntPtr.Zero&&IsWindowVisible(h)&&unchecked(Environment.TickCount-lastAttempt)>850){
+            ShowWindowAsync(h,0);lastAttempt=Environment.TickCount;
+        }
+    }
+    public static void Sync(){
+        if(Core.Testing||Core.Quitting)return;
+        if(!Core.C.Replace||Core.C.NoDock||target!=Core.Monitor.DeviceName){
+            WorkArea.Release();Restore();
+        }
+        if(!Core.C.Replace||Core.C.NoDock)return;
+        if(!Active&&!Start()){
+            Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;
+        }
+        WorkArea.Sync();
+        // Explorer may show its own bar once after the work area changes.
+        var settle=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(125)};
+        int n=0;settle.Tick+=delegate{
+            if(++n>=6||target==null){settle.Stop();return;}
+            if(Visible)OnShow(subscription,0x8002,observed,0,0,0,0);
+        };settle.Start();
+    }
+    public static void Disable(){
+        Core.C.Replace=false;WorkArea.Release();Restore();Core.Save();
+        if(Core.Bar!=null)Core.Bar.Position(false);
+    }
     public static bool Start(){
         if(Active)return false;
-        int old=State();if(old<0||old>3)return false;
-        if((old&1)!=0){Core.Toast(Core.L("Otomatik gizleme zaten açık","Already auto-hidden"));return false;}
+        string screen=Core.Monitor.DeviceName;
+        var h=Tray(screen);if(h==IntPtr.Zero||!IsWindowVisible(h))return false;
         string tag=Guid.NewGuid().ToString("N");
         using(var ready=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\LiquidReady"+tag)){
-            File.WriteAllText(marker,tag+" "+old);
+            File.WriteAllText(marker,tag+" visible "+screen);
             try{
                 helper=Process.Start(Core.Binary,"--guard "+Process.GetCurrentProcess().Id+" "+tag);
-                if(!ready.WaitOne(2200)||helper.HasExited)throw new Exception("Recovery unavailable");
-                State(old|1);
+                if(!ready.WaitOne(4000)||helper.HasExited)throw new Exception("Recovery unavailable");
+                if(!ShowWindowAsync(h,0))throw new Exception("Shell unavailable");
+                target=screen;lastAttempt=Environment.TickCount-100;Observe(h);
                 return true;
             }catch(Exception e){Core.Error(e);Restore(tag);return false;}
         }
     }
     public static void Restore(string tag=null){
         try{
+            target=null;Observe(IntPtr.Zero);
             if(!Active)return;
             var p=File.ReadAllText(marker).Split(' ');
-            if(p.Length!=2||tag!=null&&p[0]!=tag)return;
-            int old=int.Parse(p[1]);if(old!=0&&old!=2)return;
-            if(State(old)>=0)File.Delete(marker);
+            if(p.Length<2||tag!=null&&p[0]!=tag)return;
+            // 0.5 wrote the old autohide flags. 0.6 only changes window visibility.
+            if(p.Length==2){int old;if(int.TryParse(p[1],out old)&&(old==0||old==2)&&State(old)>=0)File.Delete(marker);return;}
+            if(p.Length!=3||p[1]!="visible")return;
+            for(int i=0;i<12;i++){
+                var h=Tray(p[2]);
+                if(h==IntPtr.Zero){
+                    if(!Array.Exists(System.Windows.Forms.Screen.AllScreens,s=>s.DeviceName==p[2])){File.Delete(marker);return;}
+                }else{
+                    if(i>0&&IsWindowVisible(h)){
+                        if(Active&&File.ReadAllText(marker).StartsWith(p[0]+" "))File.Delete(marker);
+                        return;
+                    }
+                    ShowWindowAsync(h,8);
+                }
+                Thread.Sleep(45);
+            }
         }catch(Exception e){Core.Error(e);}
     }
     public static void Watch(string[] a){
         try{
             using(var parent=Process.GetProcessById(int.Parse(a[1])))
             using(var ready=EventWaitHandle.OpenExisting(@"Local\LiquidReady"+a[2])){
-                if(parent.MainModule.FileName!=Core.Binary)return;
+                if(!string.Equals(parent.MainModule.FileName,Core.Binary,StringComparison.OrdinalIgnoreCase))return;
                 ready.Set();
                 while(!parent.WaitForExit(1500)&&Active){
                     if(!File.ReadAllText(marker).StartsWith(a[2]))return;

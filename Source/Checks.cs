@@ -11,8 +11,10 @@ static class Checks {
     static void Log(string line){File.AppendAllText(Path.Combine(Core.Dir,"results.txt"),line+Environment.NewLine);}
     static void Render(Surface w,string name){
         w.UpdateLayout();
-        var bmp=new RenderTargetBitmap((int)Math.Ceiling(w.ActualWidth),(int)Math.Ceiling(w.ActualHeight),96,96,PixelFormats.Pbgra32);
-        bmp.Render((FrameworkElement)w.Content);
+        var bmp=new RenderTargetBitmap(Math.Max(1,(int)Math.Round(w.Frame.ActualWidth)),Math.Max(1,(int)Math.Round(w.Frame.ActualHeight)),96,96,PixelFormats.Pbgra32);
+        var dv=new DrawingVisual();
+        using(var dc=dv.RenderOpen())dc.DrawRectangle(new VisualBrush(w.Frame),null,new Rect(0,0,bmp.PixelWidth,bmp.PixelHeight));
+        bmp.Render(dv);
         using(var f=File.Create(Path.Combine(Core.Dir,name+".png"))){
             var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));enc.Save(f);
         }
@@ -43,6 +45,66 @@ static class Checks {
             Shell.Close(h);await Task.Delay(540);Log("Closed "+proc.HasExited);
         }
     }
+    public static int ShellTest(string path,bool guard){
+        var dest=Path.GetFullPath(path);
+        if(File.Exists(dest)||Recovery.Active)return 1;
+        Directory.CreateDirectory(Core.Dir);
+        Action<string> write=line=>File.AppendAllText(dest,line+Environment.NewLine);
+        write("Before visible "+Recovery.Visible);
+        if(!Recovery.Start()){write("Guard startup failed");return 2;}
+        try{
+            System.Threading.Thread.Sleep(600);
+            write("During visible "+Recovery.Visible);
+            if(guard){write("Parent exiting without cleanup");Environment.Exit(0);}
+        }finally{Recovery.Restore();}
+        write("Restored visible "+Recovery.Visible+" marker "+Recovery.Active);
+        return 0;
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr WindowFromPoint(System.Drawing.Point p);
+    static void Probe(Surface s){
+        var origin=s.Frame.PointToScreen(new Point(0,0));
+        var w=s.Frame.ActualWidth*Surface.Scale;var h=s.Frame.ActualHeight*Surface.Scale;
+        int miss=0;
+        foreach(int dx in new[]{1,(int)w-2})foreach(int dy in new[]{1,(int)h-2})
+            if(WindowFromPoint(new System.Drawing.Point((int)origin.X+dx,(int)origin.Y+dy))!=s.Handle)miss++;
+        var center=WindowFromPoint(new System.Drawing.Point((int)(origin.X+w/2),(int)(origin.Y+h/2)));
+        Log(s.Title+" corner pass-through "+miss+"/4 center hit "+(center==s.Handle));
+    }
+    static async Task Motion(){
+        int sizes=Core.Top.SizeEvents,bar=Core.Bar.SizeEvents;
+        for(int round=0;round<4;round++){
+            var deltas=new System.Collections.Generic.List<double>();
+            var sw=Stopwatch.StartNew();double prev=0,first=-1,final=0;
+            double width=Core.Top.Frame.ActualWidth;
+            EventHandler sample=delegate{
+                double now=sw.Elapsed.TotalMilliseconds;
+                if(Math.Abs(width-Core.Top.Frame.ActualWidth)>.001){
+                    if(first<0)first=now;else deltas.Add(now-prev);
+                    prev=now;width=Core.Top.Frame.ActualWidth;final=now;
+                }
+            };
+            CompositionTarget.Rendering+=sample;
+            if(round%2==0)Core.Top.Open(1,true);else Core.Top.Collapse();
+            await Task.Delay(470);CompositionTarget.Rendering-=sample;
+            Log("Motion "+round+" width "+width+" firstMs "+first.ToString("0.0")+" endMs "+final.ToString("0.0")+" steps "+(deltas.Count+1)+" intervalAvgMs "+deltas.DefaultIfEmpty().Average().ToString("0.00")+" maxMs "+deltas.DefaultIfEmpty().Max().ToString("0.00"));
+        }
+        Log("WM size changes island "+(Core.Top.SizeEvents-sizes)+" dock "+(Core.Bar.SizeEvents-bar));
+    }
+    public static async void Live(string file){
+        try{
+            await Task.Delay(2000);
+            var report=new System.Text.StringBuilder();
+            for(int i=0;i<20;i++){
+                report.AppendLine("Visible="+Recovery.Visible+" Guard="+Recovery.Active+" AppBar="+WorkArea.Active+" Dock="+Core.Bar.IsVisible+" Area="+Core.Area.Bottom+" Edge="+Core.Bounds.Bottom+" DockBottom="+Core.Bar.Box.Bottom);
+                await Task.Delay(240);
+            }
+            WorkArea.Release();Recovery.Restore();await Task.Delay(650);
+            report.AppendLine("Reappeared and suppressed="+Recovery.Reappearances);
+            report.AppendLine("Restored="+Recovery.Visible+" Area="+Core.Area.Bottom+" Marker="+Recovery.Active);
+            File.WriteAllText(file,report.ToString());
+        }finally{Core.Quitting=true;Application.Current.Shutdown();}
+    }
     public static async void Run(){
         try{
             File.WriteAllText(Path.Combine(Core.Dir,"results.txt"),"");
@@ -52,23 +114,26 @@ static class Checks {
             Log("CPU "+Stats.Cpu+" RAM "+Stats.Ram+" Disk "+Stats.Disk+" Battery "+Stats.Power);
             Log("Turkish "+(Launcher.Match("İstanbul","istanbul")&&Launcher.Match("Işık","ışık")));
             Log("Composition call "+Core.Top.Composed+" low "+Core.Low);
+            Probe(Core.Top);Probe(Core.Bar);await Motion();
             var proc=Process.GetCurrentProcess();
             var cpu=proc.TotalProcessorTime;var sw=Stopwatch.StartNew();
             long initial=proc.WorkingSet64;
-            await Task.Delay(30000);proc.Refresh();
+            await Task.Delay(12000);proc.Refresh();
             Log("Idle seconds "+sw.Elapsed.TotalSeconds.ToString("0.0")+" Logical "+Environment.ProcessorCount+" TotalCPUms "+(proc.TotalProcessorTime-cpu).TotalMilliseconds.ToString("0.0")+" WS start "+initial+" WS end "+proc.WorkingSet64+" Private "+proc.PrivateMemorySize64);
             Render(Core.Top,"island");Render(Core.Bar,"dock");
             for(int i=0;i<8;i++){
                 Core.Top.Open(i,true);await Task.Delay(470);Render(Core.Top,"panel"+i);
-                Log("Tab "+i+" "+Core.Top.ActualWidth+" x "+Core.Top.ActualHeight);
+                Log("Tab "+i+" "+Core.Top.Frame.ActualWidth+" x "+Core.Top.Frame.ActualHeight);
             }
-            Core.Top.Collapse();await Task.Delay(400);Log("Collapsed "+Core.Top.ActualWidth+" x "+Core.Top.ActualHeight);
-            Render(Core.Top,"closed");Log("After close "+Core.Top.Width+" x "+Core.Top.Height);
+            Core.Top.Collapse();await Task.Delay(400);Log("Collapsed "+Core.Top.Frame.ActualWidth+" x "+Core.Top.Frame.ActualHeight);
+            Render(Core.Top,"closed");Log("After close "+Core.Top.Frame.Width+" x "+Core.Top.Frame.Height);
             Core.OpenSettings();await Task.Delay(400);
             Render(Core.Top,"island");Render(Core.Bar,"dock");
             for(int i=0;i<7;i++){Core.Pref.Select(i);await Task.Delay(100);Render(Core.Pref,"pref"+i);}
             Core.Pref.Close();
-            Core.Launch();await Task.Delay(800);if(Core.Start!=null){Render(Core.Start,"launcher");Core.Start.Close();}
+            Core.Launch();await Task.Delay(800);if(Core.Start!=null){var menu=Core.Start;Probe(menu);Render(menu,"launcher");
+                menu.SearchTest("Hesap");await Task.Delay(280);
+                Log("Launcher match "+menu.ResultCount);if(Core.Start!=null){Render(menu,"search");menu.Close();}}
             for(int i=0;i<Widget.Names.Length;i++){
                 var w=new Widget(new WidgetData{Kind=i,X=Core.Area.Left+40,Y=Core.Area.Top+140});w.Show();await Task.Delay(60);Render(w,"w"+i);w.Close();
             }
@@ -76,7 +141,7 @@ static class Checks {
             for(int k=0;k<4;k++){
                 Core.C.Mode=k;Core.C.Side=k%3;Core.C.Anchor=k%3;
                 Core.C.Sections.Reverse();if(k==2)Core.C.HiddenSections.Add(6);
-                Core.Top.Rebuild();Core.Bar.Build();await Task.Delay(400);Log("Mode "+k+" size "+Core.Top.ActualWidth+" x "+Core.Top.ActualHeight+" left "+Core.Top.Left+" dock "+Core.Bar.ActualWidth+" x "+Core.Bar.ActualHeight);
+                Core.Top.Rebuild();Core.Bar.Build();await Task.Delay(400);Log("Mode "+k+" size "+Core.Top.Frame.ActualWidth+" x "+Core.Top.Frame.ActualHeight+" left "+Core.Top.Box.Left+" dock "+Core.Bar.Frame.ActualWidth+" x "+Core.Bar.Frame.ActualHeight);
                 Render(Core.Bar,"dock"+k);
             }
             Core.C.Note="İstanbul Işık";Core.C.Theme=7;Core.Save();
@@ -86,6 +151,9 @@ static class Checks {
             Core.Top.Open(7,true);
             Core.C.Tasks.Add(new Reminder{Text="Test",Due=DateTime.UtcNow.AddSeconds(-2).Ticks});
             Core.Top.Tick();Log("Reminder fired "+(Core.C.Tasks[0].Due==0));
+            Core.C.English=false;Core.C.Theme=0;Core.C.Sections=Enumerable.Range(0,11).ToList();
+            Core.C.HiddenSections.Clear();Core.Bar.Build();Core.Top.Collapse();await Task.Delay(420);
+            Render(Core.Top,"clean-island");Render(Core.Bar,"clean-dock");
             Log("Done");
         }catch(Exception e){Log(e.ToString());}finally{Core.Quit();}
     }

@@ -1,8 +1,8 @@
-![Liquid Island 0.5.0](docs/banner.svg)
+![Liquid Island 0.6.0](docs/banner.svg)
 
-# Liquid Island 0.5.0
+# Liquid Island 0.6.0
 
-The first surviving snapshot combines a top panel, a dock for open windows, desktop widgets and an agenda. The Windows taskbar stays visible on first launch.
+A new launcher groups pinned apps, search and power controls. The dock can take the place of the Windows taskbar while the app runs. A separate recovery process helps restore it on exit.
 
 ## About this snapshot
 

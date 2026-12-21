@@ -9,13 +9,25 @@ class Setup {
         string app=Path.Combine(dest,"LiquidIsland.exe");
         string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Liquid Island.lnk");
         string startup=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"LiquidIsland.lnk");
-        const string title="Liquid Island 0.5";
+        const string title="Liquid Island 0.6";
         try{
             byte[] payload;
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("LiquidIsland.exe"))
             using(var stream=new MemoryStream()){input.CopyTo(stream);payload=stream.ToArray();}
             if(args.Length==1&&args[0]=="--verify"){Environment.ExitCode=payload.SequenceEqual(File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"LiquidIsland.exe")))?0:1;return;}
             bool installed=File.Exists(app);
+            bool update=false;
+            if(installed){
+                using(var sha=System.Security.Cryptography.SHA256.Create())
+                    update=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(app))).Replace("-","")=="3BE13A6D7E7925C14E13F768E613FEF04DB32CAD0F326C6418D8AB46A9AD7C4A";
+            }
+            if(update){
+                if(MessageBox.Show("Liquid Island 0.5 sürümünü kapatın. Ayarlarınız korunarak 0.6 sürümüne güncellensin mi?\\nUpdate Liquid Island 0.5 to 0.6?".Replace("\\n",Environment.NewLine),title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+                string stage=Path.Combine(dest,Guid.NewGuid().ToString("N")+".tmp");
+                try{File.WriteAllBytes(stage,payload);File.Replace(stage,app,null);}
+                finally{if(File.Exists(stage))File.Delete(stage);}
+                MessageBox.Show("Güncellendi. / Updated.",title);return;
+            }
             if(installed&&!File.ReadAllBytes(app).SequenceEqual(payload)){
                 MessageBox.Show("Hedefte farklı bir dosya var. Önce mevcut sürümü kaldırın.\nA different file already exists at the destination.\n"+app,title);return;
             }

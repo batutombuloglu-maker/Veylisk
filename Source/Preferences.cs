@@ -56,7 +56,7 @@ class Preferences:Surface {
             }
             list.Children.Add(wrap);
             Range(L("Cam opaklığı","Glass opacity"),60,255,C.Opacity,x=>C.Opacity=x);
-            Choice(L("Bulanıklık","Blur"),new[]{L("Kapalı","Off"),"Glass","Acrylic"},C.Blur,x=>C.Blur=x);
+            Choice(L("Cam motoru","Material"),new[]{L("Yumuşak","Smooth"),"Glass","Acrylic"},C.Blur,x=>C.Blur=x);
             Switch(L("Hareketi azalt","Reduce motion"),C.Reduced,x=>C.Reduced=x);
             Switch(L("OLED koruması","OLED care"),C.Oled,x=>C.Oled=x);
         }
@@ -73,10 +73,7 @@ class Preferences:Surface {
         }
         if(page==2){
             Switch(L("Liquid Dock göster","Show Liquid Dock"),!C.NoDock,x=>C.NoDock=!x);
-            Switch(L("Windows çubuğunu otomatik gizle","Auto-hide Windows taskbar"),Recovery.Active,x=>{
-                if(!x)Recovery.Restore();
-                else if(MessageBox.Show(L("Windows otomatik gizleme ayarı geçici olarak değişecek. İkinci LiquidIsland işlemi kapanışta ayarı geri yükler. Devam edilsin mi?","Temporarily change Windows auto-hide? A second LiquidIsland process restores it on exit."),"Liquid Island",MessageBoxButton.YesNo)==MessageBoxResult.Yes){C.NoDock=false;Recovery.Start();}
-            });
+            Switch(L("Windows çubuğunun yerini al","Replace Windows taskbar"),C.Replace,x=>{C.Replace=x;if(x)C.NoDock=false;});
             Choice(L("Konum","Position"),new[]{L("Alt","Bottom"),L("Sol","Left"),L("Sağ","Right")},C.Side,x=>C.Side=x);
             Switch("Notch",C.Edge,x=>C.Edge=x);
             Range(L("Boşluk","Gap"),0,60,C.BarGap,x=>C.BarGap=x);
@@ -96,7 +93,7 @@ class Preferences:Surface {
                 var show=Btn(off?L("Gizli","Hidden"):L("Görünür","Visible"),titles[s],delegate{if(off)C.HiddenSections.Remove(s);else C.HiddenSections.Add(s);Changed();},90,32,true);
                 list.Children.Add(Tile(Row(text,up,down,show),455,48));
             }
-            ActionRow(L("Çubuğu geri getir","Restore taskbar"),delegate{Recovery.Restore();Changed();});
+            ActionRow(L("Çubuğu geri getir","Restore taskbar"),delegate{Recovery.Disable();Changed();});
         }
         if(page==3){
             Switch(L("Windows medya oturumları","Windows media sessions"),C.Media,x=>C.Media=x);
@@ -139,7 +136,7 @@ class Preferences:Surface {
             ActionRow(L("Profil varsayılanlarına dön","Reset profile"),delegate{if(MessageBox.Show(L("Not, görev ve widget’lar da silinsin mi?","Remove note and widgets too?"),"Liquid Island",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Recovery.Restore();Core.C=new Config();Changed();}});
         }
         if(page==6){
-            Info("Liquid Island    0.5   /   Windows x64");
+            Info("Liquid Island    0.6   /   Windows x64");
             Info(L("Hesap, telemetri, ekran yakalama veya pano dinleme yok. Not, görevler, sabitlenen yollar ve tercihler yerel JSON dosyasındadır.","No account, telemetry, screen capture or clipboard monitoring. Notes, tasks, pins and preferences are stored in local JSON."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Alt + Q    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Alt + Q    Restore and exit"));
             ActionRow(L("Yerel veri klasörünü aç","Open local data"),delegate{Shell.Run(Core.Dir);});

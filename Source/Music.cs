@@ -17,6 +17,7 @@ static class Music {
     static Manager manager;
     static Session session;
     static bool busy;
+    static int misses;
     public static string Title="",Artist="",Source="",LyricsFor="";
     public static bool Playing,Seek,Next,Prev,Toggle;
     public static int Count,Index;
@@ -72,7 +73,9 @@ static class Music {
             if(Index>=Count||Count<2){Index=0;manual=false;}
             session=Count==0?null:manual?list[Index]:manager.GetCurrentSession()??list[0];
             if(!manual&&session!=null)for(int i=0;i<Count;i++)if(list[i].SourceAppUserModelId==session.SourceAppUserModelId){Index=i;break;}
-            if(session==null||!Core.C.Media){Clear();return;}
+            if(!Core.C.Media){Clear();return;}
+            if(session==null){if(++misses>1)Clear();return;}
+            misses=0;
             var play=session.GetPlaybackInfo();var controls=play.Controls;
             Next=controls.IsNextEnabled;Prev=controls.IsPreviousEnabled;Seek=controls.IsPlaybackPositionEnabled;
             Toggle=controls.IsPlayPauseToggleEnabled||controls.IsPauseEnabled||controls.IsPlayEnabled;
@@ -89,7 +92,7 @@ static class Music {
                 Title=meta.Title;Artist=meta.Artist;Source=src;
                 await ReadArt(meta.Thumbnail);
             }
-        }catch(Exception e){Core.Error(e);manager=null;Clear();}
+        }catch(Exception e){Core.Error(e);manager=null;if(++misses>1)Clear();}
         finally{busy=false;if(previous!=Title+Artist+Source+Count+Next+Prev+Toggle)Core.MediaChanged();}
     }
     public static void Cycle(){if(Count<2)return;manual=true;Index=(Index+1)%Count;Refresh();}
