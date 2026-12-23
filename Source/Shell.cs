@@ -113,7 +113,7 @@ static partial class Shell {
         }
         finally {CloseHandle(h);}
     }
-    public static List<TaskItem> Windows(Func<string,bool> accept=null){
+    public static List<TaskItem> Windows(Func<string,bool> accept=null,bool resolveKeys=true){
         var items=new List<TaskItem>();
         EnumWindows(delegate(IntPtr h,IntPtr arg){
             if(!IsWindowVisible(h))return true;
@@ -126,7 +126,7 @@ static partial class Shell {
             if(new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd"}.Contains(c.ToString()))return true;
             string id;string path=Exe(pid,out id);
             if(path.EndsWith("ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))path="";
-            string key=AppCatalog.WindowKey(path,id);
+            string key=resolveKeys?AppCatalog.WindowKey(path,id):path;
             items.Add(new TaskItem{H=h,Pid=pid,Title=title.ToString(),Path=path,AppId=id,Key=string.IsNullOrEmpty(key)?"#"+h:key.ToLowerInvariant()});
             return true;
         },IntPtr.Zero);

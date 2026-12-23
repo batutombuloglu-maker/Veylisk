@@ -43,7 +43,6 @@ class Surface:Window {
     public Surface(string title,bool noFocus=true,bool top=true){
         Title="Veylisk · "+title;
         Closed+=delegate{Handle=IntPtr.Zero;};
-        Resources[typeof(Slider)]=SliderStyle;
         passive=noFocus;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
         AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;Topmost=top;
         ShowActivated=!noFocus;FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");
@@ -129,7 +128,9 @@ class Surface:Window {
         var view=changing=new Transition{Path=outline,Fill=pane.Background,Shine=glint.Background,
             Stroke=new Pen(glint.BorderBrush,1),IsHitTestVisible=false};
         Frame.Children.Insert(0,view);
-        pane.Visibility=glint.Visibility=Visibility.Hidden;Body.Clip=outline;
+        pane.Visibility=glint.Visibility=Visibility.Hidden;
+        // When collapsing, the new content already fits the final bounds.
+        if(fromW<w||fromH<h)Body.Clip=outline;
         var motion=new RectAnimation(from,to,Displays.Duration(ms)){
             EasingFunction=new QuarticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop};
         Timeline.SetDesiredFrameRate(motion,Displays.MotionRate);
@@ -196,15 +197,15 @@ class Surface:Window {
     protected static Border Tile(UIElement child,double w=double.NaN,double h=double.NaN,double r=16){
         return new Border{Background=mist,Child=child,Width=w,Height=h,CornerRadius=new CornerRadius(r),Padding=new Thickness(12,6,12,6),Margin=new Thickness(4)};
     }
-    static Style ScrollStyle=(Style)XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ScrollViewer'>
+    private static readonly Lazy<Style> ScrollStyle=new Lazy<Style>(()=>(Style)XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ScrollViewer'>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollViewer'>
       <Grid><ScrollContentPresenter x:Name='PART_ScrollContentPresenter' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' Margin='0,0,9,0'/>
         <ScrollBar Name='PART_VerticalScrollBar' HorizontalAlignment='Right' Width='6' Maximum='{TemplateBinding ScrollableHeight}' ViewportSize='{TemplateBinding ViewportHeight}' Value='{TemplateBinding VerticalOffset}' Visibility='{TemplateBinding ComputedVerticalScrollBarVisibility}'>
         <ScrollBar.Template><ControlTemplate TargetType='ScrollBar'><Track Name='PART_Track' IsDirectionReversed='True' Orientation='Vertical'>
           <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'><Border CornerRadius='3' Background='#779DACC3'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
         </Track></ControlTemplate></ScrollBar.Template></ScrollBar>
-      </Grid></ControlTemplate></Setter.Value></Setter></Style>");
-    static Style SliderStyle=(Style)XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Slider'>
+      </Grid></ControlTemplate></Setter.Value></Setter></Style>"));
+    protected static readonly Lazy<Style> SliderStyle=new Lazy<Style>(()=>(Style)XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Slider'>
         <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Slider'>
         <Grid Height='22' Background='Transparent'>
         <Border Height='4' CornerRadius='2' Background='#477F95AF'/>
@@ -212,17 +213,17 @@ class Surface:Window {
         <Track.DecreaseRepeatButton><RepeatButton Command='Slider.DecreaseLarge'><RepeatButton.Template><ControlTemplate TargetType='RepeatButton'><Border Background='#89DBD5' Height='4' CornerRadius='2'/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
         <Track.Thumb><Thumb Width='13'><Thumb.Template><ControlTemplate TargetType='Thumb'><Border Height='13' Background='#FFF5FBFF' CornerRadius='7' BorderThickness='1' BorderBrush='#AF93ABBD'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
         <Track.IncreaseRepeatButton><RepeatButton Command='Slider.IncreaseLarge' Opacity='0'/></Track.IncreaseRepeatButton>
-        </Track></Grid></ControlTemplate></Setter.Value></Setter></Style>");
-    static ControlTemplate template=(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'>
+        </Track></Grid></ControlTemplate></Setter.Value></Setter></Style>"));
+    private static readonly Lazy<ControlTemplate> template=new Lazy<ControlTemplate>(()=>(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'>
     <Border Name='fill' Background='{TemplateBinding Background}' CornerRadius='11' Padding='{TemplateBinding Padding}'>
     <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border>
     <ControlTemplate.Triggers>
     <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='fill' Property='Background' Value='#337DBEDE'/></Trigger>
     <Trigger Property='IsPressed' Value='True'><Setter TargetName='fill' Property='Opacity' Value='0.58'/></Trigger>
     <Trigger Property='IsEnabled' Value='False'><Setter TargetName='fill' Property='Opacity' Value='0.38'/></Trigger>
-    </ControlTemplate.Triggers></ControlTemplate>");
+    </ControlTemplate.Triggers></ControlTemplate>"));
     protected static Button Btn(object content,string tip,Action click,double w=38,double h=36,bool fill=false){
-        var b=new Button{Width=w,Height=h,Content=content,ToolTip=tip,Background=fill?mist:Brushes.Transparent,Cursor=Cursors.Hand,Template=template,Foreground=ink,FontSize=13};
+        var b=new Button{Width=w,Height=h,Content=content,ToolTip=tip,Background=fill?mist:Brushes.Transparent,Cursor=Cursors.Hand,Template=template.Value,Foreground=ink,FontSize=13};
         if(click!=null)b.Click+=delegate{click();};
         return b;
     }
@@ -232,18 +233,18 @@ class Surface:Window {
     protected static MenuItem Item(string text,Action click){
         var i=new MenuItem{Header=text,Padding=new Thickness(9,5,9,5)};i.Click+=delegate{click();};return i;
     }
-    static ControlTemplate popupMenu=(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContextMenu'>
+    private static readonly Lazy<ControlTemplate> popupMenu=new Lazy<ControlTemplate>(()=>(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContextMenu'>
       <Border CornerRadius='15' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' Padding='6'>
-        <ItemsPresenter/></Border></ControlTemplate>");
-    static ControlTemplate popupItem=(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='MenuItem'>
+        <ItemsPresenter/></Border></ControlTemplate>"));
+    private static readonly Lazy<ControlTemplate> popupItem=new Lazy<ControlTemplate>(()=>(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='MenuItem'>
       <Border Name='t' CornerRadius='9' Background='Transparent' Padding='14,8'><ContentPresenter ContentSource='Header'/></Border>
-      <ControlTemplate.Triggers><Trigger Property='IsHighlighted' Value='True'><Setter TargetName='t' Property='Background' Value='#427CB3D6'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
+      <ControlTemplate.Triggers><Trigger Property='IsHighlighted' Value='True'><Setter TargetName='t' Property='Background' Value='#427CB3D6'/></Trigger></ControlTemplate.Triggers></ControlTemplate>"));
     protected static ContextMenu Menu(params MenuItem[] items){
         var m=new ContextMenu{Foreground=ink,FontSize=13,Background=B(C.Theme==4?"#FCF5F8FF":"#FC162136"),BorderBrush=B("#5A90A8C7"),Padding=new Thickness(5)};
-        m.Template=popupMenu;
+        m.Template=popupMenu.Value;
         foreach(var i in items)if(i!=null){
             i.Foreground=ink;
-            if(!i.HasItems)i.Template=popupItem;
+            if(!i.HasItems)i.Template=popupItem.Value;
             else foreach(var sub in i.Items)if(sub is MenuItem)((MenuItem)sub).Foreground=SystemColors.MenuTextBrush;
             m.Items.Add(i);
         }
@@ -257,7 +258,7 @@ class Surface:Window {
         return new Border{Width=side,Height=side,CornerRadius=new CornerRadius(round),Background=mist,Child=G(glyph,Math.Max(12,side*.43))};
     }
     protected static ScrollViewer Scroll(UIElement el){
-        var view=new ScrollViewer{Style=ScrollStyle,Content=el,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        var view=new ScrollViewer{Style=ScrollStyle.Value,Content=el,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         new PrecisionScroll(view);
         return view;
     }

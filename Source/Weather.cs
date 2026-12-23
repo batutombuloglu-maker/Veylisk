@@ -31,12 +31,17 @@ static class Forecast {
         // The legacy Framework host otherwise requests older TLS defaults.
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var req=(HttpWebRequest)WebRequest.Create(url);req.Timeout=9500;req.ReadWriteTimeout=9500;
-        req.AllowAutoRedirect=false;req.UserAgent="Veylisk/0.14";req.AutomaticDecompression=DecompressionMethods.GZip;
+        req.AllowAutoRedirect=false;req.UserAgent="Veylisk/0.16";req.AutomaticDecompression=DecompressionMethods.GZip;
         using(var resp=(HttpWebResponse)req.GetResponse())
         using(var reader=new StreamReader(resp.GetResponseStream(),Encoding.UTF8)){
-            var buf=new char[131072];int n=reader.ReadBlock(buf,0,buf.Length);
-            if(n==buf.Length||resp.StatusCode!=HttpStatusCode.OK)throw new InvalidDataException();
-            return new JavaScriptSerializer().Deserialize<T>(new string(buf,0,n));
+            if(resp.StatusCode!=HttpStatusCode.OK)throw new InvalidDataException();
+            var buf=new char[4096];var json=new StringBuilder(4096);
+            int count;
+            while((count=reader.Read(buf,0,buf.Length))>0){
+                if(json.Length+count>=131072)throw new InvalidDataException();
+                json.Append(buf,0,count);
+            }
+            return new JavaScriptSerializer().Deserialize<T>(json.ToString());
         }
     }
     internal static Place[] Search(string district){
@@ -146,13 +151,18 @@ partial class Island {
     }
     internal bool HasDetails {get{return forecast!=null&&forecast.current.apparent_temperature.HasValue&&forecast.hourly.uv_index!=null&&forecast.minutely_15!=null;}}
     internal bool HasAir {get{return forecast!=null&&forecast.current.european_aqi.HasValue;}}
+    bool NeedsWeather(){
+        var age=DateTime.UtcNow-forecastAt;
+        return forecast==null||age<TimeSpan.Zero||age>=TimeSpan.FromMinutes(15)||forecastAt.AddHours(3).Date!=Forecast.Now.Date
+            ||weatherKey!=Forecast.Key(C.Latitude,C.Longitude);
+    }
     async void FetchWeather(){
         if(fetching||string.IsNullOrEmpty(C.WeatherLocation)||Core.Quitting)return;
         var key=Forecast.Key(C.Latitude,C.Longitude);fetching=true;weatherError="";
         try{
             var result=await Task.Run(()=>Forecast.Get(key));
-            if(key==Forecast.Key(C.Latitude,C.Longitude)){forecast=result;weatherKey=key;forecastAt=DateTime.UtcNow;hourStart=-1;retryAt=DateTime.MinValue;RainCheck();}
-        }catch{weatherError=L("Tahmin alınamadı. Bağlantını kontrol et.","Forecast unavailable. Check your connection.");retryAt=DateTime.UtcNow.AddMinutes(2);}
+            if(!Core.Quitting&&!string.IsNullOrEmpty(C.WeatherLocation)&&key==Forecast.Key(C.Latitude,C.Longitude)){forecast=result;weatherKey=key;forecastAt=DateTime.UtcNow;hourStart=-1;retryAt=DateTime.MinValue;RainCheck();}
+        }catch{if(key!=Forecast.Key(C.Latitude,C.Longitude))return;weatherError=L("Tahmin alınamadı. Bağlantını kontrol et.","Forecast unavailable. Check your connection.");retryAt=DateTime.UtcNow.AddMinutes(2);}
         finally{fetching=false;if(!Core.Quitting&&Expanded&&Page==14&&!choosing)Rebuild(false);}
     }
     async void Lookup(TextBox field,StackPanel results){
@@ -173,7 +183,7 @@ partial class Island {
     }
     void Choose(Forecast.Place p){
         C.WeatherLocation=p.Label;C.Latitude=p.latitude;C.Longitude=p.longitude;Core.Save();
-        choosing=false;weatherError="";hourStart=-1;forecast=null;Rebuild(false);
+        choosing=false;weatherError="";retryAt=DateTime.MinValue;hourStart=-1;forecast=null;Rebuild(false);
     }
     static string Deg(double v){return Math.Round(v).ToString("0")+"°";}
     UIElement WeatherPage(){
@@ -198,7 +208,7 @@ partial class Island {
                 Space(1,12),Row(area,Space(10),Btn(L("Ara","Search"),"Enter",delegate{Lookup(field,results);},82,36,true)),Space(1,9),ScrollHeight(results,176)));
         }else{
             if(weatherKey!=Forecast.Key(C.Latitude,C.Longitude))forecast=null;
-            if(!fetching&&(weatherError==""||DateTime.UtcNow>=retryAt)&&(forecast==null||DateTime.UtcNow-forecastAt>TimeSpan.FromMinutes(15)||forecastAt.AddHours(3).Date!=Forecast.Now.Date))FetchWeather();
+            if(!fetching&&DateTime.UtcNow>=retryAt&&NeedsWeather())FetchWeather();
             var place=T(C.WeatherLocation,17,1,true);place.Width=310;place.ToolTip=C.WeatherLocation;
             var reload=Glyph("\uE72C",L("Yenile","Refresh"),delegate{FetchWeather();Rebuild(false);},34,32);
             reload.IsEnabled=!fetching;

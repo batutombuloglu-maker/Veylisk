@@ -21,6 +21,14 @@ The top panel expands for media controls, quick settings, a calendar and notific
 
 Designed for **Windows x64** with **.NET Framework 4.8**. The optional web panels require the Microsoft Edge WebView2 Runtime. Windows can restrict radio, brightness and power controls depending on drivers and permissions.
 
+## Weather at a glance
+
+<p align="center"><img src="docs/images/rotation-media.png" width="244" alt="A sample YouTube track beside the clock and battery"> &nbsp; <img src="docs/images/rotation-weather.png" width="244" alt="The same capsule showing 18 degrees Celsius and partly cloudy skies"></p>
+
+Pick a district in the weather panel. Every nine seconds the left side of the capsule alternates between the current track and local conditions. When playback stops, the date takes the track’s place. The clock and battery stay put. Click the weather summary to open the forecast.
+
+Turn this off under **Settings → Capsule → Rotate weather every 9s**. With a saved location, the compact view shares the forecast panel’s 15-minute refresh cycle. The examples above use sample data.
+
 ## Pin an app to Start or the dock
 
 Open **Start → All apps**, or type a name. Select **Start** to put an app on your Start page and **Dock** to keep it at the edge of the screen. A check mark shows where the app is pinned. Select it again to remove the pin. After the first 12 pins, use the arrows under the grid to change pages.

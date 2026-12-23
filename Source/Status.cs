@@ -65,9 +65,9 @@ partial class Dock {
     }
     void InitStatus(){
         checkAudio=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(280)};
-        checkAudio.Tick+=delegate{UpdateVolume();};
+        checkAudio.Tick+=delegate{PollVolume();};
         IsVisibleChanged+=delegate{
-            if(IsVisible){UpdateVolume();UpdateConnection();checkAudio.Start();}
+            if(IsVisible){PollVolume();UpdateConnection();checkAudio.Start();}
             else checkAudio.Stop();
         };
         Closed+=delegate{checkAudio.Stop();};
@@ -83,7 +83,11 @@ partial class Dock {
             Sound.Wheel(e.Delta);UpdateVolume();e.Handled=true;
         };
         speaker.MouseRightButtonUp+=delegate{Sound.Change(-1,false,true);UpdateVolume();};
-        lastLevel=-2;UpdateVolume();return speaker;
+        lastLevel=-2;PollVolume();return speaker;
+    }
+    void PollVolume(){
+        if(Core.Testing){UpdateVolume();return;}
+        Sound.Poll(delegate(int n){if(speakerIcon!=null)DisplayVolume(n,Sound.Muted);});
     }
     void UpdateVolume(){
         if(speaker==null||speakerIcon==null)return;

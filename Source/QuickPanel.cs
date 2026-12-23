@@ -282,7 +282,7 @@ partial class Island {
         await MixerRows(v);
     }
     Slider Level(int value,int min){
-        return new Slider{Width=309,Maximum=100,Minimum=min,Value=Math.Max(min,value),IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center};
+        return new Slider{Style=SliderStyle.Value,Width=309,Maximum=100,Minimum=min,Value=Math.Max(min,value),IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center};
     }
     int brightnessRequest;
     readonly System.Threading.SemaphoreSlim lightLock=new System.Threading.SemaphoreSlim(1,1);

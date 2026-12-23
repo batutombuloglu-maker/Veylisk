@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.15.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.16.0.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public string PreferredDisplay="";
@@ -23,6 +23,7 @@ public class Config : DisplayOptions {
     public bool English=true;
     public bool Clock12,Native,MicKey;
     public bool RainAlerts,WatchDownloads;
+    public bool CompactWeather=true;
     public bool PrivateAlerts=true;
     public int ClipboardHours=24;
     public int ScrollSpeed=1;
@@ -79,6 +80,7 @@ static class Core {
     public static List<Widget> Widgets=new List<Widget>();
     static Forms.NotifyIcon tray;
     public static bool Testing,Quitting,Game;
+    internal static long FirstUiMs;
     static string error="";
     public static void Error(Exception e){
         try{string msg=e.GetType().Name+" "+e.StackTrace.Split('\n')[0];if(error==msg)return;error=msg;
@@ -97,13 +99,13 @@ static class Core {
     public static void Save(){
         try{
             Displays.Remember(C);
-            C.Revision=15;string tmp=Settings+".tmp";
+            C.Revision=16;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
     }
     public static void Toast(string s){if(Top!=null)Top.Toast(s);}
-    public static void MediaChanged(){if(Top!=null){if(!Top.Expanded||Top.Page==0)Top.Rebuild(false);Bar.MediaUpdated();foreach(var w in Widgets)w.Refresh();}}
+    public static void MediaChanged(){if(Top!=null){if(!Top.Expanded)Top.UpdateCompact();else if(Top.Page==0)Top.Rebuild(false);Bar.MediaUpdated();foreach(var w in Widgets)w.Refresh();}}
     public static void OpenSettings(){
         AppCatalog.Warm();
         if(Pref==null){Pref=new Preferences();Pref.Closed+=delegate{Pref=null;};Pref.Show();}
@@ -217,13 +219,14 @@ static class Core {
         if(tick%2==1){
             Stats.Update(Testing||tick%30==9||Game||Widgets.Count>0||Bar.IsVisible||Top.Expanded&&(Top.Page==4||Top.Page==5));
             if(!Game&&Top.IsVisible&&!Top.Expanded){
-                int volume=Sound.Change();
-                if(volume!=-1&&lastVolume!=-1&&volume!=lastVolume)Toast(Sound.Loud(volume));
-                lastVolume=volume;
+                Sound.Poll(delegate(int volume){
+                    if(!Game&&Top.IsVisible&&!Top.Expanded&&lastVolume!=-1&&volume!=lastVolume)Toast(Sound.Loud(volume));
+                    lastVolume=volume;
+                });
             }else lastVolume=-1;
             if(lastLow!=Low){lastLow=Low;Top.Paint();Bar.Paint();}
-            if(C.Media&&(!Game||C.Game==2))Music.Refresh();
-            if(Bar.IsVisible)Bar.Scan();
+            if(C.Media&&(Top.IsVisible||Bar.IsVisible||Widgets.Any(w=>w.IsVisible))&&(!Game||C.Game==2))Music.Refresh();
+            if(Bar.IsVisible)Bar.PollTasks();
         }
         AlertHub.Pump();Consumption.Tick();Top.Tick();if(Bar.IsVisible)Bar.Tick();
         foreach(var w in Widgets)if(w.IsVisible){w.ReturnToDesktop();w.Refresh();}
@@ -265,7 +268,7 @@ static class Core {
                 try{File.Copy(Settings,Settings+".invalid-"+DateTime.UtcNow.Ticks);}catch{return;}
             }
             if(!Testing)Displays.Connect(C);
-            Recovery.Prime();Recovery.EndWarm();
+            Recovery.Prime();
             RunDesktop(args,chatTest);
         }
     }
@@ -281,9 +284,14 @@ static class Core {
                     Top=new Island();
                     if(chatTest){Top.Show();Checks.RunChat();return;}
                     Bar=new Dock();
-                    Top.Show();
+                    Stats.ReadPower();
+                    Top.Tick();Top.Show();
                     if(!Testing){
-                        Recovery.Listen();
+                        Bar.SetAvailable(!C.NoDock&&IdleTime()<180);
+                        using(var me=Process.GetCurrentProcess())FirstUiMs=(long)(DateTime.UtcNow-me.StartTime.ToUniversalTime()).TotalMilliseconds;
+                    }
+                    if(!Testing){
+                        Recovery.Listen();Recovery.Sync();
                         SystemEvents.SessionSwitch+=OnSessionSwitch;
                         tray=new Forms.NotifyIcon{Text="Veylisk",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Binary),Visible=true};
                         tray.DoubleClick+=delegate{OpenSettings();};UpdateTray();
@@ -291,7 +299,6 @@ static class Core {
                         Shell.RegisterHotKey(Top.Handle,100,0x4003,73);
                         if(!Shell.RegisterHotKey(Top.Handle,101,ExitModifiers,ExitKey))Toast(L("Çıkış kısayolu kullanımda","Exit shortcut in use"));
                         Hotkeys();
-                        Recovery.Sync();
                     }
                     foreach(var data in C.Widgets.ToArray())ShowWidget(data);
                     if(Testing)Tick();else app.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(Tick));
@@ -299,7 +306,7 @@ static class Core {
                     if(Testing)AppCatalog.Warm();
                     else{
                         if(!C.NoDock){
-                            if(C.AutoHide)app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(Bar.PrepareFirstReveal));
+                            if(C.AutoHide)app.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(Bar.PrepareFirstReveal));
                             else AppCatalog.Warm();
                         }
                         Updates.Start();AlertHub.SyncDownloads();Connections.Changed();

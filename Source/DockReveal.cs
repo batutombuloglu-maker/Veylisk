@@ -50,7 +50,8 @@ partial class Dock {
     internal async void PrepareFirstReveal(){
         try{
             if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null)return;
-            await AppCatalog.Refresh();
+            if(C.Pins.Any(AppCatalog.IsApp))await AppCatalog.Refresh();
+            else AppCatalog.Warm();
             if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null)return;
             await Dispatcher.InvokeAsync(new Action(delegate{
                 if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null||IsVisible)return;
@@ -59,7 +60,7 @@ partial class Dock {
                     new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
                     Frame.Measure(new Size(Width,Height));
                 }catch(Exception ex){Core.Error(ex);}
-            }),DispatcherPriority.ContextIdle);
+            }),DispatcherPriority.Background);
         }catch(Exception ex){Core.Error(ex);}
     }
     public void RefreshMonitor(){monitor=Core.Monitor.Bounds;AdjustPolling(false);}
@@ -121,7 +122,7 @@ partial class Dock {
             AppCatalog.Warm();
             if(track==null)Scan();
             else Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,new Action(delegate{
-                if(generation==token&&raised&&IsVisible&&!Core.Quitting)Scan();
+                if(generation==token&&raised&&IsVisible&&!Core.Quitting)PollTasks();
             }));
             Position(false);
             slide.SetValue(axis,from);Frame.Opacity=alpha;

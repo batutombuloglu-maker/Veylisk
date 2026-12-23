@@ -17,9 +17,14 @@ static partial class Shell {
         var clean=Flat(track);
         return clean.Length>=3&&Flat(caption).Contains(clean);
     }
-    static readonly string[] Providers={"YouTube","Instagram","TikTok","Spotify","SoundCloud","Twitch","Netflix","Vimeo"};
+    static readonly string[] Providers={"YouTube","TikTok","Spotify","SoundCloud","Twitch","Netflix","Vimeo"};
     static readonly string[] Browsers={"chrome","msedge","firefox","brave","opera","vivaldi","zen","librewolf","arc","msedgewebview2","waterfox","floorp"};
-    static readonly Regex Brand=new Regex(@"(?:^|[-–—|•·]\s*|\(\d+\)\s*)(YouTube|Instagram|TikTok|Spotify|SoundCloud|Twitch|Netflix|Vimeo)(?: Music)?(?=$|\s*[-–—|•·:])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static readonly Regex Brand=new Regex(@"(?:^|[-–—|•·]\s*|\(\d+\)\s*)(YouTube|TikTok|Spotify|SoundCloud|Twitch|Netflix|Vimeo)(?: Music)?(?=$|\s*[-–—|•·:])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    // A browser can expose several services under the same app identifier.
+    internal static bool IgnoredMedia(string source){
+        return !string.IsNullOrEmpty(source)&&source.IndexOf("instagram",StringComparison.OrdinalIgnoreCase)>=0;
+    }
+    static readonly Regex IgnoredTab=new Regex(@"(?:^|[-–—|•·]\s*|\(\d+\)\s*)Instagram(?:\s*[-–—|•·]\s*(?:Mozilla Firefox|Google Chrome|Microsoft Edge|Brave|Zen Browser|Opera|Browser))?\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     static bool Tube(string caption){return Identify("",caption)=="YouTube";}
     public static bool SameVideo(IntPtr h,string title){
         if(h==IntPtr.Zero||!IsWindowVisible(h)||IsIconic(h))return false;
@@ -27,6 +32,7 @@ static partial class Shell {
         return TitleMatches(s.ToString(),title)&&(!Music.YouTube||Tube(s.ToString()));
     }
     internal static string Identify(string source,string caption){
+        if(IgnoredMedia(source)||IgnoredTab.IsMatch(caption??""))return "";
         if(Spotify.Source(source))return "Spotify";
         if(!string.IsNullOrEmpty(source))foreach(var name in Providers)
             if(source.IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0)return name;
@@ -50,9 +56,9 @@ static partial class Shell {
         provider=app;
         int high=0;TaskItem selected=null;bool conflict=false,ambiguous=false;
         string clean=Flat(title);
-        if(clean.Length<3)return null;
+        if(clean.Length<3||IgnoredMedia(source))return null;
         foreach(var item in list){
-            if(!Flat(item.Title).Contains(clean))continue;
+            if(!Flat(item.Title).Contains(clean)||IgnoredTab.IsMatch(item.Title))continue;
             string proc=(System.IO.Path.GetFileNameWithoutExtension(item.Path)??"").ToLowerInvariant();
             bool web=Browsers.Contains(proc);
             bool exact=!string.IsNullOrEmpty(item.AppId)&&string.Equals(item.AppId,source,StringComparison.OrdinalIgnoreCase);
@@ -73,11 +79,26 @@ static partial class Shell {
         if(conflict)provider=app;
         return ambiguous?null:selected;
     }
-    public static IntPtr VideoWindow(string title,string source,bool video,out bool youtube,out string provider){
-        provider=Identify(source,"");youtube=false;
+    internal static TaskItem[] MediaCandidates(string title){
         string clean=Flat(title);
-        if(clean.Length<3||Spotify.Source(source))return IntPtr.Zero;
-        var candidates=Windows(caption=>Flat(caption).Contains(clean)).ToArray();
+        return clean.Length<3?new TaskItem[0]:Windows(caption=>Flat(caption).Contains(clean),false).ToArray();
+    }
+    internal static bool ExcludedTrack(TaskItem[] candidates,string source,string title){
+        if(Spotify.Source(source))return false;
+        if(IgnoredMedia(source)||IgnoredTab.IsMatch(title??""))return true;
+        string browser=BrowserFor(source);
+        bool ignored=false;
+        foreach(var item in candidates){
+            if(browser!=""&&!string.Equals(System.IO.Path.GetFileNameWithoutExtension(item.Path),browser,StringComparison.OrdinalIgnoreCase)
+                &&!string.Equals(item.AppId,source,StringComparison.OrdinalIgnoreCase))continue;
+            if(IgnoredTab.IsMatch(item.Title))ignored=true;
+            else if(Identify("",item.Title)!="")return false;
+        }
+        return ignored;
+    }
+    public static IntPtr VideoWindow(TaskItem[] candidates,string title,string source,bool video,out bool youtube,out string provider){
+        provider=Identify(source,"");youtube=false;
+        if(Spotify.Source(source))return IntPtr.Zero;
         var match=MatchPlayer(candidates,source,title,video,GetForegroundWindow(),out provider);
         youtube=provider=="YouTube";
         if(match==null||IsIconic(match.H))return IntPtr.Zero;

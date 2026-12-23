@@ -18,6 +18,7 @@ The first command builds the portable executable. The second rebuilds it and emb
 | First launch | [Core](../Source/Core.cs), [Preferences](../Source/Preferences.cs) | A new profile defaults to English. Loading a saved language takes precedence. |
 | Edge reveal | [DockReveal](../Source/DockReveal.cs), [WorkArea](../Source/WorkArea.cs) | Auto-hide overlays the desktop. Fixed mode can reserve work area. |
 | Recovery | [Recovery](../Source/Recovery.cs) | A helper monitors the app while the Windows taskbar is hidden. |
+| Compact view | [Compact](../Source/Compact.cs), [Weather](../Source/Weather.cs) | Rotate the left cell on a monotonic clock. Reuse forecast data and keep the clock and battery positions independent of the title. |
 | Audio | [Mixer](../Source/Mixer.cs) | Apply volume changes to the selected session IDs. |
 | Power | [PowerHistory](../Source/PowerHistory.cs) | Sample discharge at minute intervals and group samples into 20-minute chart bars. |
 | Data minimization | [Notices](../Source/Notices.cs), [ClipView](../Source/ClipView.cs) | Bound notification memory, load small previews on demand and avoid a second clipboard archive. |

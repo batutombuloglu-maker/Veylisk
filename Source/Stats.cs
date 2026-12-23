@@ -2,6 +2,7 @@ using System;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using Forms=System.Windows.Forms;
 namespace Liquid {
@@ -49,20 +50,38 @@ static class Stats {
         }
         var mem=new Mem{size=64};if(GlobalMemoryStatusEx(ref mem))Ram=mem.load+"%";
         ReadPower();
-        if(!full)return;
+        if(full)RefreshNetwork();
+    }
+    static bool sampling;
+    sealed class Reading {
+        public string disk;
+        public int connection;
+        public long received,sent;
+    }
+    static async void RefreshNetwork(){
+        if(sampling)return;
+        sampling=true;
         try{
-            var d=new System.IO.DriveInfo(Environment.SystemDirectory.Substring(0,1));
-            Disk=(1.0-d.TotalFreeSpace/(double)d.TotalSize).ToString("0%");
-            var net=NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.NetworkInterfaceType!=NetworkInterfaceType.Loopback&&n.OperationalStatus==OperationalStatus.Up).ToList();
-            var links=net.Where(n=>n.GetIPProperties().GatewayAddresses.Count>0).ToList();
-            Online=links.Count>0;
-            Connection=links.Any(n=>n.NetworkInterfaceType==NetworkInterfaceType.Wireless80211)?2:
-                links.Any(n=>n.NetworkInterfaceType==NetworkInterfaceType.Ethernet||n.NetworkInterfaceType==NetworkInterfaceType.GigabitEthernet)?1:Online?3:0;
-            long r=0,t=0;foreach(var n in net){var x=n.GetIPStatistics();r+=x.BytesReceived;t+=x.BytesSent;}
+            var sample=await Task.Run(()=>ReadNetwork());
+            if(Core.Quitting||sample==null)return;
+            Disk=sample.disk;Connection=sample.connection;Online=Connection!=0;
+            long r=sample.received,t=sample.sent;
             var now=DateTime.UtcNow;double seconds=(now-at).TotalSeconds;
             if(rx>=0&&seconds>0){Down=Rate((r-rx)/seconds);Up=Rate((t-tx)/seconds);}
             rx=r;tx=t;at=now;
-        }catch{}
+        }catch(Exception e){Core.Error(e);}finally{sampling=false;}
+    }
+    static Reading ReadNetwork(){
+        try{
+            var d=new System.IO.DriveInfo(Environment.SystemDirectory.Substring(0,1));
+            string disk=(1.0-d.TotalFreeSpace/(double)d.TotalSize).ToString("0%");
+            var net=NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.NetworkInterfaceType!=NetworkInterfaceType.Loopback&&n.OperationalStatus==OperationalStatus.Up).ToList();
+            var links=net.Where(n=>n.GetIPProperties().GatewayAddresses.Count>0).ToList();
+            int link=links.Any(n=>n.NetworkInterfaceType==NetworkInterfaceType.Wireless80211)?2:
+                links.Any(n=>n.NetworkInterfaceType==NetworkInterfaceType.Ethernet||n.NetworkInterfaceType==NetworkInterfaceType.GigabitEthernet)?1:links.Count>0?3:0;
+            long r=0,t=0;foreach(var n in net){var x=n.GetIPStatistics();r+=x.BytesReceived;t+=x.BytesSent;}
+            return new Reading{disk=disk,connection=link,received=r,sent=t};
+        }catch{return null;}
     }
 }
 static class Sound {
@@ -77,7 +96,31 @@ static class Sound {
         void A();void B();void C();void D();void Set(float v,ref Guid id);void E();void Read(out float v);
         void F();void G();void H();void I();void Mute(bool v,ref Guid id);void Muted(out bool v);
     }
+    struct VolumeReading { public int level; public bool off,silent; }
+    static int revision;
+    static bool polling;
+    static int Apply(VolumeReading v,bool mic){
+        if(v.level>=0){
+            if(mic)MicMuted=v.off;
+            else{Muted=v.off;Zero=v.silent;}
+        }
+        return v.level;
+    }
+    // The periodic endpoint query must not delay input or override a more recent click.
+    internal static async void Poll(Action<int> callback){
+        if(polling||Core.Quitting)return;
+        polling=true;
+        int ticket=revision;
+        try{
+            var v=await Task.Run(()=>Read(-1,false,false));
+            if(ticket==revision&&!Core.Quitting&&v.level>=0)callback(Apply(v,false));
+        }catch(Exception ex){Core.Error(ex);}finally{polling=false;}
+    }
     public static int Change(int value=-1,bool mic=false,bool mute=false){
+        if(!mic)revision++;
+        return Apply(Read(value,mic,mute),mic);
+    }
+    static VolumeReading Read(int value,bool mic,bool mute){
         IEnum e=null;IDev d=null;IVol v=null;
         try{
             e=(IEnum)new Enumerator();e.Get(mic?1:0,1,out d);
@@ -85,8 +128,9 @@ static class Sound {
             bool off;v.Muted(out off);
             if(mute){off=!off;v.Mute(off,ref z);}
             if(value>=0){v.Set(Math.Min(100,value)/100f,ref z);if(off)v.Mute(false,ref z);off=false;}
-            float now;v.Read(out now);if(!mic){Muted=off;Zero=now<.001f;}else MicMuted=off;return off?0:(int)Math.Round(now*100);
-        }catch{return -1;}
+            float now;v.Read(out now);
+            return new VolumeReading{off=off,silent=now<.001f,level=off?0:(int)Math.Round(now*100)};
+        }catch{return new VolumeReading{level=-1};}
         finally{if(v!=null)Marshal.ReleaseComObject(v);if(d!=null)Marshal.ReleaseComObject(d);if(e!=null)Marshal.ReleaseComObject(e);}
     }
     static readonly WheelSteps volumeSteps=new WheelSteps();

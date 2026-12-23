@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.16.0 · Weather in the compact capsule
+
+The compact view alternates between media or the date and a cached local forecast. The clock and battery stay in place. Instagram is excluded from provider matching. The dock prepares earlier, and routine audio, network and window checks run in the background.
+
+[Release notes](docs/releases/v0.16.0.md) · [Source tag](../../tree/v0.16.0)
+
 ## 0.15.1 · Faster first reveal
 
 After startup, the auto-hidden dock prepares its layout once during idle time. Each app’s shortcut menu is built when you right-click it. This reduces the work triggered by the first trip to the screen edge. A verified 0.15.0 installation can now be restored from Settings after an upgrade.

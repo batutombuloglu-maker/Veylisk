@@ -89,11 +89,13 @@ static class Music {
         try{
             if(manager==null)manager=await Wait(Manager.RequestAsync());
             if(Core.Quitting||Core.Testing&&Checks.PreviewOnly)return;
-            var list=manager==null?null:manager.GetSessions();
-            if(list==null){Clear();return;}
+            var all=manager==null?null:manager.GetSessions();
+            if(all==null){Clear();return;}
+            var list=all.Where(s=>s!=null&&!Shell.IgnoredMedia(s.SourceAppUserModelId)).ToList();
             Count=list.Count;
             if(Index>=Count||Count<2){Index=0;manual=false;}
             session=Count==0?null:manual?list[Index]:manager.GetCurrentSession()??list[0];
+            if(session!=null&&Shell.IgnoredMedia(session.SourceAppUserModelId))session=list[0];
             if(Count>1){
                 if(!manual&&DateTime.UtcNow<preferUntil){
                     var requested=list.FirstOrDefault(s=>Spotify.Source(s.SourceAppUserModelId)&&IsPlaying(s));
@@ -101,6 +103,45 @@ static class Music {
                 }
                 if(!manual&&!IsPlaying(session))session=list.FirstOrDefault(IsPlaying)??session;
             }
+            if(session==null||!Core.C.Media){Clear();return;}
+            // Resolve titles away from the dispatcher. Only inspect another playing
+            // session if Windows selected an excluded tab, or two tabs share a host.
+            var selected=session;
+            var meta=await Wait(selected.TryGetMediaPropertiesAsync());
+            if(Core.Quitting||session!=selected||Core.Testing&&Checks.PreviewOnly)return;
+            if(meta==null){Clear();return;}
+            string src=selected.SourceAppUserModelId??"";
+            string mediaTitle=meta.Title??"";
+            var candidates=Spotify.Source(src)?new TaskItem[0]:await Task.Run(()=>Shell.MediaCandidates(mediaTitle));
+            if(Core.Quitting||session!=selected||Core.Testing&&Checks.PreviewOnly)return;
+            bool excluded=Shell.ExcludedTrack(candidates,src,meta.Title);
+            if(Count>1&&(excluded||!manual&&!Spotify.Source(src))){
+                string label;
+                Shell.MatchPlayer(candidates,src,meta.Title,true,Shell.GetForegroundWindow(),out label);
+                if(excluded||label==""){
+                    // A foreground tab can have the same source ID as the player.
+                    // Require a matching title before preferring another session.
+                    foreach(var other in list){
+                        if(other==selected||!IsPlaying(other))continue;
+                        string otherSource=other.SourceAppUserModelId??"";
+                        if(!excluded&&otherSource!=src)continue;
+                        var alt=await Wait(other.TryGetMediaPropertiesAsync());
+                        if(Core.Quitting||session!=selected||Core.Testing&&Checks.PreviewOnly)return;
+                        if(alt==null)continue;
+                        string otherTitle=alt.Title??"";
+                        var alternate=await Task.Run(()=>Shell.MediaCandidates(otherTitle));
+                        if(Core.Quitting||session!=selected||Core.Testing&&Checks.PreviewOnly)return;
+                        if(Shell.ExcludedTrack(alternate,otherSource,otherTitle))continue;
+                        string service;
+                        Shell.MatchPlayer(alternate,otherSource,otherTitle,true,Shell.GetForegroundWindow(),out service);
+                        bool remembered=Source==otherSource&&Provider=="YouTube"&&otherTitle==Title&&DateTime.UtcNow-matched<TimeSpan.FromSeconds(45);
+                        if(!excluded&&service!="YouTube"&&!remembered)continue;
+                        session=other;meta=alt;candidates=alternate;src=otherSource;
+                        manual=false;excluded=false;break;
+                    }
+                }
+            }
+            if(excluded){Clear();return;}
             if(!manual&&session!=null){
                 int sameApp=-1;
                 for(int i=0;i<Count;i++){
@@ -125,18 +166,12 @@ static class Music {
             Duration=Math.Max(0,time.EndTime.TotalSeconds);
             Position=time.Position.TotalSeconds;stamp=time.LastUpdatedTime.UtcDateTime;
             if(stamp.Year<2000)stamp=DateTime.UtcNow;
-            var meta=await Wait(current.TryGetMediaPropertiesAsync());
-            if(Core.Quitting||current!=session)return;
-            string src=current.SourceAppUserModelId??"";
-            if(!Core.C.Media){Clear();return;}
-            if(Core.Testing&&Checks.PreviewOnly)return;
-            if(meta==null){Clear();return;}
             if((meta.Title??"")!=Title||(meta.Artist??"")!=Artist||Source!=src){
                 Title=meta.Title??"";Artist=meta.Artist??"";Source=src;
                 await ReadArt(meta.Thumbnail,current);
                 if(Core.Quitting||current!=session)return;
             }
-            Video=Shell.VideoWindow(Title,Source,play.PlaybackType==Windows.Media.MediaPlaybackType.Video,out YouTube,out Provider);
+            Video=Shell.VideoWindow(candidates,Title,Source,play.PlaybackType==Windows.Media.MediaPlaybackType.Video,out YouTube,out Provider);
             ProviderHistory();
             if(!Core.C.LiveVideo)Video=IntPtr.Zero;
         }catch(Exception e){Core.Error(e);manager=null;if(++misses>1)Clear();}
@@ -161,43 +196,58 @@ class Wave:FrameworkElement {
     double phase,amp;
     readonly Pen track=new Pen(Surface.B("#638996AC"),3);
     Pen fill;
-    static readonly double[] sine=Enumerable.Range(0,512).Select(i=>Math.Sin(i*.235)).ToArray();
-    static readonly double[] cosine=Enumerable.Range(0,512).Select(i=>Math.Cos(i*.235)).ToArray();
+    // A fixed stroke scrolls under a reusable clip. No per-frame path allocation.
+    static readonly StreamGeometry stroke=Stroke();
+    readonly RectangleGeometry played=new RectangleGeometry();
+    readonly MatrixTransform motion=new MatrixTransform();
+    static StreamGeometry Stroke(){
+        var shape=new StreamGeometry();
+        using(var c=shape.Open()){
+            c.BeginFigure(new Point(0,0),false,false);
+            for(int i=1;i<=1100;i+=2)c.LineTo(new Point(i,3.6*Math.Sin(i*.235)),true,false);
+        }
+        shape.Freeze();return shape;
+    }
     public Wave(){
         Height=22;ToolTip=Core.L("Dekoratif dalga • Konuma atla","Decorative wave • Seek");
         MouseLeftButtonDown+=delegate{if(Music.Seek&&Music.Duration>0)CaptureMouse();};
         MouseMove+=delegate{if(IsMouseCaptured)InvalidateVisual();};
         MouseLeftButtonUp+=delegate{if(IsMouseCaptured){double target=Fraction();ReleaseMouseCapture();Music.Control(2,target*Music.Duration);}};
         IsVisibleChanged+=delegate{Update();};
-        Unloaded+=delegate{CompositionTarget.Rendering-=Frame;};
+        Unloaded+=delegate{Listen(false);};
     }
     double Fraction(){return Math.Min(1,Math.Max(0,System.Windows.Input.Mouse.GetPosition(this).X/ActualWidth));}
+    bool listening;
+    void Listen(bool active){
+        if(active==listening)return;
+        listening=active;
+        if(active)CompositionTarget.Rendering+=Frame;else CompositionTarget.Rendering-=Frame;
+    }
     public void Update(){
-        CompositionTarget.Rendering-=Frame;
-        if(IsVisible&&!Core.C.Reduced&&(Music.Playing||amp>.1))CompositionTarget.Rendering+=Frame;
-        InvalidateVisual();
+        Listen(IsVisible&&!Core.C.Reduced&&(Music.Playing||amp>.1));
+        if(!listening)InvalidateVisual();
     }
     double last;
     void Frame(object sender,EventArgs e){
         double now=((RenderingEventArgs)e).RenderingTime.TotalSeconds;
         if(now-last<.85/Displays.Rate)return;
         double dt=Math.Min(.1,now-last);last=now;phase=now*5; amp=Music.Playing?3.6:amp*Math.Exp(-10*dt);
-        if(amp<.1)CompositionTarget.Rendering-=Frame;
+        if(amp<.1)Listen(false);
         InvalidateVisual();
     }
     protected override void OnRender(DrawingContext dc){
         double w=ActualWidth;double x=IsMouseCaptured?Fraction()*w:Music.Duration>0?w*Music.Current/Music.Duration:0;
         dc.DrawRectangle(Brushes.Transparent,null,new Rect(RenderSize));
         dc.DrawLine(track,new Point(Math.Min(w,x+5),11),new Point(w,11));
-        double sin=Math.Sin(phase)*amp,cos=Math.Cos(phase)*amp;
-        var g=new StreamGeometry();
-        using(var c=g.Open()){
-            c.BeginFigure(new Point(0,11),false,false);
-            for(int i=1;i<=x&&i<sine.Length;i+=2)c.LineTo(new Point(i,11+sine[i]*cos-cosine[i]*sin),true,false);
-        }
+        played.Rect=new Rect(0,0,Math.Max(0,x),22);
+        motion.Matrix=new Matrix(1,0,0,Math.Max(.001,amp/3.6),(phase%(2*Math.PI)-2*Math.PI)/.235,11);
         var color=Music.Hue??Surface.B("#7CE7D5");
         if(fill==null||fill.Brush!=color)fill=new Pen(color,3){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};
-        g.Freeze();dc.DrawGeometry(null,fill,g);
+        if(amp<.1)dc.DrawLine(fill,new Point(0,11),new Point(x,11));
+        else{
+            dc.PushClip(played);dc.PushTransform(motion);
+            dc.DrawGeometry(null,fill,stroke);dc.Pop();dc.Pop();
+        }
         if(Music.Duration>0)dc.DrawRoundedRectangle(Core.C.Theme==4?Brushes.Black:Brushes.White,null,new Rect(x-2,4,4,14),2,2);
     }
 }

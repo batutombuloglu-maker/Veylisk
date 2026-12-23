@@ -270,6 +270,8 @@ class Launcher:Surface {
             }));
         };
         lock(iconJobs){
+            // Skip rows scrolled out of view before the shell could supply an icon.
+            while(iconJobs.Count>=22)iconJobs.Dequeue();
             iconJobs.Enqueue(job);
             if(readingIcons)return;
             readingIcons=true;

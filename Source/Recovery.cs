@@ -33,17 +33,18 @@ static class Recovery {
     // At sign-in Explorer can create Shell_TrayWnd after the app has started.
     static void WaitForShell(){
         if(retry!=null)return;
-        retry=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(110)};
+        retry=new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input){Interval=TimeSpan.FromMilliseconds(30)};
         retry.Tick+=delegate{
             if(Core.Quitting||!Core.C.Replace||Core.C.NoDock||target!=null){StopRetry();return;}
-            if(++attempts==160)retry.Interval=TimeSpan.FromMilliseconds(450);
-            if(attempts>265){StopRetry();Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;}
+            if(++attempts==65)retry.Interval=TimeSpan.FromMilliseconds(110);
+            if(attempts==160)retry.Interval=TimeSpan.FromMilliseconds(450);
+            if(attempts>275){StopRetry();EndWarm();Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;}
             if(Visible)Sync();
         };
         retry.Start();
     }
     public static void Prime(){
-        if(Core.Testing||!Core.C.Replace||Core.C.NoDock||Active)return;
+        if(Core.Testing||!Core.C.Replace||Core.C.NoDock||Active){EndWarm();return;}
         try{if(Visible)Start();}catch(Exception e){Core.Error(e);Restore();}
     }
     static IntPtr observed,subscription;
@@ -103,7 +104,7 @@ static class Recovery {
         if(!Core.C.Replace||Core.C.NoDock||target!=Core.Monitor.DeviceName){
             WorkArea.Release();Restore();
         }
-        if(!Core.C.Replace||Core.C.NoDock){StopRetry();return;}
+        if(!Core.C.Replace||Core.C.NoDock){StopRetry();EndWarm();return;}
         if(!Active&&!Visible){WaitForShell();return;}
         StopRetry();
         if(!Active&&!Start()){
@@ -118,7 +119,7 @@ static class Recovery {
         };settle.Start();
     }
     public static void Disable(){
-        StopRetry();Core.C.Replace=false;WorkArea.Release();Restore();Core.Save();
+        StopRetry();EndWarm();Core.C.Replace=false;WorkArea.Release();Restore();Core.Save();
         if(Core.Bar!=null)Core.Bar.Position(false);
     }
     static EventWaitHandle prepared;
@@ -126,7 +127,9 @@ static class Recovery {
     // The helper may load in parallel with profile validation. It cannot hide
     // anything. Start still requires the chosen monitor and an explicit handshake.
     internal static void Warm(){
-        if(Core.Testing||Active||prepared!=null)return;
+        if(Core.Testing||Active)return;
+        if(prepared!=null&&helper!=null&&!helper.HasExited)return;
+        EndWarm();
         try{
             token=Guid.NewGuid().ToString("N");
             prepared=new EventWaitHandle(false,EventResetMode.ManualReset,@"Local\LiquidReady"+token);
@@ -183,8 +186,18 @@ static class Recovery {
             using(var ready=EventWaitHandle.OpenExisting(@"Local\LiquidReady"+a[2])){
                 if(!string.Equals(parent.MainModule.FileName,Core.Binary,StringComparison.OrdinalIgnoreCase))return;
                 ready.Set();
-                while(!parent.WaitForExit(1500)&&Active){
-                    if(!File.ReadAllText(marker).StartsWith(a[2]))return;
+                ready.Dispose();
+                // Until Explorer exists the parent owns the readiness handle.
+                // Keep one standby helper, then watch only our own recovery marker.
+                while(!parent.WaitForExit(1500)){
+                    if(!Active){
+                        EventWaitHandle pending;
+                        if(EventWaitHandle.TryOpenExisting(@"Local\LiquidReady"+a[2],out pending)){
+                            pending.Dispose();continue;
+                        }
+                        if(!Active)return;
+                    }
+                    if(!File.ReadAllText(marker).StartsWith(a[2]+" ",StringComparison.Ordinal))return;
                 }
             }
         }catch{}

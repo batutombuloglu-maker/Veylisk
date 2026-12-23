@@ -35,22 +35,44 @@ partial class Dock:Surface {
         if(!C.AutoHide||Core.Testing)Scan();
     }
     Button mediaArtwork;
-    bool hasToggle;
+    bool hasToggle,mediaDirty;
     public void MediaUpdated(){
-        if(!IsVisible){signature=null;return;}
+        if(!IsVisible){mediaDirty=true;return;}
         bool active=C.Media&&Music.Source!="";
         if(active!=(mediaArtwork!=null)||active&&hasToggle!=Music.Toggle){Build();return;}
         if(!active)return;
         mediaArtwork.Content=Art(Music.Cover,30);mediaArtwork.ToolTip=Music.Title;
         Tick();
     }
+    bool scanning;
+    int scanVersion;
+    public async void PollTasks(){
+        if(scanning||Core.Quitting||!IsVisible)return;
+        scanning=true;
+        int snapshot=scanVersion;
+        try{
+            var items=await System.Threading.Tasks.Task.Run(()=>Shell.Windows(null,false));
+            if(snapshot!=scanVersion||Core.Quitting||!IsVisible)return;
+            foreach(var item in items){
+                var key=AppCatalog.WindowKey(item.Path,item.AppId);
+                item.Key=string.IsNullOrEmpty(key)?"#"+item.H:key.ToLowerInvariant();
+            }
+            ApplyTasks(items,false);
+        }catch(Exception ex){Core.Error(ex);}finally{scanning=false;}
+    }
     public void Scan(){Scan(false);}
     public void Scan(bool force){
-        var next=Shell.Windows();var fg=Shell.GetForegroundWindow();
+        scanVersion++;ApplyTasks(Shell.Windows(),force);
+    }
+    void ApplyTasks(List<TaskItem> next,bool force){
+        var fg=Shell.GetForegroundWindow();
         string id=string.Join("|",next.OrderBy(x=>x.H.ToInt64()).Select(x=>x.H+x.Key));
         tasks=next;
         if(force||id!=signature||track==null){signature=id;front=fg;Build();}
-        else if(fg!=front){front=fg;foreach(var update in indicators)update();}
+        else{
+            if(fg!=front){front=fg;foreach(var update in indicators)update();}
+            if(mediaDirty&&IsVisible){mediaDirty=false;MediaUpdated();}
+        }
     }
     public void Pin(string path){
         if(!AppCatalog.CanPin(path))return;
@@ -120,12 +142,15 @@ partial class Dock:Surface {
     }
     void Divide(){Push(new Border{Background=B("#4F9CAEC6"),Margin=vertical?new Thickness(10,5,10,5):new Thickness(5,10,5,10),Height=vertical?1:24,MaxHeight=vertical?1:24,MaxWidth=vertical?24:1},11);}
     public void Build(){
-        HidePreview();media=null;mediaArtwork=null;
+        HidePreview();media=null;mediaArtwork=null;mediaDirty=false;
         Body.Children.Clear();indicators.Clear();buttons.Clear();length=23;
         track=new StackPanel{Orientation=vertical?Orientation.Vertical:Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         var logo=new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,0H10V10H0Z M12,0H22V10H12Z M0,12H10V22H0Z M12,12H22V22H12Z"),Fill=ink};
         var start=Btn(logo,L("Başlat","Start"),Core.Launch,43,42);
-        start.ContextMenu=Menu(Item(L("Ayarlar","Settings"),Core.OpenSettings),Item(L("Masaüstünü göster","Show desktop"),delegate{Shell.Keys(91,68);}),Item(L("Çıkış","Exit"),Core.Quit));
+        start.ContextMenu=new ContextMenu();
+        start.ContextMenuOpening+=delegate{
+            start.ContextMenu=Menu(Item(L("Ayarlar","Settings"),Core.OpenSettings),Item(L("Masaüstünü göster","Show desktop"),delegate{Shell.Keys(91,68);}),Item(L("Çıkış","Exit"),Core.Quit));
+        };
         section=0;Push(start,43);
         var keys=tasks.Select(x=>x.Key).Distinct().ToList();
         order.RemoveAll(k=>!keys.Contains(k));foreach(var k in keys)if(!order.Contains(k))order.Add(k);

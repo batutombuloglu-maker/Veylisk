@@ -14,7 +14,7 @@ The application uses `%LOCALAPPDATA%\LiquidIsland` for compatibility. A profile 
 
 Web panels load the providers’ sites using WebView2. Cookies and sessions may persist after the panel closes. Sign out on shared machines. The Bitwarden panel has its own browser profile. Never paste a password into an issue or test report.
 
-Weather search sends the requested district to Open-Meteo geocoding. The forecast and air quality services receive selected coordinates rounded to three decimals. Enabling rain alerts allows periodic checks while the panel is hidden. An optional GitHub update check looks up the latest release for the configured public repository. It does not install code automatically.
+Weather search sends the requested district to Open-Meteo geocoding. The forecast and air quality services receive selected coordinates rounded to three decimals. With a saved location, weather rotation is on by default. The visible compact capsule can refresh weather about every 15 minutes. Each nine-second switch reads the local cache. Turn off **Settings → Capsule → Rotate weather every 9s** to stop these compact-view requests. Rain alerts have their own switch and can also trigger periodic checks while the weather panel is closed. An optional GitHub update check looks up the latest release for the configured public repository. It does not install code automatically.
 
 ## Return to Windows
 

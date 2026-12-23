@@ -16,6 +16,19 @@ static class ShellImages {
     static extern int SHCreateItemFromParsingName(string name,IntPtr context,ref Guid iid,[MarshalAs(UnmanagedType.Interface)]out Factory factory);
     [DllImport("gdi32.dll")]static extern bool DeleteObject(IntPtr bitmap);
     static Dictionary<string,ImageSource> images=new Dictionary<string,ImageSource>(StringComparer.OrdinalIgnoreCase);
+    static readonly LinkedList<string> recent=new LinkedList<string>();
+    static void Trim(int count){
+        while(recent.Count>count){
+            images.Remove(recent.Last.Value);recent.RemoveLast();
+        }
+    }
+    static void Remember(string name,ImageSource icon){
+        if(icon==null||!icon.IsFrozen)return;
+        lock(images){
+            if(images.ContainsKey(name))return;
+            images[name]=icon;recent.AddFirst(name);Trim(64);
+        }
+    }
     const string apps=@"shell:AppsFolder\";
     public static string Package(string path){
         if(AppCatalog.IsApp(path))return path.Substring(AppCatalog.Prefix.Length);
@@ -38,23 +51,32 @@ static class ShellImages {
         return null;
     }
     internal static void Prune(){
-        lock(images)if(images.Count>64)images.Clear();
+        lock(images)Trim(24);
         Shell.PruneIcons();
     }
     public static void Prepare(string key){
         if(!AppCatalog.IsApp(key))return;
         lock(images)if(images.ContainsKey(key))return;
         var bitmap=Read(key);
-        if(bitmap!=null&&bitmap.IsFrozen)lock(images)if(images.Count<96)images[key]=bitmap;
+        Remember(key,bitmap);
     }
     public static ImageSource Cached(string name){
         ImageSource icon;
-        lock(images)return images.TryGetValue(name,out icon)?icon:null;
+        lock(images){
+            if(!images.TryGetValue(name,out icon))return null;
+            // Preserve the stored casing of the key in the eviction queue.
+            for(var p=recent.First;p!=null;p=p.Next){
+                if(!string.Equals(p.Value,name,StringComparison.OrdinalIgnoreCase))continue;
+                if(p!=recent.First){recent.Remove(p);recent.AddFirst(p);}
+                break;
+            }
+            return icon;
+        }
     }
     public static ImageSource Load(string name,bool background=false){
         if(string.IsNullOrEmpty(name))return null;
-        ImageSource icon;
-        lock(images)if(images.TryGetValue(name,out icon))return icon;
+        var icon=Cached(name);
+        if(icon!=null)return icon;
         if(AppCatalog.IsApp(name)){
             var row=AppCatalog.Find(name);
             if(row==null)return null;
@@ -65,14 +87,7 @@ static class ShellImages {
         if(icon==null&&name=="mspaint.exe")icon=Read(System.IO.Path.Combine(Environment.SystemDirectory,name));
         if(icon==null&&(Shell.Local(name)||name.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)))icon=Read(name);
         if(icon==null&&!background&&Shell.Local(name))icon=Shell.Icon(name);
-        if(icon!=null&&icon.IsFrozen)lock(images){
-            if(images.Count>=96){
-                var batch=new List<string>();
-                foreach(var key in images.Keys){batch.Add(key);if(batch.Count==24)break;}
-                foreach(var key in batch)images.Remove(key);
-            }
-            images[name]=icon;
-        }
+        Remember(name,icon);
         return icon;
     }
     static ImageSource Read(string name){

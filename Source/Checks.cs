@@ -33,8 +33,8 @@ static class Checks {
         Displays.Activate(config,"B",2);
         Verify("Display B saved",config.Width==208&&config.Theme==9&&config.AutoHide&&config.HiddenSections.Contains(3));
         Displays.Connect(Core.C);
-        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.16.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
-        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.16.0\"}")==new Version("0.16.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
+        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.17.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
+        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.17.0\"}")==new Version("0.17.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
         string temp=Path.Combine(Core.Dir,"update-checks");
         Directory.CreateDirectory(temp);
         string current=Path.Combine(temp,"current.txt"),prior=Path.Combine(temp,"old.txt"),copy=Path.Combine(temp,"saved.txt");
@@ -45,29 +45,36 @@ static class Checks {
         Verify("Rollback rejects unexpected file",blocked&&File.ReadAllText(current)=="new");
         Rollback.Replace(current,prior,expected,backup,copy);
         Verify("Rollback swap",File.ReadAllText(current)=="old"&&File.ReadAllText(copy)=="new");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.16.0-win-x64.zip"),"package name test");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.17.0-beta-win-x64.zip"),"ignore");
-        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.16.0"));
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.17.0-win-x64.zip"),"package name test");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.18.0-beta-win-x64.zip"),"ignore");
+        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.17.0"));
         string site;
         var items=new[]{
             new TaskItem{H=(IntPtr)10,Title="Deneme 2026 - YouTube – Google Chrome",Path="chrome.exe"},
-            new TaskItem{H=(IntPtr)11,Title="Deneme 2026 • Instagram — Mozilla Firefox",Path="firefox.exe"}};
+            new TaskItem{H=(IntPtr)11,Title="Deneme 2026 • TikTok — Mozilla Firefox",Path="firefox.exe"}};
         var hit=Shell.MatchPlayer(items,"firefox.exe","Deneme 2026",true,(IntPtr)10,out site);
-        Verify("Browser identity beats foreground",hit==items[1]&&site=="Instagram");
+        Verify("Browser identity beats foreground",hit==items[1]&&site=="TikTok");
         hit=Shell.MatchPlayer(items,"opaque","Deneme 2026",true,IntPtr.Zero,out site);
         Verify("Ambiguity falls back",hit==null&&site=="");
         hit=Shell.MatchPlayer(items,"chrome.exe","Deneme 2026",true,(IntPtr)11,out site);
+        var ignored=new TaskItem{H=(IntPtr)12,Title="Deneme 2026 • Instagram — Google Chrome",Path="chrome.exe"};
+        var both=new[]{ignored,items[0]};
+        var match=Shell.MatchPlayer(both,"chrome.exe","Deneme 2026",true,ignored.H,out site);
+        Verify("YouTube wins over Instagram in same browser",match==items[0]&&site=="YouTube"&&!Shell.ExcludedTrack(both,"chrome.exe","Deneme 2026"));
+        Verify("Instagram excluded",Shell.ExcludedTrack(new[]{ignored},"chrome.exe","Deneme 2026")&&Shell.IgnoredMedia("Instagram.exe")&&Shell.Identify("browser","Instagram tutorial - YouTube")=="YouTube");
         Verify("Chrome provider",hit==items[0]&&site=="YouTube"&&Shell.Identify("browser","(1) TikTok | Web")=="TikTok");
+        Verify("A Spotify title is not a browser tab",!Shell.ExcludedTrack(new TaskItem[0],"Spotify.exe","Instagram"));
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.15.1");
+        Log("Veylisk 0.16.0");
         PerformanceReleaseChecks();
         Verify("Spotify navigation",ChatWindow.CanNavigate("open.spotify.com","https://accounts.spotify.com/")&&!ChatWindow.CanNavigate("open.spotify.com","https://open.spotify.com.invalid/"));
-        Verify("Media providers",Shell.Identify("browser","Example - YouTube - Mozilla Firefox")=="YouTube"&&Shell.Identify("browser","Example • Instagram - Browser")=="Instagram"&&Shell.Identify("TikTok.exe","")=="TikTok"&&Shell.Identify("Spotify.exe","")=="Spotify"&&Shell.Identify("browser","")=="");
+        Verify("Media providers",Shell.Identify("browser","Example - YouTube - Mozilla Firefox")=="YouTube"&&Shell.Identify("browser","Example • Instagram - Browser")==""&&Shell.Identify("TikTok.exe","")=="TikTok"&&Shell.Identify("Spotify.exe","")=="Spotify"&&Shell.Identify("browser","")=="");
         PreviewOnly=true;Music.Clear();Core.Top.Collapse();
         await Task.Delay(320);Render(Core.Top,"idle");
+        Verify("Nine-second weather rotation, fixed clock and battery, fallback",Core.Top.TestRotation(name=>Render(Core.Top,name)));
         bool mute=Sound.Muted,zero=Sound.Zero;Sound.Zero=false;
-        foreach(var provider in new[]{"YouTube","Instagram","TikTok","Spotify"}){
+        foreach(var provider in new[]{"YouTube","TikTok","Spotify"}){
             Music.Playing=true;Music.Title="Kıyıda";Music.Artist="Örnek";Music.Provider=provider;Music.Source="Sample";Sound.Muted=false;
             Core.Top.Rebuild(false);Render(Core.Top,"mini-"+provider);
         }
@@ -235,6 +242,7 @@ static class Checks {
             await Task.Delay(1430);
             var c=Core.C;
             report.AppendLine("Hide request from process start ms="+Recovery.HiddenMs);
+            report.AppendLine("First UI startup ms="+Core.FirstUiMs);
             report.AppendLine("WinKey installed="+StartKey.Installed);
             report.AppendLine("AutoHide="+c.AutoHide+" Guard="+Recovery.Active+" NativeVisible="+Recovery.Visible+" ScreenHeight="+b.Height);
             test=new Window{Title="Veylisk • Window size test",ShowActivated=false,ShowInTaskbar=false,
