@@ -8,6 +8,8 @@ public class Reminder {
     public string Text;
     public long Due;
     public bool Done;
+    public long CalendarUtc;
+    internal DateTime LocalTime {get{return new DateTime(Due>0?Due:CalendarUtc,DateTimeKind.Utc).ToLocalTime();}}
 }
 partial class Island {
     TextBox draft;
@@ -25,10 +27,10 @@ partial class Island {
         foreach(var task in C.Tasks.OrderBy(t=>t.Done).ThenBy(t=>t.Due==0?long.MaxValue:t.Due)){
             var item=task;
             var check=Glyph(item.Done?"\uE73E":"\uE739",L("Tamamla / Geri al","Toggle done"),delegate{item.Done=!item.Done;item.Due=0;Core.Save();Rebuild();});
-            var desc=T(item.Text,14,item.Done?.52:1,true);desc.ToolTip=item.Text;desc.Width=226;
-            var delay=T(item.Due==0?"":new DateTime(item.Due,DateTimeKind.Utc).ToLocalTime().ToString("HH:mm"),12,.8);
-            delay.Width=51;
-            var row=Row(check,desc,delay,Glyph("\uE916",L("5 dk sonra anımsat","Remind in 5 min"),delegate{item.Done=false;item.Due=DateTime.UtcNow.AddMinutes(5).Ticks;Core.Save();Rebuild();},30),
+            var desc=T(item.Text,14,item.Done?.52:1,true);desc.ToolTip=item.Text;desc.Width=176;
+            var delay=T(item.Due==0?"":item.LocalTime.ToString("d MMM  HH:mm",Core.Culture),12,.8);
+            delay.Width=101;
+            var row=Row(check,desc,delay,Glyph("\uE916",L("5 dk sonra anımsat","Remind in 5 min"),delegate{item.Done=false;item.Due=DateTime.UtcNow.AddMinutes(5).Ticks;if(item.CalendarUtc!=0)item.CalendarUtc=item.Due;Core.Save();Rebuild();},30),
                 Glyph("\uE711",L("Sil","Delete"),delegate{C.Tasks.Remove(item);Core.Save();Rebuild();},30));
             rows.Children.Add(Tile(row,404,46,14));
         }
@@ -44,18 +46,22 @@ partial class Island {
         C.Tasks.Add(new Reminder{Text=draft.Text.Trim(),Due=minutes==0?0:DateTime.UtcNow.AddMinutes(minutes).Ticks});saved="";Core.Save();Rebuild();
     }
     void Alerts(){
-        if(Core.Game||!IsVisible)return;
-        var next=C.Tasks.FirstOrDefault(t=>!t.Done&&t.Due!=0&&t.Due<=DateTime.UtcNow.Ticks);
+        if(Core.Game||!IsVisible||AlertHub.Locked)return;
+        var next=C.Tasks.Where(t=>!t.Done&&t.Due!=0&&t.Due<=DateTime.UtcNow.Ticks).OrderBy(t=>t.Due).FirstOrDefault();
         if(next==null)return;
-        next.Due=0;Core.Save();if(!Core.Testing)System.Media.SystemSounds.Asterisk.Play();
-        if(!Expanded)Toast(next.Text);
-        else {
-            var toast=Tile(T(next.Text,14,1,true),Math.Min(375,Width-34),43,18);
+        var time=next.LocalTime.ToString("HH:mm",Core.Culture);
+        next.Due=0;Core.Save();
+        AlertHub.Add("reminder",L("Hatırlatma","Reminder")+"  ·  "+time,next.Text,true);
+        if(!Core.Testing&&!AlertHub.Quiet)System.Media.SystemSounds.Asterisk.Play();
+        if(Expanded&&!AlertHub.Quiet&&Page!=4&&reminderEditor==null){
+            double w=Math.Min(375,Width-34);
+            var label=T(C.PrivateAlerts?L("Hatırlatma","Reminder")+"  ·  "+time:next.Text,14,1,true);label.MaxWidth=w-30;
+            var toast=Tile(label,w,43,18);
             toast.VerticalAlignment=VerticalAlignment.Bottom;
             toast.Background=B(C.Theme==4?"#FFFDFDFD":"#FF173551");
             Body.Children.Add(toast);Later(3200,delegate{Body.Children.Remove(toast);});
-            if(Page==7)Later(3250,delegate{if(Page==7&&Expanded)Rebuild();});
         }
+        if(Expanded&&(Page==7||Page==2))Later(3250,delegate{if((Page==7||Page==2)&&Expanded&&reminderEditor==null)Rebuild(false);});
     }
 }
 }

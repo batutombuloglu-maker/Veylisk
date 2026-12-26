@@ -33,8 +33,8 @@ static class Checks {
         Displays.Activate(config,"B",2);
         Verify("Display B saved",config.Width==208&&config.Theme==9&&config.AutoHide&&config.HiddenSections.Contains(3));
         Displays.Connect(Core.C);
-        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.18.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
-        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.18.0\"}")==new Version("0.18.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
+        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.19.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
+        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.19.0\"}")==new Version("0.19.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
         string temp=Path.Combine(Core.Dir,"update-checks");
         Directory.CreateDirectory(temp);
         string current=Path.Combine(temp,"current.txt"),prior=Path.Combine(temp,"old.txt"),copy=Path.Combine(temp,"saved.txt");
@@ -45,9 +45,9 @@ static class Checks {
         Verify("Rollback rejects unexpected file",blocked&&File.ReadAllText(current)=="new");
         Rollback.Replace(current,prior,expected,backup,copy);
         Verify("Rollback swap",File.ReadAllText(current)=="old"&&File.ReadAllText(copy)=="new");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.18.0-win-x64.zip"),"package name test");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.19.0-beta-win-x64.zip"),"ignore");
-        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.18.0"));
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.19.0-win-x64.zip"),"package name test");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.20.0-beta-win-x64.zip"),"ignore");
+        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.19.0"));
         string site;
         var items=new[]{
             new TaskItem{H=(IntPtr)10,Title="Deneme 2026 - YouTube – Google Chrome",Path="chrome.exe"},
@@ -66,7 +66,7 @@ static class Checks {
         Verify("A Spotify title is not a browser tab",!Shell.ExcludedTrack(new TaskItem[0],"Spotify.exe","Instagram"));
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.17.0");
+        Log("Veylisk 0.18.0");
         PerformanceReleaseChecks();
         Verify("Spotify navigation",ChatWindow.CanNavigate("open.spotify.com","https://accounts.spotify.com/")&&!ChatWindow.CanNavigate("open.spotify.com","https://open.spotify.com.invalid/"));
         Verify("Media providers",Shell.Identify("browser","Example - YouTube - Mozilla Firefox")=="YouTube"&&Shell.Identify("browser","Example • Instagram - Browser")==""&&Shell.Identify("TikTok.exe","")=="TikTok"&&Shell.Identify("Spotify.exe","")=="Spotify"&&Shell.Identify("browser","")=="");
@@ -107,11 +107,44 @@ static class Checks {
         AlertHub.Add("gmail","Gmail","Design review  ·  Meeting invitation",true);
         AlertHub.Add("whatsapp","WhatsApp","Alex  ·  See you tomorrow!",true);
         Core.Top.Collapse();await Task.Delay(400);Core.Top.Banner(AlertHub.History.First());await Task.Delay(450);Render(Core.Top,"banner");
+        Verify("Unread notifications",AlertHub.Unread);
+        var notices=Core.Bar.TestControl(3);
+        await Task.Delay(290);
+        Verify("Bell panel anchored",notices!=null&&notices.IsVisible&&notices.Box.Bottom<Core.Bar.Box.Top&&!AlertHub.Unread);
+        Render(notices,"notification-center");
+        AlertHub.Remove(AlertHub.History.Last());Verify("Individual dismissal",AlertHub.History.Count==2);
+        AlertHub.Mute();Verify("Local quiet",AlertHub.Quiet);AlertHub.Mute();
+        Core.Bar.TestControl(3);Verify("Bell closes",!Core.Bar.HasFlyout);
         Core.Top.OpenQuick(6);await Task.Delay(400);Render(Core.Top,"alerts");
         AlertHub.Privacy(true);Verify("Privacy purges previews",AlertHub.History.Count==0);
+        Core.Top.Collapse();
         for(int j=0;j<40;j++)AlertHub.Add("test","Test"+j,"secret",true);
         Verify("History bounded and masked",AlertHub.History.Count==32&&AlertHub.History.All(x=>!x.Text.Contains("secret")));
         AlertHub.Clear();
+        long due;
+        var day=DateTime.Today.AddDays(2);
+        Verify("Invalid calendar time",!Island.ReminderTime(day,"25:30",DateTime.UtcNow,out due));
+        Verify("Reject past reminder",!Island.ReminderTime(DateTime.Today.AddDays(-1),"09:00",DateTime.UtcNow,out due));
+        var beforeMotion=Core.C.Reduced;Core.C.Reduced=true;
+        Core.Top.CalendarTest(day);await Task.Delay(150);
+        Verify("Calendar right click, persist, edit and delete",Core.Top.TestReminder(day,name=>Render(Core.Top,name)));
+        Core.C.Reduced=beforeMotion;
+        var sample=new Reminder{Text="Private reminder",Due=DateTime.UtcNow.AddMinutes(-1).Ticks};
+        Core.C.Tasks.Add(sample);
+        AlertHub.Session(true);Core.Top.Tick();
+        Verify("Lock defers reminder",sample.Due>0&&AlertHub.History.Count==0);
+        AlertHub.Session(false);Core.Top.Tick();Core.Top.Tick();
+        Verify("One private reminder",sample.Due==0&&AlertHub.History.Count==1&&AlertHub.History[0].Kind=="reminder"&&!AlertHub.History[0].Text.Contains(sample.Text));
+        var other=new Reminder{Text="Also private",Due=DateTime.UtcNow.AddMinutes(-1).Ticks};
+        Core.C.Tasks.Add(other);Core.Top.Tick();Core.Top.Tick();
+        Verify("Independent masked reminders",other.Due==0&&AlertHub.History.Count==2);
+        Core.C.Tasks.Remove(other);Core.C.Tasks.Remove(sample);Core.Save();AlertHub.Clear();
+        var anchor=new TrayOverflow.Anchor{Center=-700,Edge=900,Gap=12,Screen=new System.Drawing.Rectangle(-1920,0,1920,1080)};
+        Verify("Tray above chevron",anchor.Target(300,150)==new System.Drawing.Point(-850,738));
+        anchor.Side=1;anchor.Edge=-1850;anchor.Center=60;
+        Verify("Left tray clamped",anchor.Target(300,150)==new System.Drawing.Point(-1838,0));
+        anchor.Side=2;anchor.Edge=-60;anchor.Center=1070;
+        Verify("Right tray clamped",anchor.Target(300,150)==new System.Drawing.Point(-372,930));
         var capacity=new BatterySample{FullWh=60,RemainingWh=36};
         Verify("Battery discharge ETA",capacity.Minutes(-12,0)==180&&capacity.Minutes(-12,20)==120&&capacity.Minutes(-12,10)==150);
         Verify("Battery charge ETA",capacity.Minutes(24,80)==30&&capacity.Minutes(24,100)==60);

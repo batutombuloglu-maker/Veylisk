@@ -32,7 +32,7 @@ partial class Dock:Surface {
             var files=e.Data.GetData(DataFormats.FileDrop) as string[];
             if(files!=null)foreach(string f in files)if(Shell.Local(f)&&(f.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)||f.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))&&!C.Pins.Contains(f,StringComparer.OrdinalIgnoreCase))Pin(f);
         };
-        if(!C.AutoHide||Core.Testing)Scan();
+        if(Core.Testing)Scan();else if(!C.AutoHide&&!C.NoDock)Build();
     }
     Button mediaArtwork;
     bool hasToggle,mediaDirty;
@@ -183,7 +183,7 @@ partial class Dock:Surface {
         section=8;hour=T(Core.Clock,vertical?10:13,1,true);date=T(Core.Date,11,.8);
         hour.TextAlignment=date.TextAlignment=TextAlignment.Center;
         Push(Btn(Col(hour,date),L("Takvim","Calendar"),delegate{Core.Top.Open(2,true);}),vertical?45:74);
-        section=9;Push(Glyph("\uEA8F",L("Windows bildirimleri","Windows notifications"),delegate{Shell.Keys(91,(byte)(Environment.OSVersion.Version.Build>=22000?78:65));}),33);
+        section=9;Push(BellButton(),33);
         section=10;Push(Btn(new Border{Width=3,Height=18,CornerRadius=new CornerRadius(2),Background=mist},L("Masaüstünü göster","Show desktop"),delegate{Shell.Keys(91,68);}),14);
         var sorted=track.Children.Cast<FrameworkElement>().OrderBy(e=>C.Sections.IndexOf((int)e.Tag)).ToArray();
         track.Children.Clear();foreach(var e in sorted)track.Children.Add(e);

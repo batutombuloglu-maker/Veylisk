@@ -18,15 +18,35 @@ static class TrayOverflow {
         GetWindowThreadProcessId(h,out id);
         return shell!=0&&id==shell;
     }
-    static bool Visible(){
+    [DllImport("user32")]static extern bool GetWindowRect(IntPtr window,out Shell.Box rect);
+    internal static IntPtr Visible(){
         foreach(var cls in new[]{"TopLevelWindowForOverflowXamlIsland","NotifyIconOverflowWindow"}){
             var window=FindWindowEx(IntPtr.Zero,IntPtr.Zero,cls,null);
-            if(window!=IntPtr.Zero&&Explorer(window)&&IsWindowVisible(window))return true;
+            if(window!=IntPtr.Zero&&IsWindowVisible(window)&&Explorer(window))return window;
         }
-        return false;
+        return IntPtr.Zero;
+    }
+    // All coordinates here are in screen pixels, including negative monitor origins.
+    internal sealed class Anchor {
+        internal int Side,Center,Edge,Gap;
+        internal System.Drawing.Rectangle Screen;
+        internal System.Drawing.Point Target(int width,int height){
+            int x=Side==0?Center-width/2:Side==1?Edge+Gap:Edge-Gap-width;
+            int y=Side==0?Edge-Gap-height:Center-height/2;
+            return new System.Drawing.Point(Math.Max(Screen.Left,Math.Min(x,Screen.Right-width)),
+                Math.Max(Screen.Top,Math.Min(y,Screen.Bottom-height)));
+        }
+        internal bool Align(IntPtr h,bool move){
+            Shell.Box rect;
+            if(h==IntPtr.Zero||!IsWindowVisible(h)||!Explorer(h)||!GetWindowRect(h,out rect)||rect.R<=rect.L||rect.B<=rect.T)return false;
+            var target=Target(rect.R-rect.L,rect.B-rect.T);
+            if(Math.Abs(rect.L-target.X)<=1&&Math.Abs(rect.T-target.Y)<=1)return true;
+            // Preserve size, activation, ownership and Z order. Explorer owns dismissal.
+            return move&&Shell.SetWindowPos(h,IntPtr.Zero,target.X,target.Y,0,0,0x0015|0x4000);
+        }
     }
     // UI Automation on an MTA worker. Never invoke an arbitrary notification icon.
-    internal static bool Open(bool probe){
+    internal static bool Open(bool probe,Anchor anchor=null){
         try{
             var tray=FindWindowEx(IntPtr.Zero,IntPtr.Zero,"Shell_TrayWnd",null);
             if(tray==IntPtr.Zero||!Explorer(tray))return false;
@@ -43,11 +63,22 @@ static class TrayOverflow {
                 if(!el.TryGetCurrentPattern(InvokePattern.Pattern,out pattern))continue;
                 if(probe)return true;
                 if(Core.Quitting)return false;
-                bool before=Visible();
+                var before=Visible();
                 ((InvokePattern)pattern).Invoke();
-                for(int i=0;i<16;i++){
-                    System.Threading.Thread.Sleep(30);
-                    if(Visible()!=before)return true;
+                for(int i=0;i<50;i++){
+                    var now=Visible();
+                    if(before!=IntPtr.Zero&&now==IntPtr.Zero)return true;
+                    if(before==IntPtr.Zero&&now!=IntPtr.Zero){
+                        if(anchor!=null){
+                            // XAML can reapply the old shell placement during its opening animation.
+                            for(int step=0;step<16&&Visible()==now;step++){
+                                anchor.Align(now,true);
+                                System.Threading.Thread.Sleep(15);
+                            }
+                        }
+                        return true;
+                    }
+                    System.Threading.Thread.Sleep(12);
                 }
                 return false;
             }
@@ -58,24 +89,57 @@ static class TrayOverflow {
 partial class Dock {
     DockControl flyout;
     bool openingTray;
-    Button overflow;
+    Button overflow,bell;
+    Border unread;
+    Button BellButton(){
+        var icon=new Grid{Width=23,Height=23};
+        icon.Children.Add(G("\uEA8F",18));
+        unread=new Border{Background=accent,Width=7,Height=7,CornerRadius=new CornerRadius(4),
+            HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top};
+        icon.Children.Add(unread);
+        bell=Btn(icon,L("Bildirimler","Notifications"),delegate{ShowControl(3);});
+        RefreshBell();return bell;
+    }
+    internal void RefreshBell(){
+        if(unread==null)return;
+        bool open=flyout!=null&&flyout.Kind==3;
+        if(open)AlertHub.MarkRead();
+        unread.Visibility=AlertHub.Unread?Visibility.Visible:Visibility.Hidden;
+        if(open)flyout.RefreshAlerts();
+    }
+    IntPtr ownedTray;
+    bool TrayShowing {
+        get{
+            if(ownedTray==IntPtr.Zero)return false;
+            if(TrayOverflow.Visible()==ownedTray)return true;
+            ownedTray=IntPtr.Zero;return false;
+        }
+    }
+    internal TrayOverflow.Anchor TrayPosition(){
+        var pt=overflow.PointToScreen(new Point(overflow.ActualWidth/2,overflow.ActualHeight/2));
+        return new TrayOverflow.Anchor{Screen=Core.Monitor.Bounds,Side=C.Side,Center=(int)Math.Round(C.Side==0?pt.X:pt.Y),
+            Edge=(int)Math.Round((C.Side==0?Box.Top:C.Side==1?Box.Right:Box.Left)*Scale),Gap=(int)Math.Round(8*Scale)};
+    }
     public bool HasFlyout {get{return flyout!=null;}}
     internal void CloseFlyout(){if(flyout!=null)flyout.Close();}
     async void TrayClick(){
         if(openingTray)return;
         CloseFlyout();HidePreview();openingTray=true;
         try{
-            bool ok=await Task.Run(()=>TrayOverflow.Open(Core.Testing));
+            var position=TrayPosition();
+            bool ok=await Task.Run(()=>TrayOverflow.Open(Core.Testing,position));
+            ownedTray=ok&&!Core.Testing?TrayOverflow.Visible():IntPtr.Zero;
             if(!ok&&!Core.Quitting&&IsVisible&&overflow.IsVisible)ShowControl(2);
         }finally{openingTray=false;}
     }
-    Button ControlButton(int kind){return kind==0?speaker:kind==1?batteryButton:overflow;}
+    Button ControlButton(int kind){return kind==0?speaker:kind==1?batteryButton:kind==3?bell:overflow;}
     void ShowControl(int kind){
         bool toggle=flyout!=null&&flyout.Kind==kind;
         CloseFlyout();HidePreview();
         if(toggle||!IsVisible)return;
         var button=ControlButton(kind);
         if(button==null||!button.IsVisible)return;
+        if(kind==3){AlertHub.MarkRead();RefreshBell();}
         var panel=flyout=new DockControl(kind);
         panel.Closed+=delegate{if(flyout==panel)flyout=null;};
         panel.Locate(this,button);
@@ -110,14 +174,16 @@ sealed class DockControl:Surface {
     string signature;
     internal DockControl(int kind):base("Dock controls",false){
         Kind=kind;Density=252;Radius=19;
-        Width=292;Height=kind==0?108:kind==1?200:158;
+        Width=kind==3?364:292;
+        Height=kind==3?Math.Min(393,Core.Bounds.Height-110):kind==0?108:kind==1?200:158;
         rows.HorizontalAlignment=HorizontalAlignment.Center;Body.Children.Add(rows);
-        var label=T(kind==0?L("Ses düzeyi","Volume"):kind==1?L("Pil ve güç","Battery and power"):L("Sistem tepsisi","System tray"),15,1,true);
-        label.Width=169;
+        var label=T(kind==3?L("Bildirimler","Notifications"):kind==0?L("Ses düzeyi","Volume"):kind==1?L("Pil ve güç","Battery and power"):L("Sistem tepsisi","System tray"),15,1,true);
+        label.Width=kind==3?240:169;
         number=T("",14,1,true);number.Foreground=accent;number.Width=52;number.TextAlignment=TextAlignment.Right;
         rows.Children.Add(Row(label,number,Island.Space(7),Glyph("\uE711",L("Kapat","Close"),Close,31,30)));
         rows.Children.Add(Island.Space(1,6));
-        if(kind==0)Audio();
+        if(kind==3)RefreshAlerts();
+        else if(kind==0)Audio();
         else if(kind==1)Power();
         else{
             var note=T(L("Windows gizli simge düğmesini sunmadı.","Windows did not expose its hidden icons button."),13,.82);
@@ -128,6 +194,16 @@ sealed class DockControl:Surface {
         Closed+=delegate{closed=true;};
         Deactivated+=delegate{Dispatcher.BeginInvoke(new Action(delegate{if(!closed&&!IsActive)Close();}));};
         Loaded+=delegate{if(!C.Reduced){Body.Opacity=.62;Animate(Body,OpacityProperty,1,100);}};
+    }
+    internal void RefreshAlerts(){
+        if(Kind!=3||closed)return;
+        number.Text=AlertHub.History.Count.ToString();
+        while(rows.Children.Count>2)rows.Children.RemoveAt(2);
+        rows.Children.Add(NoticeList.Toolbar(330));
+        rows.Children.Add(Island.Space(1,9));
+        var view=Scroll(NoticeList.Cards(316,delegate{Close();}));
+        view.Width=330;view.Height=Math.Max(70,Height-117);
+        rows.Children.Add(view);
     }
     internal void Locate(Dock dock,Button anchor){
         var bounds=Core.Bounds;

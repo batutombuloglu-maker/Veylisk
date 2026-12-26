@@ -12,17 +12,41 @@ namespace Liquid {
 sealed class AlertRecord {
     internal string Kind,Title,Text;
     internal DateTime When=DateTime.Now;
-    internal bool Personal;
+    internal bool Personal,Read;
     internal string Icon {get{switch(Kind){
         case "whatsapp":return "\uE8F2";case "gmail":return "\uE715";case "download":return "\uE896";
         case "power":return "\uEBA0";case "usb":return "\uE88E";case "audio":return "\uE7F6";
-        case "rain":return "\uE753";default:return "\uE7ED";
+        case "reminder":return "\uE916";case "rain":return "\uE753";default:return "\uE7ED";
     }}}
 }
 static class AlertHub {
     internal static readonly List<AlertRecord> History=new List<AlertRecord>();
     static readonly Queue<AlertRecord> pending=new Queue<AlertRecord>();
     static bool locked;
+    internal static bool Locked {get{return locked;}}
+    internal static bool Quiet;
+    internal static bool Unread {get{return History.Any(a=>!a.Read);}}
+    static void Changed(){
+        if(Core.Bar!=null)Core.Bar.RefreshBell();
+        if(Core.Top!=null)Core.Top.ActivityChanged();
+    }
+    internal static void MarkRead(){
+        foreach(var item in History)item.Read=true;
+        pending.Clear();
+        if(Core.Top!=null)Core.Top.HideBanner();
+    }
+    internal static void Mute(){
+        Quiet=!Quiet;pending.Clear();
+        if(Core.Top!=null)Core.Top.HideBanner();
+        Changed();
+    }
+    internal static void Remove(AlertRecord record){
+        History.Remove(record);
+        var keep=pending.Where(x=>x!=record).ToArray();pending.Clear();
+        foreach(var item in keep)pending.Enqueue(item);
+        if(Core.Top!=null)Core.Top.DismissBanner(record);
+        Changed();
+    }
     static int notified=101;
     static FileSystemWatcher watcher;
     static string L(string a,string b){return Core.L(a,b);}
@@ -32,21 +56,21 @@ static class AlertHub {
     internal static void Add(string kind,string title,string text,bool personal=false){
         if(locked||Core.Quitting)return;
         var line=new AlertRecord{Kind=kind,Title=Short(title,72),Text=personal&&Core.C.PrivateAlerts?L("İçerik gizli","Content hidden"):Short(text,180),Personal=personal};
-        if(History.Take(6).Any(e=>e.Kind==kind&&e.Title==line.Title&&e.Text==line.Text&&(line.When-e.When).TotalSeconds<4))return;
+        if(kind!="reminder"&&History.Take(6).Any(e=>e.Kind==kind&&e.Title==line.Title&&e.Text==line.Text&&(line.When-e.When).TotalSeconds<4))return;
         History.Insert(0,line);
         if(History.Count>32)History.RemoveAt(32);
-        if(!Core.Testing){
+        if(!Core.Testing&&!Quiet){
             if(pending.Count==4)pending.Dequeue();
             pending.Enqueue(line);
-            Core.Top.ActivityChanged();Pump();
         }
+        Changed();Pump();
     }
     internal static bool Allowed(string host,string origin){
         Uri uri;
         return (host=="web.whatsapp.com"||host=="mail.google.com")&&ChatWindow.SecureAddress(origin,out uri)&&uri.IdnHost==host;
     }
     internal static void Clear(){
-        History.Clear();pending.Clear();if(Core.Top!=null)Core.Top.HideBanner();
+        History.Clear();pending.Clear();if(Core.Top!=null)Core.Top.HideBanner();Changed();
     }
     internal static void Privacy(bool enabled){
         Core.C.PrivateAlerts=enabled;
@@ -54,11 +78,11 @@ static class AlertHub {
             pending.Clear();History.RemoveAll(item=>item.Personal);
             if(Core.Top!=null)Core.Top.HideBanner();
         }
-        Core.Save();if(Core.Top!=null)Core.Top.ActivityChanged();
+        Core.Save();Changed();
     }
     internal static void Session(bool hidden){
         locked=hidden;
-        if(hidden){Clear();if(Core.Top!=null)Core.Top.HidePrivatePages();}
+        if(hidden){if(Core.Bar!=null)Core.Bar.CloseFlyout();Clear();if(Core.Top!=null)Core.Top.HidePrivatePages();}
     }
     internal static int Threshold(int percent){
         return percent<0?101:percent<=5?5:percent<=10?10:percent<=20?20:101;
@@ -120,6 +144,7 @@ partial class Island {
         banner=item;Rebuild(false);
         bannerEnd=Later(4600,HideBanner);
     }
+    internal void DismissBanner(AlertRecord record){if(banner==record)HideBanner();}
     internal void HideBanner(){
         if(bannerEnd!=null)bannerEnd.Stop();
         if(banner==null)return;
@@ -133,36 +158,78 @@ partial class Island {
         return Btn(content,L("Bildirimleri aç","Open notifications"),delegate{OpenQuick(6);},393,62);
     }
     internal void HidePrivatePages(){
-        if(Expanded&&Page==4&&(quickPage==6||quickPage==7))Collapse();
+        if(Expanded&&(Page==2||Page==7||Page==4&&(quickPage==6||quickPage==7)))Collapse();
     }
     internal void ActivityChanged(){
-        if(Expanded&&Page==4&&quickPage==6&&details!=null&&!details.IsMouseOver)Fetch(false);
+        if(Expanded&&Page==4&&quickPage==6&&details!=null)Fetch(false);
     }
     void ShowAlerts(){
+        AlertHub.MarkRead();
+        if(Core.Bar!=null)Core.Bar.RefreshBell();
         Notice(AlertHub.History.Count+L(" bildirim"," notifications"));
-        var privacy=Btn(Row(G(C.PrivateAlerts?"\uE72E":"\uE785",15),Space(6),T(C.PrivateAlerts?L("Gizlilik açık","Privacy on"):L("Gizlilik kapalı","Privacy off"),13,1,true)),
-            L("Özel bildirim içeriklerini gizle","Hide sensitive notification text"),delegate{AlertHub.Privacy(!C.PrivateAlerts);if(details!=null&&details.IsMouseOver)Fetch(false);},154,34,true);
+        details.Children.Add(NoticeList.Toolbar(428));
+        details.Children.Add(Space(1,9));
+        details.Children.Add(NoticeList.Cards(428,null));
+    }
+    internal void VisitAlert(string kind){
+        if(kind=="power"){Open(5,true);ShowPower();}
+        else if(kind=="rain")Open(14,true);
+        else if(kind=="whatsapp")SelectTab(8);
+        else if(kind=="gmail")SelectTab(12);
+        else if(kind=="audio")OpenQuick(2);
+        else if(kind=="reminder")Open(7,true);
+    }
+}
+// Share the same themed controls in the dock and the top panel.
+abstract class NoticeList:Surface {
+    NoticeList():base("Notifications"){}
+    internal static UIElement Toolbar(double width){
+        var privacy=Btn(Row(G(C.PrivateAlerts?"\uE72E":"\uE785",15),Island.Space(6),
+            T(C.PrivateAlerts?L("Gizlilik açık","Privacy on"):L("Gizlilik kapalı","Privacy off"),12,1,true)),
+            L("Özel içerikleri gizle","Hide private content"),delegate{AlertHub.Privacy(!C.PrivateAlerts);},width-178,34,true);
         if(C.PrivateAlerts)privacy.Background=B("#4842BFB3");
-        details.Children.Add(Row(Space(3),privacy,Space(9),Btn(L("Temizle","Clear"),L("Geçmişi temizle","Clear history"),delegate{AlertHub.Clear();Fetch(false);},98,34,true),Space(9),
-            Btn("Windows",L("Bildirim merkezi","Notification center"),delegate{Collapse();if(!Core.Testing)Shell.Keys(91,(byte)(Environment.OSVersion.Version.Build>=22000?78:65));},110,34,true)));
-        details.Children.Add(Space(1,6));
-        if(AlertHub.History.Count==0)Note(L("Yeni bildirimler burada görünür. WhatsApp ve Gmail için ilgili panelde site bildirimlerine izin ver.","New alerts appear here. Allow notifications in the WhatsApp and Gmail panels."));
-        foreach(var item in AlertHub.History){
-            var record=item;
-            var icon=G(item.Icon,18);icon.Foreground=accent;icon.Width=32;
-            var title=T(item.Title,14,1,true);title.Width=303;
-            var text=T(item.Text,12,.81);text.Width=303;text.ToolTip=item.Text;
-            var content=Row(icon,Space(9),Col(title,text),T(item.When.ToString("HH:mm"),12,.75));
-            var btn=Btn(content,item.Text,delegate{
-                if(record.Kind=="power"){Open(5,true);ShowPower();}
-                else if(record.Kind=="rain")Open(14,true);
-                else if(record.Kind=="whatsapp")SelectTab(8);
-                else if(record.Kind=="gmail")SelectTab(12);
-                else if(record.Kind=="audio")OpenQuick(2);
-            },428,54,true);
-            btn.Margin=new Thickness(2,3,2,3);details.Children.Add(btn);
+        var quiet=Btn(Row(G(AlertHub.Quiet?"\uE7ED":"\uE74F",14),Island.Space(5),
+            T(AlertHub.Quiet?L("Sesi aç","Resume"):L("Sessiz","Mute"),12)),
+            L("Veylisk uyarılarını duraklat veya sürdür","Pause or resume Veylisk alerts"),AlertHub.Mute,86,34,true);
+        if(AlertHub.Quiet)quiet.Background=B("#56DA9634");
+        var clear=Btn(L("Temizle","Clear"),L("Tümünü temizle","Clear all"),AlertHub.Clear,78,34,true);
+        clear.IsEnabled=AlertHub.History.Count>0;
+        return Row(privacy,Island.Space(7),quiet,Island.Space(7),clear);
+    }
+    internal static StackPanel Cards(double width,Action close){
+        var list=Col();list.VerticalAlignment=VerticalAlignment.Top;
+        if(AlertHub.History.Count==0){
+            var icon=G("\uEA8F",29);icon.Foreground=accent;
+            var empty=T(L("Yeni bildirim yok","You're all caught up"),16,1,true);
+            empty.HorizontalAlignment=HorizontalAlignment.Center;
+            var hint=T(L("Veylisk uyarıları ve hatırlatmalar burada görünür.","Veylisk alerts and reminders appear here."),13,.76);
+            hint.Width=width-36;hint.TextWrapping=TextWrapping.Wrap;hint.TextAlignment=TextAlignment.Center;
+            list.Children.Add(Col(Island.Space(1,57),icon,Island.Space(1,12),empty,Island.Space(1,6),hint));
+            return list;
         }
-        Note(L("Son 32 bildirim bellekte tutulur. Ekran kilitlendiğinde geçmiş silinir.","The last 32 alerts remain in memory until screen lock."));
+        DateTime last=DateTime.MinValue;
+        foreach(var item in AlertHub.History){
+            if(last!=item.When.Date){
+                last=item.When.Date;
+                var date=T(last==DateTime.Today?L("Bugün","Today"):last.ToString("d MMMM",Core.Culture),12,.8,true);
+                date.Margin=new Thickness(4,3,0,7);list.Children.Add(date);
+            }
+            var color=B(item.Kind=="gmail"?"#53EB6D56":item.Kind=="whatsapp"?"#4930BA89":item.Kind=="reminder"?"#609871E9":"#55528BD9");
+            var badge=Tile(G(item.Icon,17),35,35,12);badge.Padding=new Thickness(0);badge.Margin=new Thickness(0);badge.Background=color;
+            var title=T(item.Title,13,1,true);title.Width=width-149;
+            var time=T(item.When.ToString("HH:mm"),11,.76);time.Width=44;time.TextAlignment=TextAlignment.Right;
+            var text=T(item.Text,12,.85);text.Width=width-105;text.TextWrapping=TextWrapping.Wrap;text.MaxHeight=35;
+            var line=Row(badge,Island.Space(11),Col(Row(title,time),Island.Space(1,3),text));
+            var kind=item.Kind;
+            bool actionable=kind=="rain"||kind=="audio"||kind=="power"||kind=="reminder"||
+                kind=="whatsapp"&&!C.HiddenApps.Contains(0)||kind=="gmail"&&!C.HiddenApps.Contains(4);
+            var main=Btn(line,item.Text,actionable?(Action)delegate{if(close!=null)close();Core.Top.VisitAlert(kind);}:null,width-41,66);
+            if(!actionable)main.Cursor=Cursors.Arrow;
+            var remove=Glyph("\uE711",L("Bildirimi kaldır","Dismiss"),delegate{AlertHub.Remove(item);},29,30);
+            var card=Tile(Row(main,remove),width,66,15);
+            card.Margin=new Thickness(0,0,0,7);card.Padding=new Thickness(0);list.Children.Add(card);
+        }
+        return list;
     }
 }
 }

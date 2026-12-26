@@ -55,7 +55,7 @@ partial class Island:Surface {
         Closed+=delegate{if(!Core.Testing&&C.FastPanels)ChatWindow.CancelWarm();};
         Rebuild();
     }
-    protected override void Escape(){if(Expanded&&Page==4&&quickPage>=0)Open(4,pinned);else Collapse();}
+    protected override void Escape(){if(reminderEditor!=null){EndReminder();return;}if(Expanded&&Page==4&&quickPage>=0)Open(4,pinned);else Collapse();}
     bool WithinMargin(){
         var p=System.Windows.Forms.Cursor.Position;
         var b=Box;b.Inflate(5,5);
@@ -116,6 +116,7 @@ partial class Island:Surface {
         }
     }
     public void Rebuild(bool fade=true){
+        if(reminderEditor!=null)EndReminder();
         serviceTabs.Clear();
         StopVideo();
         if(Page>=8&&Page<14&&AppHidden(Page-8))Page=C.Media?0:1;
@@ -142,6 +143,21 @@ partial class Island:Surface {
             }
             compact.HorizontalAlignment=HorizontalAlignment.Center;if(message!=null)compact.MaxWidth=256;
         }else{
+            content=ExpandedContent();
+        }
+        // Measure the subtree at the destination size once, even while the surround animates.
+        if(C.Blur==0){
+            Body.Width=Box.Width;Body.Height=Box.Height;
+            Frame.ClipToBounds=false;
+        }else{
+            Body.Width=Body.Height=double.NaN;Frame.ClipToBounds=false;
+        }
+        Body.Children.Add(content);
+        var element=(FrameworkElement)content;
+        if(fade&&IsLoaded&&!C.Reduced){element.Opacity=.32;Animate(element,OpacityProperty,1,Expanded?110:90);}
+        Tick();
+    }
+    UIElement ExpandedContent(){
             ContextMenu=null;
             var tabs=Row();
             string[] icons={"\uE8D6","\uECA5","\uE787","\uE8B7","\uE9E9","\uE9D9","\uE916","\uE73E"};
@@ -182,19 +198,7 @@ partial class Island:Surface {
             ((FrameworkElement)part).HorizontalAlignment=HorizontalAlignment.Center;
             var page=Col(header,Space(0,Page>=8&&Page!=14?17:8),part);
             page.HorizontalAlignment=HorizontalAlignment.Center;
-            content=new Viewbox{Child=page,StretchDirection=StretchDirection.DownOnly,VerticalAlignment=Page>=8&&Page!=14?VerticalAlignment.Top:VerticalAlignment.Center,Margin=new Thickness(12,9,12,10)};
-        }
-        // Measure the subtree at the destination size once, even while the surround animates.
-        if(C.Blur==0){
-            Body.Width=Box.Width;Body.Height=Box.Height;
-            Frame.ClipToBounds=false;
-        }else{
-            Body.Width=Body.Height=double.NaN;Frame.ClipToBounds=false;
-        }
-        Body.Children.Add(content);
-        var element=(FrameworkElement)content;
-        if(fade&&IsLoaded&&!C.Reduced){element.Opacity=.32;Animate(element,OpacityProperty,1,Expanded?110:90);}
-        Tick();
+            return new Viewbox{Child=page,StretchDirection=StretchDirection.DownOnly,VerticalAlignment=Page>=8&&Page!=14?VerticalAlignment.Top:VerticalAlignment.Center,Margin=new Thickness(12,9,12,10)};
     }
     public static Border Space(double w,double h=1){return new Border{Width=w,Height=h};}
     UIElement Player(){
@@ -293,7 +297,7 @@ partial class Island:Surface {
     public void Tick(){
         Alerts();
         if(Expanded&&Page==0&&activeShown!=Music.Active){Rebuild(false);return;}
-        bool background=!Core.Testing&&(C.RainAlerts||C.CompactWeather&&!Expanded&&IsVisible&&!Core.Game&&C.Mode!=3);
+        bool background=Core.DesktopReady&&!Core.Testing&&(C.RainAlerts||C.CompactWeather&&!Expanded&&IsVisible&&!Core.Game&&C.Mode!=3);
         if((Expanded&&Page==14&&!choosing||background)&&!string.IsNullOrEmpty(C.WeatherLocation)&&!fetching&&DateTime.UtcNow>=retryAt&&NeedsWeather())FetchWeather();
         if(Expanded&&Page==0)SyncVideo();
         if(Deadline.HasValue&&Deadline.Value<=DateTime.UtcNow){Deadline=null;System.Media.SystemSounds.Asterisk.Play();Toast(L("Süre doldu","Time is up"));}

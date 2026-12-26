@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.17.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.18.0.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public string PreferredDisplay="";
@@ -55,8 +55,9 @@ public class Config : DisplayOptions {
         if(ScrollSpeed<0||ScrollSpeed>2)ScrollSpeed=1;
         if(StartPins!=null)StartPins=StartPins.Where(p=>!string.IsNullOrWhiteSpace(p)&&p.Length<=1024&&(p.StartsWith("builtin:",StringComparison.Ordinal)||AppCatalog.CanPin(p))).Distinct(StringComparer.OrdinalIgnoreCase).Take(512).ToList();
         if(StartHidden==null)StartHidden=new List<string>();
-        Tasks=Tasks.Where(t=>t!=null&&!string.IsNullOrWhiteSpace(t.Text)&&t.Text.Length<=160&&t.Due>=0&&t.Due<DateTime.MaxValue.Ticks).Take(100).ToList();
-        Widgets=Widgets.Where(w=>w!=null&&w.Valid()).Take(30).ToList();
+        Tasks=(Tasks??new List<Reminder>()).Where(t=>t!=null&&!string.IsNullOrWhiteSpace(t.Text)&&t.Text.Length<=160&&t.Due>=0&&t.Due<DateTime.MaxValue.Ticks).Take(100).ToList();
+        foreach(var item in Tasks)if(item.CalendarUtc<0||item.CalendarUtc>=DateTime.MaxValue.Ticks)item.CalendarUtc=0;
+        Widgets=(Widgets??new List<WidgetData>()).Where(w=>w!=null&&w.Valid()).Take(30).ToList();
     }
 }
 static class Core {
@@ -80,6 +81,7 @@ static class Core {
     public static List<Widget> Widgets=new List<Widget>();
     static Forms.NotifyIcon tray;
     public static bool Testing,Quitting,Game;
+    internal static bool DesktopReady;
     internal static long FirstUiMs;
     static string error="";
     public static void Error(Exception e){
@@ -89,9 +91,13 @@ static class Core {
             File.AppendAllText(p,DateTime.Now+" "+msg+Environment.NewLine);
         }catch{}
     }
-    public static Config Read(string path){
+    static Config Decode(string path){
         if(new FileInfo(path).Length>500000)throw new InvalidDataException();
-        var c=new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(path));c.Validate();
+        return new JavaScriptSerializer().Deserialize<Config>(File.ReadAllText(path));
+    }
+    public static Config Read(string path){return ValidateProfile(Decode(path));}
+    static Config ValidateProfile(Config c){
+        c.Validate();
         if(c.Revision<6){c.Blur=0;c.Revision=6;if(c.Opacity==153)c.Opacity=183;}
         if(c.Revision<8){c.Zoom=0;c.Revision=8;}
         return c;
@@ -99,7 +105,7 @@ static class Core {
     public static void Save(){
         try{
             Displays.Remember(C);
-            C.Revision=17;string tmp=Settings+".tmp";
+            C.Revision=18;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
@@ -236,6 +242,19 @@ static class Core {
         if(Quitting)return;Quitting=true;StartKey.Stop();WorkArea.Release();Save();Recovery.Restore();
         if(tray!=null)tray.Dispose();Application.Current.Shutdown();
     }
+    // Keep the first render and recovery hotkeys ahead of optional startup work.
+    static void AfterFirstFrame(){
+        if(Quitting)return;
+        DesktopReady=true;
+        if(!C.NoDock&&C.AutoHide)Bar.PrepareFirstReveal();
+        try{
+            tray=new Forms.NotifyIcon{Text="Veylisk",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Binary),Visible=true};
+            tray.DoubleClick+=delegate{OpenSettings();};UpdateTray();
+        }catch(Exception ex){Error(ex);}
+        foreach(var data in C.Widgets.ToArray())ShowWidget(data);
+        Tick();
+        Updates.Start();AlertHub.SyncDownloads();Connections.Changed();
+    }
     [STAThread]static void Main(string[] args){
         if(args.Length==2&&args[0]=="--finish-rollback"){Rollback.Finish(args[1]);return;}
         if(args.Length==3&&args[0]=="--guard"){Recovery.Watch(args);return;}
@@ -261,9 +280,12 @@ static class Core {
             if(args.Length==2&&(args[0]=="--shell-test"||args[0]=="--guard-test")){
                 Environment.ExitCode=Checks.ShellTest(args[1],args[0]=="--guard-test");return;
             }
+            // Decode plain settings in parallel with the recovery helper. Keep validation
+            // and all display access on the UI thread before changing the taskbar.
+            var profile=!Testing&&File.Exists(Settings)?System.Threading.Tasks.Task.Run(()=>Decode(Settings)):null;
             Recovery.Restore();
             if(!Testing)Recovery.Warm();
-            if(!Testing&&File.Exists(Settings))try{C=Read(Settings);}catch(Exception e){
+            if(profile!=null)try{C=ValidateProfile(profile.GetAwaiter().GetResult());}catch(Exception e){
                 Error(e);
                 try{File.Copy(Settings,Settings+".invalid-"+DateTime.UtcNow.Ticks);}catch{return;}
             }
@@ -281,36 +303,26 @@ static class Core {
                 try{
                     Displays.RefreshHz();
                     Surface.Scale=SystemParameters.PrimaryScreenWidth>0?Forms.Screen.PrimaryScreen.Bounds.Width/SystemParameters.PrimaryScreenWidth:1;
+                    Stats.ReadPower();
                     Top=new Island();
                     if(chatTest){Top.Show();Checks.RunChat();return;}
                     Bar=new Dock();
-                    Stats.ReadPower();
-                    Top.Tick();Top.Show();
+                    Top.Show();
                     if(!Testing){
                         Bar.SetAvailable(!C.NoDock&&IdleTime()<180);
                         using(var me=Process.GetCurrentProcess())FirstUiMs=(long)(DateTime.UtcNow-me.StartTime.ToUniversalTime()).TotalMilliseconds;
-                    }
-                    if(!Testing){
                         Recovery.Listen();Recovery.Sync();
                         SystemEvents.SessionSwitch+=OnSessionSwitch;
-                        tray=new Forms.NotifyIcon{Text="Veylisk",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Binary),Visible=true};
-                        tray.DoubleClick+=delegate{OpenSettings();};UpdateTray();
                         HwndSource.FromHwnd(Top.Handle).AddHook(Hook);
                         Shell.RegisterHotKey(Top.Handle,100,0x4003,73);
                         if(!Shell.RegisterHotKey(Top.Handle,101,ExitModifiers,ExitKey))Toast(L("Çıkış kısayolu kullanımda","Exit shortcut in use"));
                         Hotkeys();
                     }
-                    foreach(var data in C.Widgets.ToArray())ShowWidget(data);
-                    if(Testing)Tick();else app.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(Tick));
+                    if(Testing)Tick();
+                    else app.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(AfterFirstFrame));
                     var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};timer.Tick+=delegate{Tick();};timer.Start();
                     if(Testing)AppCatalog.Warm();
-                    else{
-                        if(!C.NoDock){
-                            if(C.AutoHide)app.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(Bar.PrepareFirstReveal));
-                            else AppCatalog.Warm();
-                        }
-                        Updates.Start();AlertHub.SyncDownloads();Connections.Changed();
-                    }
+                    else if(!C.NoDock)AppCatalog.Warm();
                     if(Testing)Checks.Run();
                     else if(args.Length==2&&args[0]=="--overlay-check"&&!File.Exists(args[1]))Checks.Overlay(args[1]);
                     else if(args.Length==2&&args[0]=="--live-check"&&!File.Exists(args[1]))Checks.Live(args[1]);

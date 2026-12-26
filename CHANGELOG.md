@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.18.0 · Calendar reminders and dock notifications
+
+Right-click a date to schedule a reminder. Illustrated dates highlight holidays and anniversaries. The bell opens a local notification panel and the hidden-icons menu follows the dock arrow. Startup prioritizes the dock and capsule before optional widgets.
+
+[Release notes](docs/releases/v0.18.0.md) · [Source tag](../../tree/v0.18.0)
+
 ## 0.17.0 · Faster Start and dock controls
 
 Start prepares the first page of icons and can pin local apps from a file picker. The dock now has its own volume and power controls. Web panels can prepare a blank view on hover. The Wi-Fi panel shows transfer rates, and calendar illustrations move to the selected date.

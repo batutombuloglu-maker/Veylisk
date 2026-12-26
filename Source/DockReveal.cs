@@ -80,7 +80,7 @@ partial class Dock {
         return placement==1?p.X-screen.Left<3:placement==2?screen.Right-p.X<=3:screen.Bottom-p.Y<=3;
     }
     bool KeepOpen(System.Drawing.Point p){
-        if(HasFlyout||openingTray||Core.Start!=null||preview!=null||IsMouseCaptureWithin)return true;
+        if(HasFlyout||openingTray||TrayShowing||Core.Start!=null||preview!=null||IsMouseCaptureWithin)return true;
         if(track!=null&&track.Children.OfType<FrameworkElement>().Any(b=>b.ContextMenu!=null&&b.ContextMenu.IsOpen))return true;
         if(!monitor.Contains(p))return false;
         // Allow travel along the entire edge and across the gap to the floating bar.
@@ -120,8 +120,8 @@ partial class Dock {
         double alpha=show&&!reverse?0:Frame.Opacity;
         if(show&&!IsVisible){
             AppCatalog.Warm();
-            if(track==null)Scan();
-            else Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,new Action(delegate{
+            if(track==null)Build();
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,new Action(delegate{
                 if(generation==token&&raised&&IsVisible&&!Core.Quitting)PollTasks();
             }));
             Position(false);
