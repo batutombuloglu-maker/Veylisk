@@ -90,6 +90,25 @@ static class ShellImages {
         Remember(name,icon);
         return icon;
     }
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr h,int message,IntPtr wp,IntPtr lp,uint flags,uint ms,out IntPtr result);
+    [DllImport("user32.dll",EntryPoint="GetClassLongPtrW")]static extern IntPtr ClassIcon(IntPtr h,int index);
+    [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
+    // Borrow a live HICON only long enough to copy it. Never destroy an application's icon.
+    internal static ImageSource WindowImage(TaskItem task){
+        int pid;GetWindowThreadProcessId(task.H,out pid);
+        if(pid==0||pid!=task.Pid)return null;
+        try{
+            IntPtr icon;
+            if(SendMessageTimeout(task.H,0x7F,(IntPtr)1,IntPtr.Zero,0x22,35,out icon)==IntPtr.Zero||icon==IntPtr.Zero)
+                icon=ClassIcon(task.H,-14);
+            if(icon==IntPtr.Zero)SendMessageTimeout(task.H,0x7F,IntPtr.Zero,IntPtr.Zero,0x22,35,out icon);
+            if(icon==IntPtr.Zero)icon=ClassIcon(task.H,-34);
+            if(icon==IntPtr.Zero)return null;
+            var pic=Imaging.CreateBitmapSourceFromHIcon(icon,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());
+            pic.Freeze();return pic;
+        }catch{return null;}
+    }
     static ImageSource Read(string name){
         IntPtr handle=IntPtr.Zero;
         Factory item=null;

@@ -8,4 +8,6 @@ The embedded browser uses the Microsoft WebView2 SDK. Its redistributable compon
 
 Weather information comes from [Open-Meteo](https://open-meteo.com/en/docs) with [GeoNames](https://www.geonames.org/) location data. Air quality, where available, uses [CAMS via Open-Meteo](https://open-meteo.com/en/docs/air-quality-api). Forecasts are reformatted for the desktop. See [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and the [service terms](https://open-meteo.com/en/terms).
 
-The [Atatürk portrait](https://commons.wikimedia.org/wiki/File:Atat%C3%BCrk.jpg) is listed as public domain on Wikimedia Commons. The calendar illustrations are generated artwork. Compositions represent historical events and do not claim to be documentary photographs.
+The [Atatürk portrait](https://commons.wikimedia.org/wiki/File:Atat%C3%BCrk.jpg) is listed as public domain on Wikimedia Commons. The calendar uses vector scenes drawn by the app. The portrait appears alongside selected historical illustrations.
+
+Windows Sonic and Dolby Atmos require compatible systems. Veylisk does not distribute, license or emulate spatial audio processors. Dolby Access and any required license are provided separately.

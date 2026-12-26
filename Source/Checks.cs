@@ -33,8 +33,8 @@ static class Checks {
         Displays.Activate(config,"B",2);
         Verify("Display B saved",config.Width==208&&config.Theme==9&&config.AutoHide&&config.HiddenSections.Contains(3));
         Displays.Connect(Core.C);
-        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.19.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
-        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.19.0\"}")==new Version("0.19.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
+        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.20.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
+        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.20.0\"}")==new Version("0.20.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
         string temp=Path.Combine(Core.Dir,"update-checks");
         Directory.CreateDirectory(temp);
         string current=Path.Combine(temp,"current.txt"),prior=Path.Combine(temp,"old.txt"),copy=Path.Combine(temp,"saved.txt");
@@ -45,9 +45,9 @@ static class Checks {
         Verify("Rollback rejects unexpected file",blocked&&File.ReadAllText(current)=="new");
         Rollback.Replace(current,prior,expected,backup,copy);
         Verify("Rollback swap",File.ReadAllText(current)=="old"&&File.ReadAllText(copy)=="new");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.19.0-win-x64.zip"),"package name test");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.20.0-beta-win-x64.zip"),"ignore");
-        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.19.0"));
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.20.0-win-x64.zip"),"package name test");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.21.0-beta-win-x64.zip"),"ignore");
+        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.20.0"));
         string site;
         var items=new[]{
             new TaskItem{H=(IntPtr)10,Title="Deneme 2026 - YouTube – Google Chrome",Path="chrome.exe"},
@@ -66,8 +66,12 @@ static class Checks {
         Verify("A Spotify title is not a browser tab",!Shell.ExcludedTrack(new TaskItem[0],"Spotify.exe","Instagram"));
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.18.1");
+        Log("Veylisk 0.19.0");
         PerformanceReleaseChecks();
+        Verify("Spatial picker labels",Spatial.Identify("Kapalı")=="off"&&Spatial.Identify("Off")=="off"&&Spatial.Identify("Windows Sonic for Headphones")=="sonic"&&Spatial.Identify("Kulaklıklar için Windows Sonic")=="sonic"&&Spatial.Identify("Dolby Atmos for Speakers")=="atmos"&&Spatial.Identify("Speakers")==null);
+        Verify("Unsupported profile rejected",Spatial.Profile("other")==null&&Spatial.Profiles.Distinct().Count()==8);
+        var dolby=AppCatalog.Find(AppCatalog.Prefix+Spatial.DolbyId);
+        if(dolby!=null)Verify("Dolby package logo",ShellImages.Load(dolby.Key)!=null&&AppCatalog.WindowKey("",Spatial.DolbyId)==AppCatalog.Prefix+Spatial.DolbyId);
         Core.Top.Open(0,true);
         Verify("Live mute and latest volume on both surfaces",await Sound.TestNotifications());
         Verify("Spotify navigation",ChatWindow.CanNavigate("open.spotify.com","https://accounts.spotify.com/")&&!ChatWindow.CanNavigate("open.spotify.com","https://open.spotify.com.invalid/"));
@@ -82,6 +86,7 @@ static class Checks {
         }
         Music.Playing=false;Core.Top.Rebuild(false);Verify("Paused logo hidden",!Music.Active);Render(Core.Top,"paused");
         Sound.Zero=zero;Sound.Muted=mute;Music.Clear();
+        ArtworkCheck();
         Core.Top.CalendarTest(new DateTime(2026,12,27));await Task.Delay(420);Render(Core.Top,"ankara");
         Core.Top.Open(5,true);await Task.Delay(480);Render(Core.Top,"metrics");
         Core.Top.ShowPower();await Task.Delay(3450);Render(Core.Top,"watts");Log("Battery rate "+Core.Top.Measurement+" · "+Core.Top.Estimates);
@@ -173,6 +178,26 @@ static class Checks {
     internal static void MixerLog(int count){Log("Audio sessions "+count);}
     internal static void ArchiveLog(string h,string wh,bool cycle,bool temp){Log("Health "+h+" capacity "+wh+" cycles="+cycle+" temperature="+temp);}
     static void Log(string line){File.AppendAllText(Path.Combine(Core.Dir,"results.txt"),line+Environment.NewLine);}
+    static void ArtworkCheck(){
+        var cards=new System.Collections.Generic.HashSet<DrawingBrush>();
+        var canvas=new DrawingVisual();int total=0;
+        using(var dc=canvas.RenderOpen()){
+            dc.DrawRectangle(Brushes.MidnightBlue,null,new Rect(0,0,830,688));
+            for(var date=new DateTime(2026,1,1);date.Year==2026;date=date.AddDays(1)){
+                foreach(var e in Occasion.On(date)){
+                    var art=Postcard.For(e,date);
+                    if(art.IsFrozen)cards.Add(art);
+                    dc.DrawRoundedRectangle(art,null,new Rect(3+166*(total%5),3+86*(total/5),160,80),10,10);
+                    total++;
+                }
+            }
+        }
+        Verify("Calendar artwork "+cards.Count+"/"+total,cards.Count==total&&total>=39);
+        var bmp=new RenderTargetBitmap(830,688,96,96,PixelFormats.Pbgra32);bmp.Render(canvas);
+        using(var f=File.Create(Path.Combine(Core.Dir,"artwork.png"))){
+            var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));enc.Save(f);
+        }
+    }
     static void Render(Surface w,string name){
         w.UpdateLayout();
         var bmp=new RenderTargetBitmap(Math.Max(1,(int)Math.Round(w.Frame.ActualWidth)),Math.Max(1,(int)Math.Round(w.Frame.ActualHeight)),96,96,PixelFormats.Pbgra32);
@@ -369,7 +394,16 @@ static class Checks {
             Core.Top.OpenQuick(id);await Task.Delay(id==1?1400:550);
             Log("Quick page "+id+" "+Core.Top.QuickResult);
             if(id==0)Verify("Wi-Fi rate fields",Core.Top.SpeedTest);
+            if(id==2)Verify("Spatial controls visible",Core.Top.HasProfiles);
             Render(Core.Top,"quick"+id);
+            if(id==2){
+                bool english=Core.C.English;
+                try{
+                    Core.C.English=false;Core.Top.OpenQuick(2);await Task.Delay(650);
+                    Verify("Turkish effect controls",Core.Top.HasProfiles);
+                    Render(Core.Top,"effects-tr");
+                }finally{Core.C.English=english;}
+            }
         }
         Core.Top.Open(4,true);await Task.Delay(580);Render(Core.Top,"controls");
         bool charge=Stats.Charging,plug=Stats.Plugged,save=Stats.Saver;

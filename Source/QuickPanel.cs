@@ -290,7 +290,7 @@ partial class Island {
         var devices=await DeviceControls.Outputs();
         string current=DeviceControls.DefaultOutput();
         if(!Current(v))return;
-        Notice(devices.Length+L(" çıkış"," outputs"));
+        Notice(devices.Length+L(" çıkış",devices.Length==1?" output":" outputs"));
         foreach(var d in devices){
             bool active=string.Equals(d.Id,current,StringComparison.OrdinalIgnoreCase);
             Line("\uE767",Core.Testing?L("Ses aygıtı","Playback device"):d.Name,active?L("Varsayılan","Default"):L("Kullanılabilir","Available"),active?"✓":L("Seç","Select"),
@@ -298,7 +298,8 @@ partial class Island {
         }
         if(devices.Length==0)AudioFallback();
         details.Children.Add(Space(1,10));details.Children.Add(AudioRow());
-        await MixerRows(v);
+        await EffectRows(v,current);
+        if(Current(v))await MixerRows(v);
     }
     Slider Level(int value,int min){
         return new Slider{Style=SliderStyle.Value,Width=309,Maximum=100,Minimum=min,Value=Math.Max(min,value),IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center};

@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.18.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.19.0.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public string PreferredDisplay="";
@@ -105,7 +105,7 @@ static class Core {
     public static void Save(){
         try{
             Displays.Remember(C);
-            C.Revision=18;string tmp=Settings+".tmp";
+            C.Revision=19;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}

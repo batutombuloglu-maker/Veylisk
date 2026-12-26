@@ -60,13 +60,14 @@ partial class Dock:Surface {
             ApplyTasks(items,false);
         }catch(Exception ex){Core.Error(ex);}finally{scanning=false;}
     }
+    internal bool NeedsPackageRefresh {get{return track!=null&&!C.NoDock&&C.Pins.Any(AppCatalog.IsApp);}}
     public void Scan(){Scan(false);}
     public void Scan(bool force){
         scanVersion++;ApplyTasks(Shell.Windows(),force);
     }
     void ApplyTasks(List<TaskItem> next,bool force){
         var fg=Shell.GetForegroundWindow();
-        string id=string.Join("|",next.OrderBy(x=>x.H.ToInt64()).Select(x=>x.H+x.Key));
+        string id=string.Join("|",next.OrderBy(x=>x.H.ToInt64()).Select(x=>x.H+":"+x.Pid+":"+x.Key));
         tasks=next;
         if(force||id!=signature||track==null){signature=id;front=fg;Build();}
         else{
@@ -220,6 +221,14 @@ partial class Dock:Surface {
         }
         return group;
     }
+    async void ResolveWindowIcon(Grid host,TaskItem task){
+        var image=await System.Threading.Tasks.Task.Run(()=>ShellImages.WindowImage(task));
+        if(Core.Quitting||image==null||!tasks.Any(t=>t.H==task.H&&t.Pid==task.Pid&&t.Key==task.Key))return;
+        var old=host.Children[0];
+        host.Children.RemoveAt(0);
+        host.Children.Insert(0,new Image{Source=image,Width=30,Height=30,RenderTransform=old.RenderTransform,
+            RenderTransformOrigin=new Point(.5,.5)});
+    }
     void AppButton(string k){
         var list=tasks.Where(t=>t.Key==k).ToArray();
         var active=list.Any(t=>t.H==front);
@@ -232,6 +241,7 @@ partial class Dock:Surface {
         if(!C.NoPreview&&list.Length>0)b.ToolTip=null;
         var icon=content.Children[0];
         icon.RenderTransformOrigin=new Point(.5,.5);icon.RenderTransform=new ScaleTransform();
+        if(img==null&&list.Length>0)ResolveWindowIcon(content,list[0]);
         if(list.Length>0)indicators.Add(delegate{
             bool selected=list.Any(t=>t.H==front);
             b.Background=selected?mist:Brushes.Transparent;

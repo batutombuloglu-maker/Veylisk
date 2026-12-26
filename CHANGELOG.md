@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.19.0 · Spatial audio and illustrated holidays
+
+Switch spatial sound on supported Windows 11 devices and choose Dolby Access presets from Audio output. Calendar illustrations now scale with the display. The dock uses the identity of the hosted app to resolve missing icons.
+
+[Release notes](docs/releases/v0.19.0.md) · [Source tag](../../tree/v0.19.0)
+
 ## 0.18.1 · Volume feedback
 
 The dock and capsule now use the same Windows volume events. The latest level wins when you hold a volume key. Mute has its own label, and the slider follows external changes even when it has keyboard focus.

@@ -45,7 +45,7 @@ static partial class Shell {
     [DllImport("kernel32",CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p,int flags,StringBuilder path,ref int size);
     [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
     [DllImport(D)] static extern int DwmGetWindowAttribute(IntPtr h,int attr,out int val,int size);
-    delegate bool EnumProc(IntPtr h,IntPtr p);
+    internal delegate bool EnumProc(IntPtr h,IntPtr p);
     [DllImport(U)] static extern bool EnumWindows(EnumProc f,IntPtr p);
     [DllImport(U)] static extern void keybd_event(byte key,byte scan,int flags,IntPtr extra);
     [DllImport(U)] public static extern bool LockWorkStation();
@@ -113,6 +113,26 @@ static partial class Shell {
         }
         finally {CloseHandle(h);}
     }
+    [DllImport(U)]internal static extern bool EnumChildWindows(IntPtr window,EnumProc callback,IntPtr param);
+    internal static string WindowClass(IntPtr h){
+        var cls=new StringBuilder(128);GetClassName(h,cls,128);return cls.ToString();
+    }
+    // Keep the host PID for window actions. Only the child supplies the package identity.
+    internal static string WindowAppId(IntPtr h){
+        int pid;GetWindowThreadProcessId(h,out pid);
+        string id;Exe(pid,out id);
+        if(WindowClass(h)!="ApplicationFrameWindow")return id;
+        string hosted=null;
+        EnumChildWindows(h,delegate(IntPtr child,IntPtr arg){
+            if(WindowClass(child)!="Windows.UI.Core.CoreWindow")return true;
+            int client;GetWindowThreadProcessId(child,out client);
+            if(client==0||client==pid)return true;
+            string app;Exe(client,out app);
+            if(string.IsNullOrEmpty(app)||!app.Contains("!"))return true;
+            hosted=app;return false;
+        },IntPtr.Zero);
+        return hosted;
+    }
     public static List<TaskItem> Windows(Func<string,bool> accept=null,bool resolveKeys=true){
         var items=new List<TaskItem>();
         EnumWindows(delegate(IntPtr h,IntPtr arg){
@@ -125,7 +145,9 @@ static partial class Shell {
             var c=new StringBuilder(128);GetClassName(h,c,128);
             if(new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd"}.Contains(c.ToString()))return true;
             string id;string path=Exe(pid,out id);
-            if(path.EndsWith("ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase))path="";
+            if(c.ToString()=="ApplicationFrameWindow"||path.EndsWith("ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase)){
+                id=WindowAppId(h);path="";
+            }
             string key=resolveKeys?AppCatalog.WindowKey(path,id):path;
             items.Add(new TaskItem{H=h,Pid=pid,Title=title.ToString(),Path=path,AppId=id,Key=string.IsNullOrEmpty(key)?"#"+h:key.ToLowerInvariant()});
             return true;

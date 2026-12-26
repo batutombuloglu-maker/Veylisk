@@ -52,34 +52,18 @@ sealed class Occasion {
                 if(offset< -1||offset>=(j==1?3:4))continue;
                 string name=j==1?L("Ramazan Bayramı","Eid al-Fitr"):L("Kurban Bayramı","Eid al-Adha");
                 name+=offset<0?L(" arifesi"," eve"):L(" · "+(offset+1)+". gün"," · Day "+(offset+1));
-                items.Add(new Occasion(name,"moon",(offset<0?half:L("Dinî bayram · Tatil","Religious holiday"))+(d.Year>=2028?L(" · Ön takvim"," · Provisional"):""),mint));
+                items.Add(new Occasion(name,(j==1?"fitr":"adha")+(offset+1),(offset<0?half:L("Dinî bayram · Tatil","Religious holiday"))+(d.Year>=2028?L(" · Ön takvim"," · Provisional"):""),mint));
             }
         }
         if(d.Year==2026){
             string name=k==115?L("Miraç Kandili","Isra and Mi’raj"):k==202?L("Berat Kandili","Mid-Sha’ban"):k==219?L("Ramazan başlangıcı","Start of Ramadan"):k==316?L("Kadir Gecesi","Night of Power"):k==625?L("Aşure Günü","Ashura"):k==824?L("Mevlid Kandili","Mawlid"):k==1210?L("Regaib Kandili","Raghaib"):null;
-            if(name!=null)items.Add(new Occasion(name,"moon",L("Dinî gün","Religious observance"),mint));
+            if(name!=null)items.Add(new Occasion(name,"night"+k,L("Dinî gün","Religious observance"),mint));
         }
         return items;
     }
-    public int Illustration(DateTime day){
-        int k=day.Month*100+day.Day;
-        if(Icon=="moon")return Text.Contains("Kurban")||Text.Contains("Adha")?5:4;
-        if(Icon=="city")return 0;
-        if(Icon=="tower")return k==909?15:2;
-        if(Icon=="arrows")return 3;
-        if(Icon=="balloon")return 6;
-        if(k==1110)return 7;
-        if(k==318)return 8;
-        if(k==826||k==519)return 9;
-        if(Icon=="flag")return 1;
-        if(Icon=="spark")return 12;
-        if(Icon=="flower")return 13;
-        if(Icon=="book")return 14;
-        return k==1210?11:10;
-    }
 }
 partial class Island {
-    static BitmapSource scenes,portrait;
+    static BitmapSource portrait;
     static BitmapSource ReadScene(string name,int size){
         using(var stream=typeof(Island).Assembly.GetManifestResourceStream(name)){
             var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;
@@ -96,33 +80,19 @@ partial class Island {
         var picture=Illustration(e,day,width,height);
         scene.Children.Add(picture);
         var c=ColorOf(e.Color);
-        var shade=Color.FromRgb((byte)(c.R*.23),(byte)(c.G*.23),(byte)(c.B*.27));
+        var shade=Color.FromRgb((byte)(c.R*.16),(byte)(c.G*.16),(byte)(c.B*.24));
         var fade=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,0)};
         fade.GradientStops.Add(new GradientStop(shade,0));
-        fade.GradientStops.Add(new GradientStop(Color.FromArgb(214,shade.R,shade.G,shade.B),.25));
-        fade.GradientStops.Add(new GradientStop(Color.FromArgb(0,shade.R,shade.G,shade.B),.68));
+        fade.GradientStops.Add(new GradientStop(Color.FromArgb(214,shade.R,shade.G,shade.B),.29));
+        fade.GradientStops.Add(new GradientStop(Color.FromArgb(0,shade.R,shade.G,shade.B),.53));
         scene.Children.Add(new Border{CornerRadius=new CornerRadius(9),Background=fade});
         return scene;
     }
     static Border Illustration(Occasion e,DateTime d,double w,double h){
-        if(d.Month==12&&d.Day==3&&e.Icon=="heart"){
-            var illustration=new Canvas{Width=104,Height=56};
-            Action<string,string> layer=delegate(string points,string color){
-                illustration.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse(points),Fill=B(color)});
-            };
-            layer("M0 39Q28 18 59 36T104 31V47Q104 56 95 56H9Q0 56 0 47Z","#449FA9");
-            layer("M0 44Q26 36 47 45T104 43V47Q104 56 95 56H9Q0 56 0 47Z","#226B81");
-            layer("M77 7A5 5 0 1 0 77 17A5 5 0 1 0 77 7Z","#FFD782");
-            layer("M61 14Q77 24 93 14L94 18 81 25 81 31 90 45 84 47 77 35 70 47 64 45 73 31 73 25 60 18Z","#EAFFF7");
-            layer("M54 4L56 9 61 11 56 13 54 18 52 13 47 11 52 9Z M94 3L95 6 98 7 95 8 94 11 93 8 90 7 93 6Z","#FFF3BD");
-            return new Border{Width=w,Height=h,CornerRadius=new CornerRadius(9),Child=new Viewbox{Child=illustration,Stretch=Stretch.Fill},
-                Background=new LinearGradientBrush(ColorOf("#12436D"),ColorOf("#5CCDB9"),30)};
-        }
-        if(scenes==null)scenes=ReadScene("Calendar.png",896);
-        int i=e.Illustration(d),x=scenes.PixelWidth/4,y=scenes.PixelHeight/4;
-        var art=new CroppedBitmap(scenes,new Int32Rect(i%4*x+3,i/4*y+3,x-6,y-6));art.Freeze();
-        var b=new Border{Width=w,Height=h,CornerRadius=new CornerRadius(9),Background=new ImageBrush(art){Stretch=Stretch.UniformToFill}};
-        if(i==0&&d.Day==27||i==7){
+        var art=Postcard.For(e,d);
+        var b=new Border{Width=w,Height=h,CornerRadius=new CornerRadius(9),Background=art};
+        int k=d.Month*100+d.Day;
+        if((k==1227||k==1110||k==519||k==830)&&e.Year>0){
             if(portrait==null)portrait=ReadScene("Ataturk.jpg",180);
             var photo=new Border{Width=h*.84,Height=h,CornerRadius=new CornerRadius(0,9,9,0),OpacityMask=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,0),GradientStops={new GradientStop(Colors.Transparent,0),new GradientStop(Colors.Black,.32)}},HorizontalAlignment=HorizontalAlignment.Right,
                 Background=new ImageBrush(portrait){Stretch=Stretch.UniformToFill,AlignmentY=AlignmentY.Top}};

@@ -193,7 +193,7 @@ static class AppCatalog {
         if(Core.Quitting||Core.Bar==null)return;
 
         if(changed){
-            if(Core.Bar.IsVisible||Core.Testing){
+            if(Core.Bar.IsVisible||Core.Testing||Core.Bar.NeedsPackageRefresh){
                 if(Core.C.Pins.Any(IsApp))Core.Bar.Scan(true);
                 else Core.Bar.PollTasks();
             }

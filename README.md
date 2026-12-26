@@ -54,6 +54,14 @@ Click Wi-Fi to see current download and upload rates in the top panel. The arrow
 
 **Settings → Audio &amp; media → Warm up web panels** prepares one blank browser view when you hover over a web shortcut. Turn it off to minimize speculative memory use. Select a panel’s icon again to hide it and return to the same page later. Bitwarden locks on hide.
 
+## Spatial sound and Dolby profiles
+
+Open **Quick settings → Audio output**. Choose **Off**, **Windows Sonic** or **Dolby Atmos** for the default output. Supported formats depend on the device, driver and installed audio software.
+
+<p align="center"><img src="docs/images/effects.png" width="514" alt="Audio output with Dolby Atmos selected, profile presets and an app volume slider"></p>
+
+With Dolby Atmos selected and Dolby Access installed, choose **Dynamic**, **Game**, **Movie**, **Music**, **Voice** or one of three **Custom** profiles. Veylisk opens Dolby Access if needed. The Windows sound panel can briefly appear while switching formats. Use the Windows or Dolby Access link if the provider does not expose the required controls.
+
 ## Reminders and notifications
 
 Right-click a date in **Calendar** or select a date and click **+**. Enter a reminder and a future local time in 24-hour format. Press **Enter** to save, or **Esc** to cancel. A small line marks the date. Select the date and click the reminder to edit or delete it.
@@ -70,7 +78,7 @@ Click the **bell** on the dock to see Veylisk notifications. The dot indicates u
 ## A closer look
 
 <table>
-<tr><td width="50%" valign="top"><strong>Plan a day</strong><br><br><img src="docs/images/calendar.png" alt="December calendar highlighting a Turkish anniversary"><br>Small scenes mark holidays and historical dates in Türkiye. Select a date for the full illustration and caption.</td>
+<tr><td width="50%" valign="top"><strong>Plan a day</strong><br><br><img src="docs/images/calendar.png" alt="December calendar highlighting a Turkish anniversary"><br>Original vector scenes mark holidays and historical dates in Türkiye. Select a date for the full illustration and caption.</td>
 <td width="50%" valign="top"><strong>Check the forecast</strong><br><br><img src="docs/images/forecast.png" alt="Sample forecast for Çankaya with hourly conditions and a three-day outlook"><br>Pick a district in Türkiye to see hourly weather, UV, air quality and an optional rain alert.</td></tr>
 <tr><td valign="top"><strong>Catch up on notifications</strong><br><br><img src="docs/images/notifications.png" alt="Sample WhatsApp, Gmail and download events"><br>Preview text stays hidden by default. Site notifications depend on the loaded panel and its permissions.</td>
 <td valign="top"><strong>Reuse something you copied</strong><br><br><img src="docs/images/clipboard.png" alt="A pinned text sample and an image in the clipboard panel"><br>Pin a Windows history item or choose how long unpinned items stay visible in Veylisk.</td></tr>
