@@ -44,7 +44,7 @@ Open **Start → All apps**, or type a name. Select **Start** to put an app on y
 
 ## Controls beside the dock
 
-Click the speaker for a volume slider and mute switch. Click the battery to change the power mode for your current power source. Press **Esc** or click outside the panel to dismiss it. The up arrow opens the Windows hidden-icons menu next to the arrow on supported English and Turkish desktops. Veylisk keeps the menu within the selected display.
+Click the speaker for a volume slider and mute switch. Right-click to mute or restore sound. The dock and capsule follow Windows volume changes, including keyboard volume keys. Click the battery to change the power mode for your current power source. Press **Esc** or click outside the panel to dismiss it. The up arrow opens the Windows hidden-icons menu next to the arrow on supported English and Turkish desktops. Veylisk keeps the menu within the selected display.
 
 <p align="center"><img src="docs/images/volume.png" width="292" alt="Volume slider beside the dock"> &nbsp; <img src="docs/images/power-mode.png" width="292" alt="Power efficiency, balanced and performance modes"></p>
 

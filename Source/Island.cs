@@ -233,6 +233,18 @@ partial class Island:Surface {
         var strip=Row(elapsed,AudioRow(),left);strip.HorizontalAlignment=HorizontalAlignment.Center;
         return Col(row,Space(0,5),lyric,wave,strip);
     }
+    internal bool HasSound(int n,bool muted){
+        return volume!=null&&volume.Value==n&&volumeSymbol.Text==Dock.VolumeGlyph(n,muted);
+    }
+    bool syncingVolume;
+    internal void VolumeChanged(){
+        if(volume==null)return;
+        VolumeIndicator(Sound.Last);
+        volume.IsEnabled=Sound.Last>=0;
+        if(volume.IsMouseCaptureWithin)return;
+        syncingVolume=true;
+        try{volume.Value=Math.Max(0,Sound.Last);}finally{syncingVolume=false;}
+    }
     void VolumeIndicator(int n){
         if(volumeSymbol==null)return;
         string next=Dock.VolumeGlyph(n,Sound.Muted);
@@ -246,7 +258,7 @@ partial class Island:Surface {
             int changed=Sound.Change(-1,false,true);VolumeIndicator(changed);Tick();
         },32,29);
         volume=new Slider{Style=SliderStyle.Value,Maximum=100,Width=164,Value=Math.Max(0,v),IsEnabled=v>=0,IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center};
-        volume.ValueChanged+=delegate{if(volume.IsMouseOver||volume.IsKeyboardFocused)VolumeIndicator(Sound.Change((int)volume.Value));};
+        volume.ValueChanged+=delegate{if(!syncingVolume&&(volume.IsMouseOver||volume.IsKeyboardFocusWithin))Sound.Change((int)volume.Value);};
         btn.MouseWheel+=delegate(object sender,MouseWheelEventArgs e){Sound.Wheel(e.Delta);e.Handled=true;Tick();};
         var row=Row(btn,volume);row.HorizontalAlignment=HorizontalAlignment.Center;return row;
     }
@@ -308,13 +320,6 @@ partial class Island:Surface {
             battery.Foreground=Stats.Saver?BatteryIcon.Gold:Stats.Charging?accent:ink;return;
         }
         if(now!=null)now.Text=message??Core.Clock;
-        if(volume!=null&&!volume.IsMouseOver&&!volume.IsKeyboardFocused){
-            var slider=volume;
-            Sound.Poll(delegate(int v){
-                if(volume!=slider||slider.IsMouseOver||slider.IsKeyboardFocused)return;
-                slider.IsEnabled=v>=0;slider.Value=Math.Max(0,v);VolumeIndicator(v);
-            });
-        }
         if(Page==4)QuickTick();
         if(wave!=null){
             toggle.Text=Music.Playing?"\uE769":"\uE768";

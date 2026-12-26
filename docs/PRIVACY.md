@@ -9,6 +9,7 @@ The application uses `%LOCALAPPDATA%\LiquidIsland` for compatibility. A profile 
 - **Notifications** · The dock and top panel share up to 32 Veylisk alerts in memory. The list clears on lock and exit. Veylisk does not request access to the full Windows notification history. Privacy mode removes personal previews. The optional Downloads watcher checks for browser temporary files being renamed in the local Downloads folder. It does not inspect their contents.
 - **Clipboard** · Windows owns the history. Veylisk displays up to 25 entries and limits image thumbnails to four. It remembers pinned item identifiers as hashes. Text and image previews are not stored by Veylisk. The app filters known sensitive formats and password manager names and skips recent in-app vault intervals. Filters cannot identify all secrets, and clearing the panel does not clear Windows history.
 - **Power** · A rolling local file holds up to 1,440 minute and watt pairs. Gaps in a graph can indicate charging, sleep or a closed app. Estimates vary with workload.
+- **Volume** · The speaker controls listen for level and mute changes on the default output. This uses volume metadata and captures no sound.
 - **Media** · Detection can use local media metadata and matching window titles. The optional live window preview can show surrounding content. Disable it before sharing the screen if needed.
 
 - **Wi-Fi** · The panel reads byte counters from active wireless adapters. It keeps the previous sample in memory to calculate throughput. It does not run a speed test or read packet contents.

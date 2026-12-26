@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.18.1 · Volume feedback
+
+The dock and capsule now use the same Windows volume events. The latest level wins when you hold a volume key. Mute has its own label, and the slider follows external changes even when it has keyboard focus.
+
+[Release notes](docs/releases/v0.18.1.md) · [Source tag](../../tree/v0.18.1)
+
 ## 0.18.0 · Calendar reminders and dock notifications
 
 Right-click a date to schedule a reminder. Illustrated dates highlight holidays and anniversaries. The bell opens a local notification panel and the hidden-icons menu follows the dock arrow. Startup prioritizes the dock and capsule before optional widgets.

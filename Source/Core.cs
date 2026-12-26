@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.18.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.18.1.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public string PreferredDisplay="";
@@ -189,7 +189,6 @@ static class Core {
     public static int Shift;
     static bool lastLow;
     static int fullSamples;
-    static int lastVolume=-1;
     static DispatcherTimer wake;
     internal static uint? TestIdle;
     static uint IdleTime(){return TestIdle??(C.Oled?Shell.Idle():0);}
@@ -224,12 +223,7 @@ static class Core {
         if(!Testing)Recovery.Maintain();
         if(tick%2==1){
             Stats.Update(Testing||tick%30==9||Game||Widgets.Count>0||Bar.IsVisible||Top.Expanded&&(Top.Page==4||Top.Page==5));
-            if(!Game&&Top.IsVisible&&!Top.Expanded){
-                Sound.Poll(delegate(int volume){
-                    if(!Game&&Top.IsVisible&&!Top.Expanded&&!Bar.HasFlyout&&volume>=0&&lastVolume!=-1&&volume!=lastVolume)Toast(Sound.Loud(volume));
-                    lastVolume=volume;
-                });
-            }else lastVolume=-1;
+            Sound.Poll();
             if(lastLow!=Low){lastLow=Low;Top.Paint();Bar.Paint();}
             if(C.Media&&(Top.IsVisible||Bar.IsVisible||Widgets.Any(w=>w.IsVisible))&&(!Game||C.Game==2))Music.Refresh();
             if(Bar.IsVisible)Bar.PollTasks();
@@ -246,6 +240,7 @@ static class Core {
     static void AfterFirstFrame(){
         if(Quitting)return;
         DesktopReady=true;
+        Sound.Listen();
         if(!C.NoDock&&C.AutoHide)Bar.PrepareFirstReveal();
         try{
             tray=new Forms.NotifyIcon{Text="Veylisk",Icon=System.Drawing.Icon.ExtractAssociatedIcon(Binary),Visible=true};
@@ -298,7 +293,7 @@ static class Core {
     static void RunDesktop(string[] args,bool chatTest){
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.DispatcherUnhandledException+=delegate(object o,DispatcherUnhandledExceptionEventArgs e){Error(e.Exception);if(Testing)File.AppendAllText(Path.Combine(Dir,"fatal.txt"),e.Exception.ToString());e.Handled=true;WorkArea.Release();Recovery.Restore();if(Testing)Quit();};
-            app.Exit+=delegate{if(!Testing)SystemEvents.SessionSwitch-=OnSessionSwitch;Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();};
+            app.Exit+=delegate{if(!Testing)SystemEvents.SessionSwitch-=OnSessionSwitch;Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();Sound.Stop();};
             app.Startup+=delegate{
                 try{
                     Displays.RefreshHz();

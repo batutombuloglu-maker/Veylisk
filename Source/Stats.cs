@@ -108,21 +108,23 @@ static class Stats {
         }catch{return null;}
     }
 }
-static class Sound {
+static partial class Sound {
     internal static int Last=-1;
     public static bool Muted,MicMuted,Zero;
     [ComImport,Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]class Enumerator{}
     [ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
     interface IEnum { void Unused(); void Get(int flow,int role,out IDev device); }
     [ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("D666063F-1587-4E43-81F1-B948E807363F")]
-    interface IDev {void Activate(ref Guid id,int ctx,IntPtr param,[MarshalAs(UnmanagedType.Interface)]out IVol v);}
+    interface IDev {void Activate(ref Guid id,int ctx,IntPtr param,[MarshalAs(UnmanagedType.Interface)]out IVol v);void PropertyStore();void GetId([MarshalAs(UnmanagedType.LPWStr)]out string id);}
     [ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("5CDF2C82-841E-4546-9722-0CF74078229A")]
     interface IVol {
-        void A();void B();void C();void D();void Set(float v,ref Guid id);void E();void Read(out float v);
+        void Subscribe(IVolumeEvents callback);
+        void Unsubscribe(IVolumeEvents callback);
+        void C();void D();void Set(float v,ref Guid id);void E();void Read(out float v);
         void F();void G();void H();void I();void Mute(bool v,ref Guid id);void Muted(out bool v);
     }
     struct VolumeReading { public int level; public bool off,silent; }
-    static int revision;
+    static volatile int revision;
     static bool polling;
     static int Apply(VolumeReading v,bool mic){
         if(!mic)Last=v.level;
@@ -132,30 +134,23 @@ static class Sound {
         }
         return v.level;
     }
-    // The periodic endpoint query must not delay input or override a more recent click.
-    internal static async void Poll(Action<int> callback){
-        if(polling||Core.Quitting)return;
-        polling=true;
-        int ticket=revision;
-        try{
-            var v=await Task.Run(()=>Read(-1,false,false));
-            if(ticket==revision&&!Core.Quitting)callback(Apply(v,false));
-        }catch(Exception ex){Core.Error(ex);}finally{polling=false;}
-    }
     public static int Change(int value=-1,bool mic=false,bool mute=false){
-        if(!mic)revision++;
-        return Apply(Read(value,mic,mute),mic);
+        if(!mic){revision++;if(mute||value>=0)writes++;}
+        var result=Read(value,mic,mute);
+        if(!mic&&(mute||value>=0))Publish(result,false);
+        else Apply(result,mic);
+        return result.level;
     }
     static VolumeReading Read(int value,bool mic,bool mute){
         IEnum e=null;IDev d=null;IVol v=null;
         try{
             e=(IEnum)new Enumerator();e.Get(mic?1:0,1,out d);
-            Guid id=typeof(IVol).GUID,z=Guid.Empty;d.Activate(ref id,23,IntPtr.Zero,out v);
+            Guid id=typeof(IVol).GUID,z=context;d.Activate(ref id,23,IntPtr.Zero,out v);
             bool off;v.Muted(out off);
             if(mute){off=!off;v.Mute(off,ref z);}
             if(value>=0){v.Set(Math.Min(100,value)/100f,ref z);if(off)v.Mute(false,ref z);off=false;}
             float now;v.Read(out now);
-            return new VolumeReading{off=off,silent=now<.001f,level=off?0:(int)Math.Round(now*100)};
+            return Reading(now,off);
         }catch{return new VolumeReading{level=-1};}
         finally{if(v!=null)Marshal.ReleaseComObject(v);if(d!=null)Marshal.ReleaseComObject(d);if(e!=null)Marshal.ReleaseComObject(e);}
     }
@@ -167,6 +162,6 @@ static class Sound {
         if(vol>=0){int n=Change(Math.Max(0,Math.Min(100,vol+steps*3)));Core.Toast(Loud(n));}
         else Shell.Keys((byte)(delta>0?175:174));
     }
-    public static string Loud(int n){return Core.L("Ses  ","Volume  ")+n+"%";}
+    public static string Loud(int n){return Muted?Core.L("Ses kapalı","Muted"):Core.L("Ses  ","Volume  ")+n+"%";}
 }
 }

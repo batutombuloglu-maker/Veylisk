@@ -34,7 +34,6 @@ partial class Dock {
     Button speaker;
     TextBlock speakerIcon;
     Border level;
-    DispatcherTimer checkAudio;
     int lastLevel=-2,lastLink=-1;
     bool lastMuted;
     public static string VolumeGlyph(int n,bool muted){
@@ -65,13 +64,11 @@ partial class Dock {
         return running;
     }
     void InitStatus(){
-        checkAudio=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(280)};
-        checkAudio.Tick+=delegate{PollVolume();};
         IsVisibleChanged+=delegate{
-            if(IsVisible){PollVolume();UpdateConnection();checkAudio.Start();}
-            else{checkAudio.Stop();CloseFlyout();}
+            if(IsVisible){VolumeChanged();UpdateConnection();}
+            else CloseFlyout();
         };
-        Closed+=delegate{checkAudio.Stop();CloseFlyout();};
+        Closed+=delegate{CloseFlyout();};
     }
     Button SpeakerButton(){
         var tile=new Grid{Width=23,Height=30};
@@ -81,14 +78,18 @@ partial class Dock {
         bar.Children.Add(level);tile.Children.Add(bar);
         speaker=Btn(tile,L("Ses","Volume"),delegate{Pulse(speakerIcon);ShowControl(0);});
         speaker.MouseWheel+=delegate(object o,System.Windows.Input.MouseWheelEventArgs e){
-            Sound.Wheel(e.Delta);UpdateVolume();e.Handled=true;
+            Sound.Wheel(e.Delta);e.Handled=true;
         };
-        speaker.MouseRightButtonUp+=delegate{Sound.Change(-1,false,true);UpdateVolume();};
-        lastLevel=-2;PollVolume();return speaker;
+        speaker.MouseRightButtonUp+=delegate{Sound.Change(-1,false,true);};
+        lastLevel=-2;
+        if(Core.Testing)UpdateVolume();else VolumeChanged();
+        return speaker;
     }
-    void PollVolume(){
-        if(Core.Testing){UpdateVolume();return;}
-        Sound.Poll(delegate(int n){if(speakerIcon!=null)DisplayVolume(n,Sound.Muted);});
+    internal bool HasSound(int n,bool muted){
+        return lastLevel==n&&lastMuted==muted&&speakerIcon.Text==VolumeGlyph(n,muted);
+    }
+    internal void VolumeChanged(){
+        if(speakerIcon!=null)DisplayVolume(Sound.Last,Sound.Muted);
     }
     void UpdateVolume(){
         if(speaker==null||speakerIcon==null)return;
@@ -102,8 +103,8 @@ partial class Dock {
         speakerIcon.Foreground=n<0?Brushes.Gray:muted?B(C.Theme==4?"#AF2A45":"#FF9EAA"):ink;
         speaker.ToolTip=(n<0?L("Çıkış aygıtı yok","No audio device"):muted?L("Sessiz","Muted"):Sound.Loud(n))+
             L("\nTekerlekle değiştir · Sağ tıkla sessize al/aç","\nScroll to adjust · Right-click to toggle mute");
-        Animate(level,WidthProperty,17*Math.Max(0,n)/100d,135);
-        if(lastLevel!=-2)Pulse(speakerIcon);
+        Animate(level,WidthProperty,17*Math.Max(0,n)/100d,65);
+        if(lastLevel!=-2&&(muted!=lastMuted||VolumeGlyph(lastLevel,lastMuted)!=speakerIcon.Text))Pulse(speakerIcon);
         lastLevel=n;lastMuted=muted;
     }
     void UpdateConnection(){

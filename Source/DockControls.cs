@@ -144,7 +144,7 @@ partial class Dock {
         panel.Closed+=delegate{if(flyout==panel)flyout=null;};
         panel.Locate(this,button);
         panel.Show();panel.Activate();
-        if(kind==0){panel.SetSound(lastLevel,lastMuted);PollVolume();}
+        if(kind==0){panel.SetSound(lastLevel,lastMuted);Sound.Poll();}
         else if(kind==1)panel.ReadPower();
     }
     internal DockControl TestControl(int kind){
