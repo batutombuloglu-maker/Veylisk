@@ -80,6 +80,7 @@ partial class Island {
     string StateName(bool? on){return !on.HasValue?L("Cihazlar","Devices"):on.Value?L("Açık","On"):L("Kapalı","Off");}
     void QuickTick(){
         if(!Expanded)return;
+        if(quickPage==0)Stats.RefreshNetwork();
         if(quickPage==7&&details!=null&&DateTime.UtcNow>=clipExpiry)Fetch(false);
         if(quickPage==5&&details!=null&&powerSignature!=null&&powerSignature!=Stats.PowerLabel+Stats.Power)Fetch(false);
         if(quickPage<0||quickPage==3)RefreshReadings(quickVersion);
@@ -107,6 +108,13 @@ partial class Island {
         if(!Expanded||Page!=4)return;
         if(quickPage==5&&details!=null)Fetch(false);else if(quickPage<0)QuickTick();
     }
+    TextBlock download,upload;
+    internal void WifiSpeed(){
+        if(!Expanded||Page!=4||quickPage!=0||download==null)return;
+        download.Text=Core.Testing?"2.4 MB/s":Stats.WirelessSpeed.Down;
+        upload.Text=Core.Testing?"186 KB/s":Stats.WirelessSpeed.Up;
+    }
+    internal bool SpeedTest {get{return download!=null&&download.Text=="2.4 MB/s"&&upload.Text=="186 KB/s";}}
     UIElement Detail(){
         int v=quickVersion;
         var title=T(QuickTitles[quickPage],17,1,true);title.Width=202;
@@ -114,7 +122,18 @@ partial class Island {
         statusLine=T("",12,.83,true);statusLine.Width=150;statusLine.TextAlignment=TextAlignment.Right;
         powerSignature=null;
         var refresh=Glyph("\uE72C",L("Yenile","Refresh"),delegate{Fetch(true);},34,32);
-        var head=Row(back,Space(10),title,statusLine,Space(10),refresh);
+        StackPanel head;
+        if(quickPage==0){
+            title.Width=72;statusLine.Width=104;
+            download=T("—",12,1,true);upload=T("—",12,1,true);
+            download.Width=upload.Width=76;
+            var down=G("\uE74B",12);down.Foreground=accent;
+            var up=G("\uE74A",12);up.Foreground=C.Theme==4?accent:B("#AACBFF");
+            var speed=Row(down,Space(4),download,Space(5),up,Space(4),upload);
+            speed.ToolTip=L("Wi-Fi üzerinden anlık indirme ve yükleme","Current Wi-Fi download and upload rates");
+            head=Row(back,Space(10),title,speed,statusLine,Space(7),refresh);
+            WifiSpeed();
+        }else head=Row(back,Space(10),title,statusLine,Space(10),refresh);
         details=Col();details.VerticalAlignment=VerticalAlignment.Top;
         var scroll=ScrollHeight(details,quickPage==6||quickPage==7||quickPage==2?316:229);scroll.Width=463;
         scroll.Margin=new Thickness(3,0,0,0);

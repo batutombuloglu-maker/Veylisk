@@ -38,8 +38,21 @@ Open **Start → All apps**, or type a name. Select **Start** to put an app on y
 <td width="50%"><img src="docs/images/start-search.png" alt="Task Manager pinned to Start with a separate Dock button"></td></tr>
 </table>
 
-- Press **F5** to refresh the local app list after installing an app.
+- Click **+** to pin a local application or shortcut that Windows left out of the list. Choose a trusted **.exe** or **.lnk**. The file stays in its original location.
+- Press **F5** to refresh the list after installing an app. Use **Page Up** and **Page Down** to move between pages of pins.
 - If two-finger scrolling feels too fast, open **Settings → System → Scroll speed → Slow**. This setting applies to Veylisk lists. Web pages and other Windows apps keep their own scrolling behavior.
+
+## Controls beside the dock
+
+Click the speaker for a volume slider and mute switch. Click the battery to change the power mode for your current power source. Press **Esc** or click outside the panel to dismiss it. The up arrow opens the Windows hidden-icons menu on supported English and Turkish desktops.
+
+<p align="center"><img src="docs/images/volume.png" width="292" alt="Volume slider beside the dock"> &nbsp; <img src="docs/images/power-mode.png" width="292" alt="Power efficiency, balanced and performance modes"></p>
+
+Click Wi-Fi to see current download and upload rates in the top panel. The arrows show traffic on connected wireless adapters. A dash means Veylisk is waiting for a valid reading.
+
+<p align="center"><img src="docs/images/wifi.png" width="514" alt="Wi-Fi panel with sample networks and wireless transfer rates"></p>
+
+**Settings → Audio &amp; media → Warm up web panels** prepares one blank browser view when you hover over a web shortcut. Turn it off to minimize speculative memory use. Select a panel’s icon again to hide it and return to the same page later. Bitwarden locks on hide.
 
 ## A closer look
 

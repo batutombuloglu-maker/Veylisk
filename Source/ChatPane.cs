@@ -92,8 +92,11 @@ partial class Island {
         if(page==14){Open(14,pinned);return;}
         if(page>=8&&AppHidden(page-8))return;
         if(page>=8&&page==chatIndex&&chat!=null){Collapse();return;}
-        Open(page,page>=8||pinned);
-        if(page>=8&&(page!=8+Vault||panels[Vault]!=null))ChatWeb(page-8);
+        if(page>=8&&(page!=8+Vault||panels[Vault]!=null)){
+            if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
+            ParkChat();quickPage=-1;Expanded=true;Opacity=1;HideBanner();pinned=true;Page=page;powerDetail=false;
+            Paint();ChatWeb(page-8);
+        }else Open(page,page>=8||pinned);
     }
     internal ChatWindow TestPanel(int i){
         if(!Core.Testing)throw new InvalidOperationException();
@@ -124,6 +127,7 @@ partial class Island {
         pane.Present();
     }
     UIElement VaultPage(){
+        if(C.FastPanels&&!Core.Testing&&!Core.Low&&!Stats.Saver&&panels[Vault]==null)ChatWindow.WarmVault();
         var app=Client(Vault);
         var title=Row(ChatIcon(Vault,39),Space(12),Col(T("Bitwarden",21,1,true),T(C.VaultRemember?L("Ayrı cihaz profili","Separate device profile"):L("Özel oturum","Private session"),12,.82)));
         title.HorizontalAlignment=HorizontalAlignment.Center;
@@ -161,6 +165,8 @@ sealed class ChatWindow:Surface {
     // Only the UI dispatcher enters Init. The loaded DLL outlives every
     // environment and controller, including those closed during navigation.
     static bool loaderConfigured;
+    internal static bool BrowserRequested {get{return loader!=null;}}
+    internal static bool HasSpare {get{return BrowserPool.spare!=null;}}
     bool connecting;
     readonly Island anchor;
     readonly string url;
@@ -175,20 +181,30 @@ sealed class ChatWindow:Surface {
     int sleepGeneration;
     void SleepLater(){
         bool spotify=url=="https://open.spotify.com/";
-        if(Vault||!spotify&&url!="https://chatgpt.com/"&&url!="https://gemini.google.com/app")return;
+        if(Vault)return;
+        bool messaging=url=="https://web.whatsapp.com/"||url=="https://mail.google.com/";
         int ticket=++sleepGeneration;
         if(sleepTimer!=null)sleepTimer.Stop();
-        sleepTimer=Later(test?75:spotify?30000:90000,async delegate{
+        sleepTimer=Later(test?75:12000,delegate{
             if(ticket!=sleepGeneration||!parked||closed||controller==null||!Ready)return;
             try{
                 var view=controller.CoreWebView2;
-                if(!view.IsDocumentPlayingAudio){
-                    bool ok=await view.TrySuspendAsync();
-                    if(!parked&&!closed&&ok)view.Resume();
-                    if(test)SleepAttempted=true;
-                }
-            }catch(NotImplementedException){}catch(Exception e){if(!closed)Core.Error(e);}
+                try{view.MemoryUsageTargetLevel=CoreWebView2MemoryUsageTargetLevel.Low;}catch(NotImplementedException){}
+                if(messaging)return;
+                if(test)Suspend(ticket);
+                else sleepTimer=Later(spotify?18000:78000,delegate{Suspend(ticket);});
+            }catch(Exception e){if(!closed)Core.Error(e);}
         });
+    }
+    async void Suspend(int ticket){
+        if(closed||!parked||ticket!=sleepGeneration||controller==null||!Ready)return;
+        try{
+            var view=controller.CoreWebView2;
+            if(view.IsDocumentPlayingAudio)return;
+            bool ok=await view.TrySuspendAsync();
+            if(!parked&&!closed&&ok)view.Resume();
+            if(test)SleepAttempted=true;
+        }catch(NotImplementedException){}catch(Exception e){if(!closed)Core.Error(e);}
     }
     internal bool SleepAttempted;
     bool parked;
@@ -228,7 +244,11 @@ sealed class ChatWindow:Surface {
         if(Vault&&!test)ClipPolicy.Vault(true);
         if(sleepTimer!=null)sleepTimer.Stop();sleepGeneration++;parked=false;Locate();
         if(!IsVisible)Show();
-        ApplyVisibility();Activate();
+        ApplyVisibility();
+        if(controller!=null&&!Failed&&!reloadingVault){
+            try{controller.CoreWebView2.Resume();}catch(NotImplementedException){}catch(Exception ex){Core.Error(ex);}
+        }
+        Activate();
     }
     internal void Park(){
         if(Vault&&!test)ClipPolicy.Vault(false);
@@ -250,7 +270,7 @@ sealed class ChatWindow:Surface {
         if(controller==null||closed)return;
         try{
             controller.IsVisible=!parked&&!Failed&&!reloadingVault;
-            controller.CoreWebView2.MemoryUsageTargetLevel=parked?CoreWebView2MemoryUsageTargetLevel.Low:CoreWebView2MemoryUsageTargetLevel.Normal;
+            controller.CoreWebView2.MemoryUsageTargetLevel=parked&&(!C.FastPanels||Vault||Stats.Saver)?CoreWebView2MemoryUsageTargetLevel.Low:CoreWebView2MemoryUsageTargetLevel.Normal;
         }catch(NotImplementedException){}catch(Exception ex){Core.Error(ex);}
     }
     public void Locate(){
@@ -284,16 +304,85 @@ sealed class ChatWindow:Surface {
             default:return false;
         }
     }
-    Task<CoreWebView2Environment> Init(){
+    // One speculative blank controller for ordinary tabs only. The vault always
+    // creates its own controller with an explicit, separate profile on demand.
+    static class BrowserPool {
+        internal static Task<CoreWebView2Environment> shared,vaultEnvironment;
+        internal static Task<CoreWebView2Controller> spare;
+    }
+    static System.Windows.Threading.DispatcherTimer expiry;
+    static int ordinary;
+    static Task<string> loader;
+    static async Task<CoreWebView2Environment> CreateEnvironment(bool vault){
         if(!loaderConfigured){
-            CoreWebView2Environment.SetLoaderDllFolderPath(ChatRuntime.Extract());
-            loaderConfigured=true;
+            if(loader==null||loader.IsFaulted)loader=Task.Run(()=>ChatRuntime.Extract());
+            var folder=await loader;
+            if(!loaderConfigured){
+                CoreWebView2Environment.SetLoaderDllFolderPath(folder);
+                loaderConfigured=true;
+            }
         }
-        return CoreWebView2Environment.CreateAsync(null,Path.Combine(Core.Dir,Vault?"VaultBrowser":"ChatBrowser"),null);
+        return await CoreWebView2Environment.CreateAsync(null,Path.Combine(Core.Dir,vault?"VaultBrowser":"ChatBrowser"),null);
+    }
+    static Task<CoreWebView2Environment> EnvironmentFor(bool vault){
+        var current=vault?BrowserPool.vaultEnvironment:BrowserPool.shared;
+        if(current==null||current.IsFaulted||current.IsCanceled){
+            current=CreateEnvironment(vault);
+            if(vault)BrowserPool.vaultEnvironment=current;else BrowserPool.shared=current;
+        }
+        return current;
+    }
+    internal static async void WarmVault(){
+        try{await EnvironmentFor(true);}catch{BrowserPool.vaultEnvironment=null;}
+    }
+    static async Task<CoreWebView2Controller> Blank(IntPtr owner){
+        var env=await EnvironmentFor(false);
+        if(Core.Quitting)return null;
+        var view=await env.CreateCoreWebView2ControllerAsync(owner);
+        try{view.IsVisible=false;return view;}catch{view.Close();throw;}
+    }
+    internal static async Task Warm(IntPtr owner){
+        if(ordinary>0||BrowserPool.spare!=null||Core.Quitting||owner==IntPtr.Zero||!C.FastPanels||Core.Low||Stats.Saver&&!Core.Testing)return;
+        var request=BrowserPool.spare=Blank(owner);
+        expiry=Later(Core.Testing?5000:12000,CancelWarm);
+        try{await request;}catch{if(BrowserPool.spare==request)CancelWarm();}
+    }
+    internal static async void CancelWarm(){
+        if(expiry!=null){expiry.Stop();expiry=null;}
+        var request=BrowserPool.spare;BrowserPool.spare=null;
+        if(request!=null)try{var ctrl=await request;if(ctrl!=null)ctrl.Close();}catch{}
+    }
+    internal bool WarmHit;
+    static Task<CoreWebView2Controller> Claim(){
+        var request=BrowserPool.spare;BrowserPool.spare=null;
+        if(expiry!=null){expiry.Stop();expiry=null;}
+        return request;
+    }
+    async Task<CoreWebView2Controller> Acquire(){
+        if(!Vault){
+            var request=Claim();
+            if(request!=null){
+                CoreWebView2Controller blank=null;
+                try{
+                    blank=await request;
+                    if(blank!=null){
+                        if(!closed){blank.ParentWindow=Handle;WarmHit=true;}
+                        return blank;
+                    }
+                }catch{if(blank!=null)blank.Close();}
+            }
+        }
+        var env=await EnvironmentFor(Vault);
+        if(closed)return null;
+        if(!Vault)return await env.CreateCoreWebView2ControllerAsync(Handle);
+        var options=env.CreateCoreWebView2ControllerOptions();
+        options.ProfileName=Remember?"DeviceVault":"PrivateVault";options.IsInPrivateModeEnabled=!Remember;
+        return await env.CreateCoreWebView2ControllerAsync(Handle,options);
     }
     void ReleaseController(){
         var old=controller;
         controller=null;
+        if(old!=null&&!Vault)ordinary--;
         if(old!=null)try{old.Close();}catch(Exception ex){Core.Error(ex);}
     }
     internal void Retry(){
@@ -309,15 +398,10 @@ sealed class ChatWindow:Surface {
         connecting=true;Failed=false;Ready=false;
         status.Text=L("Bağlanıyor…","Connecting…");
         try{
-            var env=await Init();
-            if(closed)return;
-            CoreWebView2Controller ctrl;
-            if(Vault){
-                var options=env.CreateCoreWebView2ControllerOptions();
-                options.ProfileName=Remember?"DeviceVault":"PrivateVault";options.IsInPrivateModeEnabled=!Remember;
-                ctrl=await env.CreateCoreWebView2ControllerAsync(Handle,options);
-            }else ctrl=await env.CreateCoreWebView2ControllerAsync(Handle);
+            var ctrl=await Acquire();
+            if(ctrl==null)return;
             if(closed){ctrl.Close();return;}
+            if(!Vault)ordinary++;
             controller=ctrl;Fit();ApplyVisibility();
             var web=controller.CoreWebView2;
             if(url=="https://open.spotify.com/")web.IsDocumentPlayingAudioChanged+=delegate{
@@ -392,7 +476,7 @@ sealed class ChatWindow:Surface {
                 if(!e.IsSuccess&&e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled&&Ready)return;
                 Ready=e.IsSuccess;Failed=!Ready;Completed++;
                 if(!Ready){controller.IsVisible=false;status.Text=L("Bağlantı kurulamadı. Yenile veya tarayıcıda aç.","Try reloading or opening in your browser.");}
-                else{controller.IsVisible=!parked;status.Text="";}
+                else{controller.IsVisible=!parked;status.Text="";if(parked)SleepLater();}
             };
             web.WindowCloseRequested+=delegate{if(!closed&&controller==ctrl)Close();};
             if(Vault)web.ProcessFailed+=delegate{
@@ -402,6 +486,7 @@ sealed class ChatWindow:Surface {
             else web.Navigate(url);
         }catch(Exception ex){
             Failed=true;
+            if(Vault)BrowserPool.vaultEnvironment=null;else BrowserPool.shared=null;
             if(!closed){
                 ReleaseController();
                 status.Text=L("Panel açılamadı. Yenile ile tekrar dene veya tarayıcıda aç.","Panel unavailable. Retry or open in your browser.");

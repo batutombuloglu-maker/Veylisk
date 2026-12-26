@@ -111,6 +111,7 @@ partial class Preferences:Surface {
             Switch(L("Windows medya oturumları","Windows media sessions"),C.Media,x=>C.Media=x);
             Switch(L("Canlı video önizlemesi","Live video preview"),C.LiveVideo,x=>C.LiveVideo=x);
             Info(L("Eşleşen oynatıcı görüntüsü yalnızca müzik paneli açıkken görünür. Tarayıcıda videonun yakınındaki içerikler de görünebilir.","Live previews appear only in Music. Nearby content in the player window may also be visible."));
+            Switch(L("Web panellerini hızlı aç","Warm up web panels"),C.FastPanels,x=>{C.FastPanels=x;if(!x)ChatWindow.CancelWarm();});
             Switch(L("Üst panelde Spotify","Spotify in top panel"),C.SpotifyQuick,x=>C.SpotifyQuick=x);
             if(C.SpotifyQuick)Info(L("Spotify panelinden masaüstü uygulamasında ara. Yıldız, kutudaki aramayı veya bağlantıyı bu bilgisayarda saklar. Kaldırmak için yıldıza sağ tıkla.","Search the desktop app in the Spotify panel. The star saves one search or link locally. Right-click it to remove."));
             Switch(L("Mikrofon kısayolu  ·  Ctrl + Alt + M","Microphone  ·  Ctrl + Alt + M"),C.MicKey,x=>C.MicKey=x);
@@ -170,7 +171,7 @@ partial class Preferences:Surface {
             Switch(L("İndirilenler klasörü uyarıları","Downloads folder alerts"),C.WatchDownloads,x=>C.WatchDownloads=x);
             if(C.RainAlerts||!string.IsNullOrEmpty(C.WeatherLocation))Switch(L("Yağmur uyarıları · 15 dakikada bir","Rain alerts · every 15 min"),C.RainAlerts,x=>C.RainAlerts=x);
             Info(L("Gizlilik açıkken mesajlar, dosya adları ve konum gizlenir. Geçmiş ekran kilidinde temizlenir. İndirilenler seçeneği, tarayıcının geçici dosyayı yeniden adlandırmasını izler.","Privacy hides messages, file names and location. History clears on lock. Downloads watches completed browser file renames."));
-            Info("Veylisk    0.16.0   /   Windows x64");
+            Info("Veylisk    0.17.0   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Pano yalnızca panel açıldığında okunur. Metinler ve görseller diske kopyalanmaz. Pil grafiği için son 24 saatin ölçümleri yerel olarak saklanır.","Clipboard access is limited to the open panel. No text or images are saved to disk. Power samples stay local for 24 hours."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Shift + F11    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Shift + F11    Restore and exit"));

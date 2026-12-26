@@ -31,7 +31,7 @@ class Launcher:Surface {
     Entry[] results=new Entry[0];
     List<Entry> common=new List<Entry>();
     class Entry {
-        public string Name,Path,Symbol,Color,Hint,AlternateNames;
+        public string Name,Path,Symbol,Color,AlternateNames;
         public Action Open;
         public bool Builtin;
     }
@@ -55,12 +55,55 @@ class Launcher:Surface {
         Built("PowerShell",sys+@"WindowsPowerShell\v1.0\powershell.exe","\uE756","#377DD0");
         Built(L("Görev Yöneticisi","Task Manager"),sys+"Taskmgr.exe","\uE9D9","#1D8EB7");
         Built("Store","ms-windows-store:","\uE719","#4776D9");
-        if(!AppCatalog.Ready||ShellImages.Load("ms-photos:")!=null)Built(L("Fotoğraflar","Photos"),"ms-photos:","\uE91B","#238C90");
+        if(!AppCatalog.Ready||AppCatalog.Photos||AppCatalog.Find(AppCatalog.PinKey("ms-photos:"))!=null)Built(L("Fotoğraflar","Photos"),"ms-photos:","\uE91B","#238C90");
         else Built(L("Resimler","Pictures"),"shell:My Pictures","\uE91B","#238C90",delegate{Shell.Run("explorer.exe","\"shell:My Pictures\"");});
         Built(L("Saat","Clock"),"ms-clock:","\uE917","#6351BC");
         Built("Veylisk",Core.Binary,"\uE91B","#467CAF",Core.OpenSettings);
     }
-    public Launcher():base("Start",false){
+    // Keep just the first page ready. No active search, user input or results are retained.
+    static Launcher ready;
+    static System.Windows.Threading.DispatcherTimer warm;
+    string[] preparedPins;
+    bool prepared,english;
+    int theme;
+    internal static void InvalidateReady(){
+        if(warm!=null){warm.Stop();warm=null;}
+        var old=ready;ready=null;
+        if(old!=null)old.Close();
+    }
+    internal static void Schedule(){
+        if(Core.Quitting||Core.Start!=null||C.Native||!AppCatalog.Ready||warm!=null)return;
+        warm=Later(420,delegate{
+            warm=null;
+            if(Core.Quitting||Core.Start!=null||C.Native||Core.Game||Core.Bar==null)return;
+            if(ready!=null&&ready.Fresh())return;
+            InvalidateReady();
+            try{
+                var menu=ready=new Launcher();
+                menu.Refresh();
+                menu.preparedPins=C.StartPins.ToArray();menu.prepared=true;
+                new System.Windows.Interop.WindowInteropHelper(menu).EnsureHandle();
+                menu.Frame.Measure(new Size(menu.Width,menu.Height));
+                menu.Frame.Arrange(new Rect(0,0,menu.Width,menu.Height));
+                // Queue the first virtualized viewport behind the pinned icons.
+                if(!Core.Low&&!Stats.Saver){
+                    foreach(var e in menu.catalog.OrderBy(x=>x.Name,StringComparer.Create(Core.Culture,true)).Take(11))
+                        if(ShellImages.Cached(e.Path)==null)menu.EnqueueIcon(e.Path,null,24);
+                }
+            }catch(Exception ex){InvalidateReady();Core.Error(ex);}
+        });
+    }
+    bool Fresh(){
+        return !closed&&prepared&&english==C.English&&theme==C.Theme&&source==AppCatalog.Items&&
+            dockKeys.SequenceEqual(C.Pins)&&C.StartPins!=null&&preparedPins.SequenceEqual(C.StartPins);
+    }
+    internal static Launcher Take(){
+        if(ready==null||!ready.Fresh()){InvalidateReady();return new Launcher();}
+        var menu=ready;ready=null;menu.PositionStart();return menu;
+    }
+    internal bool Prepared {get{return prepared;}}
+    internal int IconsReady {get{return Pinned().Skip(page*PageSize).Take(PageSize).Count(e=>ShellImages.Cached(e.Path)!=null);}}
+    void PositionStart(){
         var a=Core.Area;
         var d=Core.Bar.Box;
         double w=Math.Min(594,a.Width-42),h=Math.Min(579,a.Height-32);
@@ -68,18 +111,26 @@ class Launcher:Surface {
         h=Math.Min(h,bottom-a.Top-12);
         double x=C.Side==0?a.Left+(a.Width-w)*.5:C.Side==1?d.Right+12:d.Left-w-12;
         Place(Math.Max(a.Left+6,Math.Min(a.Right-w-6,x)),C.Side==0?bottom-h:a.Top+(a.Height-h)*.5,w,h);
-        Density=252;Radius=27;CommonApps();
-        search=Field("",455);search.Height=31;search.MaxLength=160;search.Background=Brushes.Transparent;search.Padding=new Thickness(0);search.VerticalAlignment=VerticalAlignment.Center;
+    }
+    public Launcher():base("Start",false){
+        english=C.English;theme=C.Theme;
+        PositionStart();Density=254;Radius=25;CommonApps();
+        search=Field("",398);search.Height=31;search.MaxLength=160;search.Background=Brushes.Transparent;search.Padding=new Thickness(0);search.VerticalAlignment=VerticalAlignment.Center;
         search.TextChanged+=delegate{Refresh();};
         hint=T(L("Uygulama ve ayar ara","Search apps and settings"),14,.58);
         hint.IsHitTestVisible=false;hint.Margin=new Thickness(2,0,0,0);
-        var input=new Grid{Height=35,Width=455};input.Children.Add(hint);input.Children.Add(search);
-        var glass=new Border{CornerRadius=new CornerRadius(21),Background=mist,BorderBrush=B("#469DAECC"),BorderThickness=new Thickness(1),
-            Width=524,Height=43,Child=Row(Island.Space(16),G("\uE721",16),Island.Space(13),input)};
+        var input=new Grid{Height=35,Width=398};input.Children.Add(hint);input.Children.Add(search);
+        var symbol=G("\uE721",16);symbol.Foreground=accent;
+        var clear=Glyph("\uE711",L("Temizle","Clear"),delegate{search.Clear();search.Focus();},31,30);
+        clear.Visibility=Visibility.Hidden;
+        search.TextChanged+=delegate{clear.Visibility=search.Text.Length==0?Visibility.Hidden:Visibility.Visible;};
+        var glass=new Border{CornerRadius=new CornerRadius(15),Background=C.Theme==4?mist:B("#4B0A1425"),BorderBrush=B("#5695BDD1"),BorderThickness=new Thickness(1),
+            Width=524,Height=45,Child=Row(Island.Space(17),symbol,Island.Space(13),input,Island.Space(33),clear)};
         glass.MouseLeftButtonDown+=delegate{search.Focus();};
-        heading=T("",16,1,true);heading.Width=398;
+        heading=T("",16,1,true);heading.Width=352;
+        var add=Glyph("\uE710",L("Dosyadan uygulama sabitle","Pin app from file"),AddFile,36,31);add.Background=mist;
         mode=Btn("",L("Görünümü değiştir","Change view"),delegate{all=search.Text.Trim().Length==0&&!all;if(search.Text.Length==0)Refresh();else search.Clear();search.Focus();},112,31,true);
-        var head=Row(heading,mode);head.HorizontalAlignment=HorizontalAlignment.Center;
+        var head=Row(heading,add,Island.Space(9),mode);head.HorizontalAlignment=HorizontalAlignment.Center;
         stage=new Grid{Width=536,Height=350};
         var power=Glyph("\uE7E8",L("Güç","Power"),null,40,37);
         power.Click+=delegate{Dock.Pulse(power);PowerPanel(-1);};
@@ -98,7 +149,12 @@ class Launcher:Surface {
             if(powerLayer!=null)return;
             if(e.Key==Key.F5){LoadApps(true);e.Handled=true;return;}
             if(e.Key==Key.Escape&&(all||search.Text.Length>0)){all=false;if(search.Text.Length==0)Refresh();else search.Clear();e.Handled=true;return;}
-            if(results.Length==0)return;
+            if(results.Length==0){
+                if(!all&&search.Text.Length==0&&(e.Key==Key.PageDown||e.Key==Key.PageUp)){
+                    page=Math.Max(0,page+(e.Key==Key.PageDown?1:-1));Refresh();e.Handled=true;
+                }
+                return;
+            }
             if(e.Key==Key.Enter&&search.IsKeyboardFocused){Run(results[selected]);e.Handled=true;}
             if(e.Key==Key.Up||e.Key==Key.Down){
                 selected=Math.Max(0,Math.Min(results.Length-1,selected+(e.Key==Key.Down?1:-1)));
@@ -109,10 +165,10 @@ class Launcher:Surface {
             search.Focus();LoadApps();
             if(!C.Reduced){
                 var trans=new TranslateTransform();Body.RenderTransform=trans;
-                var intro=new System.Windows.Media.Animation.DoubleAnimation(10,0,Displays.Duration(150)){EasingFunction=new System.Windows.Media.Animation.CubicEase{EasingMode=System.Windows.Media.Animation.EasingMode.EaseOut}};
+                var intro=new System.Windows.Media.Animation.DoubleAnimation(6,0,Displays.Duration(125)){EasingFunction=new System.Windows.Media.Animation.CubicEase{EasingMode=System.Windows.Media.Animation.EasingMode.EaseOut}};
                 System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(intro,Displays.MotionRate);
                 trans.BeginAnimation(TranslateTransform.YProperty,intro);
-                Body.Opacity=.12;Animate(Body,OpacityProperty,1,145);
+                Body.Opacity=.72;Animate(Body,OpacityProperty,1,105);
             }
         };
     }
@@ -177,7 +233,7 @@ class Launcher:Surface {
         return CultureInfo.GetCultureInfo("tr-TR").CompareInfo.IndexOf(s,term,CompareOptions.IgnoreCase|CompareOptions.IgnoreNonSpace)>=0||s.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0;
     }
     async void LoadApps(bool force=false){
-        loading=true;Refresh();
+        loading=true;if(force||!prepared)Refresh();
         var before=AppCatalog.Items;
         await AppCatalog.Refresh(force);
         loading=false;
@@ -197,7 +253,7 @@ class Launcher:Surface {
         var names=new Dictionary<string,Entry>(Same);
         foreach(var e in common){
             aliases[StartKey(e)]=aliases[e.Path]=aliases[AppCatalog.PinKey(e.Path)]=e;
-            e.AlternateNames="";names[e.Name]=e;apps.Add(e);
+            e.AlternateNames=e.Path==Core.Binary?"":Path.GetFileNameWithoutExtension(e.Path);names[e.Name]=e;apps.Add(e);
         }
         foreach(var item in source){
             Entry e;
@@ -208,10 +264,12 @@ class Launcher:Surface {
                 apps.Add(e);
             }
             if(e.Builtin&&!Same.Equals(e.Name,item.Name))e.AlternateNames+="\n"+item.Name;
+            if(!string.IsNullOrWhiteSpace(item.Target)&&item.Target.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))
+                e.AlternateNames+="\n"+item.Target.Substring(item.Target.LastIndexOf('\\')+1);
             aliases[item.Key]=e;
             if(!string.IsNullOrEmpty(item.Target)&&!aliases.ContainsKey(item.Target))aliases[item.Target]=e;
         }
-        foreach(string path in C.Pins)if(!aliases.ContainsKey(path)){
+        foreach(string path in C.Pins.Concat((C.StartPins??new List<string>()).Where(k=>!AppCatalog.IsApp(k)&&AppCatalog.CanPin(k))))if(!aliases.ContainsKey(path)){
             var e=FileItem(path);aliases[path]=e;apps.Add(e);
         }
         catalog=apps.ToArray();
@@ -226,8 +284,30 @@ class Launcher:Surface {
         if(!mapped.SequenceEqual(C.StartPins)){C.StartPins=mapped;Core.Save();}
     }
     bool OnStart(Entry e){return C.StartPins.Contains(StartKey(e),Same);}
+    void AddFile(){
+        busy=true;
+        try{
+            var picker=new Microsoft.Win32.OpenFileDialog{Title=L("Başlat’a sabitle","Pin to Start"),
+                Filter=L("Uygulamalar","Applications")+" (*.exe, *.lnk)|*.exe;*.lnk",DereferenceLinks=false,CheckFileExists=true};
+            if(picker.ShowDialog(this)!=true||closed)return;
+            PinFile(picker.FileName);
+        }catch(Exception ex){Core.Error(ex);}finally{busy=false;if(!closed)search.Focus();}
+    }
+    bool PinFile(string key){
+        if(!AppCatalog.CanPin(key)||AppCatalog.IsApp(key)||key.Length>1024||!File.Exists(key)){
+            Core.Toast(L("Yerel bir uygulama seç.","Select a local application."));return false;
+        }
+        Entry entry;
+        if(!aliases.TryGetValue(key,out entry))entry=FileItem(key);
+        if(!OnStart(entry))ToggleStart(entry);
+        if(!OnStart(entry))return false;
+        source=null;all=false;search.Clear();Index();
+        page=Math.Max(0,Array.FindIndex(Pinned(),x=>Same.Equals(StartKey(x),StartKey(entry))))/PageSize;
+        Refresh();return true;
+    }
     void ToggleStart(Entry e){
         var id=StartKey(e);
+        if(!e.Builtin&&!AppCatalog.IsApp(e.Path))source=null;
         if(OnStart(e))C.StartPins.RemoveAll(x=>Same.Equals(x,id));
         else{
             if(C.StartPins.Count>=512){Core.Toast(L("Başlat listesi dolu","Start is full"));return;}
@@ -263,15 +343,15 @@ class Launcher:Surface {
         Action job=delegate{
             ImageSource icon=null;
             try{icon=ShellImages.Load(path,true);}catch(Exception ex){Core.Error(ex);}
-            if(icon==null||!icon.IsFrozen||Dispatcher.HasShutdownStarted)return;
+            if(slot==null||icon==null||!icon.IsFrozen||Dispatcher.HasShutdownStarted)return;
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,new Action(delegate{
-                if(!closed&&version==renderVersion&&slot.IsLoaded)
-                    slot.Child=new Image{Width=size,Height=size,Source=icon,Stretch=Stretch.Uniform};
+                if(!closed&&version==renderVersion)
+                    {slot.Background=null;slot.Child=new Image{Width=size,Height=size,Source=icon,Stretch=Stretch.Uniform};}
             }));
         };
         lock(iconJobs){
             // Skip rows scrolled out of view before the shell could supply an icon.
-            while(iconJobs.Count>=22)iconJobs.Dequeue();
+            while(iconJobs.Count>=28)iconJobs.Dequeue();
             iconJobs.Enqueue(job);
             if(readingIcons)return;
             readingIcons=true;
@@ -318,27 +398,29 @@ class Launcher:Surface {
         var pins=Pinned();
         int pages=Math.Max(1,(pins.Length+PageSize-1)/PageSize);
         page=Math.Min(page,pages-1);
-        var tiles=new WrapPanel{Width=528,Height=172};
+        var tiles=new WrapPanel{Width=528,Height=184};
         foreach(var e in pins.Skip(page*PageSize).Take(PageSize)){
-            var label=T(e.Name,e.Name.Length>=13?11:12);label.Width=84;label.TextAlignment=TextAlignment.Center;
-            var b=Btn(Col(ImageFor(e,32),Island.Space(1,6),label),e.Name,delegate{Run(e);},88,84);
+            var label=T(e.Name,e.Name.Length>=14?11:12);label.Width=83;label.TextAlignment=TextAlignment.Center;
+            var b=Btn(Col(ImageFor(e,36),Island.Space(1,8),label),e.Name,delegate{Run(e);},84,84);
+            b.Margin=new Thickness(2,3,2,3);b.Background=B(C.Theme==4?"#0C072752":"#0AFFFFFF");
             Attach(b,e);tiles.Children.Add(b);
         }
         if(pins.Length==0){
             var guide=T(L("Tümü listesinden bir uygulama seçip Başlat’a sabitle.","Open All apps and select Start beside an app to pin it."),14,.83);
             guide.Margin=new Thickness(12,38,0,0);tiles.Children.Add(guide);
         }
-        var subtitle=T(L("Önerilen","Recommended"),16,1,true);subtitle.Width=506;
-        var picks=new WrapPanel{Width=516,Height=126};
+        var subtitle=T(L("Hızlı erişim","Quick access"),16,1,true);subtitle.Width=506;
+        var picks=new WrapPanel{Width=528,Height=116};
         var choices=new[]{
-            new Entry{Name=L("Belgeler","Documents"),Hint=L("Kişisel klasör","Personal folder"),Path="shell:Personal",Symbol="\uE8A5",Color="#5283BD"},
-            new Entry{Name=L("İndirilenler","Downloads"),Hint=L("Kişisel klasör","Personal folder"),Path="shell:Downloads",Symbol="\uE896",Color="#278A87"},
-            new Entry{Name=L("Resimler","Pictures"),Hint=L("Kişisel klasör","Personal folder"),Path="shell:My Pictures",Symbol="\uE91B",Color="#795DBA"},
-            new Entry{Name=L("Bu bilgisayar","This PC"),Hint=L("Cihazlar ve sürücüler","Devices and drives"),Path="shell:MyComputerFolder",Symbol="\uE770",Color="#46648F"}};
+            new Entry{Name=L("Belgeler","Documents"),Path="shell:Personal",Symbol="\uE8A5",Color="#5283BD"},
+            new Entry{Name=L("İndirilenler","Downloads"),Path="shell:Downloads",Symbol="\uE896",Color="#278A87"},
+            new Entry{Name=L("Resimler","Pictures"),Path="shell:My Pictures",Symbol="\uE91B",Color="#795DBA"},
+            new Entry{Name=L("Bu bilgisayar","This PC"),Path="shell:MyComputerFolder",Symbol="\uE770",Color="#46648F"}};
         foreach(var e in choices){
-            var name=T(e.Name,14,1,true);name.Width=181;
-            var info=T(e.Hint,12,.65);
-            picks.Children.Add(Btn(Row(ImageFor(e,32),Island.Space(13),Col(name,info)),e.Name,delegate{Shell.Run("explorer.exe","\""+e.Path+"\"");if(!closed)Close();},258,59));
+            var name=T(e.Name,13,1,true);name.Width=168;
+            var arrow=G("\uE76C",10);arrow.Opacity=.6;
+            var link=Btn(Row(ImageFor(e,26),Island.Space(12),name,arrow),e.Name,delegate{Shell.Run("explorer.exe","\""+e.Path+"\"");if(!closed)Close();},256,49,true);
+            link.Margin=new Thickness(4);picks.Children.Add(link);
         }
         subtitle.Width=pages>1?390:506;
         var section=Row(subtitle);
@@ -351,7 +433,7 @@ class Launcher:Surface {
             section.Children.Add(prev);section.Children.Add(counter);section.Children.Add(next);
         }
         section.Height=30;section.HorizontalAlignment=HorizontalAlignment.Center;
-        stage.Children.Add(Col(tiles,Island.Space(1,6),section,Island.Space(1,5),picks));
+        stage.Children.Add(Col(tiles,Island.Space(1,8),section,Island.Space(1,6),picks));
     }
     internal async Task<bool> TestStart(){
         if(!Core.Testing)return false;
@@ -367,6 +449,12 @@ class Launcher:Surface {
         bool second=page==1;
         ToggleStart(app);
         bool removed=Core.Read(Core.Settings).StartPins.SequenceEqual(old);
+        var file=Path.Combine(Core.Dir,"local-pin.exe");
+        File.Copy(Core.Binary,file);
+        if(!PinFile(file)||!Core.Read(Core.Settings).StartPins.Contains(file)||!catalog.Any(e=>e.Path==file))return false;
+        ToggleStart(aliases[file]);
+        if(!Core.Read(Core.Settings).StartPins.SequenceEqual(old)||catalog.Any(e=>e.Path==file))return false;
+        Checks.LauncherLog("Manual Start pin persisted and removed=True");
         all=true;Refresh();await Task.Delay(100);
         bool allMapped=source.All(x=>aliases.ContainsKey(x.Key)&&results.Contains(aliases[x.Key]));
         bool bounded=visible.Count<=11&&results.Length>visible.Count;
@@ -428,7 +516,7 @@ class Launcher:Surface {
         if(home){Home();return;}
         list=new Canvas{VerticalAlignment=VerticalAlignment.Top,Width=494,Background=Brushes.Transparent};
         scroll=Scroll(list);scroll.Width=510;scroll.Height=348;stage.Children.Add(scroll);
-        results=catalog.Where(e=>Match(e.Name,q)||e.Builtin&&Match(e.AlternateNames,q)||q.Length>=2&&!e.Builtin&&!AppCatalog.IsApp(e.Path)&&Match(Path.GetFileNameWithoutExtension(e.Path),q))
+        results=catalog.Where(e=>Match(e.Name,q)||e.AlternateNames!=null&&Match(e.AlternateNames,q)||q.Length>=2&&!e.Builtin&&!AppCatalog.IsApp(e.Path)&&Match(Path.GetFileNameWithoutExtension(e.Path),q))
           .OrderBy(e=>q.Length==0?0:string.Equals(e.Name,q,StringComparison.OrdinalIgnoreCase)?0:Match(e.Name.Substring(0,Math.Min(q.Length,e.Name.Length)),q)?1:2)
           .ThenBy(e=>e.Name,StringComparer.Create(Core.Culture,true)).ToArray();
         heading.Text+="  ·  "+results.Length;

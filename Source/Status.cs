@@ -15,13 +15,14 @@ partial class Dock {
         cell=new BatteryIcon();
         var panel=vertical?Col(cell,power):Row(cell,Island.Space(5),power);
         panel.HorizontalAlignment=HorizontalAlignment.Center;
-        batteryButton=Btn(panel,L("Pil","Battery"),delegate{Core.Top.OpenQuick(5);},69,42);
+        batteryButton=Btn(panel,L("Pil","Battery"),delegate{ShowControl(1);},69,42);
         lastPower=null;UpdateBattery();return batteryButton;
     }
     internal string BatteryCheck(){return Stats.Power+" "+Stats.PowerLabel+" "+power.Foreground.ToString();}
     public void UpdateBattery(){
         if(batteryButton==null||cell==null)return;
         string key=Stats.Power+Stats.PowerLabel+C.Theme;
+        if(flyout!=null)flyout.ReadPower();
         if(lastPower==key)return;
         power.Text=Stats.Power;
         power.Foreground=Stats.Saver?BatteryIcon.Gold:ink;
@@ -68,9 +69,9 @@ partial class Dock {
         checkAudio.Tick+=delegate{PollVolume();};
         IsVisibleChanged+=delegate{
             if(IsVisible){PollVolume();UpdateConnection();checkAudio.Start();}
-            else checkAudio.Stop();
+            else{checkAudio.Stop();CloseFlyout();}
         };
-        Closed+=delegate{checkAudio.Stop();};
+        Closed+=delegate{checkAudio.Stop();CloseFlyout();};
     }
     Button SpeakerButton(){
         var tile=new Grid{Width=23,Height=30};
@@ -78,7 +79,7 @@ partial class Dock {
         var bar=new Grid{Width=17,Height=2,VerticalAlignment=VerticalAlignment.Bottom,Background=mist};
         level=new Border{CornerRadius=new CornerRadius(1),Width=0,Height=2,HorizontalAlignment=HorizontalAlignment.Left,Background=accent};
         bar.Children.Add(level);tile.Children.Add(bar);
-        speaker=Btn(tile,L("Ses","Volume"),delegate{Pulse(speakerIcon);Core.Top.Open(4,true);});
+        speaker=Btn(tile,L("Ses","Volume"),delegate{Pulse(speakerIcon);ShowControl(0);});
         speaker.MouseWheel+=delegate(object o,System.Windows.Input.MouseWheelEventArgs e){
             Sound.Wheel(e.Delta);UpdateVolume();e.Handled=true;
         };
@@ -95,6 +96,7 @@ partial class Dock {
         DisplayVolume(n,muted);
     }
     void DisplayVolume(int n,bool muted){
+        if(flyout!=null)flyout.SetSound(n,muted);
         if(n==lastLevel&&muted==lastMuted)return;
         speakerIcon.Text=VolumeGlyph(n,muted);
         speakerIcon.Foreground=n<0?Brushes.Gray:muted?B(C.Theme==4?"#AF2A45":"#FF9EAA"):ink;

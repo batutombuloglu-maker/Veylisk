@@ -37,7 +37,7 @@ static class Stats {
     }
     public static int Connection;
     public static Queue<double> Graph=new Queue<double>();
-    static string Rate(double n){return n<0?"—":n>1048576?(n/1048576).ToString("0.0")+" MB/s":(n/1024).ToString("0")+" KB/s";}
+    static string Rate(double n){return n<0?"—":n>=1048576?(n/1048576).ToString("0.0")+" MB/s":(n/1024).ToString("0")+" KB/s";}
     public static void Update(bool full=true){
         long idle,k,u;
         if(GetSystemTimes(out idle,out k,out u)){
@@ -52,18 +52,37 @@ static class Stats {
         ReadPower();
         if(full)RefreshNetwork();
     }
+    internal sealed class WirelessMeter {
+        long received,sent;
+        double last;
+        string id;
+        internal string Down="—",Up="—";
+        internal void Sample(string key,long receive,long send,double now){
+            double dt=now-last;
+            if(string.IsNullOrEmpty(key)||key!=id||dt>4||receive<received||send<sent)Down=Up="—";
+            else if(dt<.25)return;
+            else{Down=Rate((receive-received)/dt);Up=Rate((send-sent)/dt);}
+            id=key;received=receive;sent=send;last=now;
+        }
+    }
+    internal static readonly WirelessMeter WirelessSpeed=new WirelessMeter();
     static bool sampling;
     sealed class Reading {
         public string disk;
         public int connection;
-        public long received,sent;
+        public long received,sent,radioDown,radioUp;
+        public string radios;
     }
-    static async void RefreshNetwork(){
+    internal static async void RefreshNetwork(){
         if(sampling)return;
         sampling=true;
         try{
             var sample=await Task.Run(()=>ReadNetwork());
-            if(Core.Quitting||sample==null)return;
+            if(Core.Quitting)return;
+            var timestamp=System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency;
+            if(sample==null){WirelessSpeed.Sample(null,0,0,timestamp);return;}
+            WirelessSpeed.Sample(sample.radios,sample.radioDown,sample.radioUp,timestamp);
+            if(Core.Top!=null)Core.Top.WifiSpeed();
             Disk=sample.disk;Connection=sample.connection;Online=Connection!=0;
             long r=sample.received,t=sample.sent;
             var now=DateTime.UtcNow;double seconds=(now-at).TotalSeconds;
@@ -79,12 +98,18 @@ static class Stats {
             var links=net.Where(n=>n.GetIPProperties().GatewayAddresses.Count>0).ToList();
             int link=links.Any(n=>n.NetworkInterfaceType==NetworkInterfaceType.Wireless80211)?2:
                 links.Any(n=>n.NetworkInterfaceType==NetworkInterfaceType.Ethernet||n.NetworkInterfaceType==NetworkInterfaceType.GigabitEthernet)?1:links.Count>0?3:0;
-            long r=0,t=0;foreach(var n in net){var x=n.GetIPStatistics();r+=x.BytesReceived;t+=x.BytesSent;}
-            return new Reading{disk=disk,connection=link,received=r,sent=t};
+            var sample=new Reading{disk=disk,connection=link};
+            foreach(var n in net.OrderBy(x=>x.Id)){
+                var x=n.GetIPStatistics();sample.received+=x.BytesReceived;sample.sent+=x.BytesSent;
+                if(n.NetworkInterfaceType!=NetworkInterfaceType.Wireless80211||!links.Contains(n))continue;
+                sample.radios+=n.Id;sample.radioDown+=x.BytesReceived;sample.radioUp+=x.BytesSent;
+            }
+            return sample;
         }catch{return null;}
     }
 }
 static class Sound {
+    internal static int Last=-1;
     public static bool Muted,MicMuted,Zero;
     [ComImport,Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]class Enumerator{}
     [ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
@@ -100,6 +125,7 @@ static class Sound {
     static int revision;
     static bool polling;
     static int Apply(VolumeReading v,bool mic){
+        if(!mic)Last=v.level;
         if(v.level>=0){
             if(mic)MicMuted=v.off;
             else{Muted=v.off;Zero=v.silent;}
@@ -113,7 +139,7 @@ static class Sound {
         int ticket=revision;
         try{
             var v=await Task.Run(()=>Read(-1,false,false));
-            if(ticket==revision&&!Core.Quitting&&v.level>=0)callback(Apply(v,false));
+            if(ticket==revision&&!Core.Quitting)callback(Apply(v,false));
         }catch(Exception ex){Core.Error(ex);}finally{polling=false;}
     }
     public static int Change(int value=-1,bool mic=false,bool mute=false){

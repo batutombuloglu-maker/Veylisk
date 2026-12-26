@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.17.0 · Faster Start and dock controls
+
+Start prepares the first page of icons and can pin local apps from a file picker. The dock now has its own volume and power controls. Web panels can prepare a blank view on hover. The Wi-Fi panel shows transfer rates, and calendar illustrations move to the selected date.
+
+[Release notes](docs/releases/v0.17.0.md) · [Source tag](../../tree/v0.17.0)
+
 ## 0.16.0 · Weather in the compact capsule
 
 The compact view alternates between media or the date and a cached local forecast. The clock and battery stay in place. Instagram is excluded from provider matching. The dock prepares earlier, and routine audio, network and window checks run in the background.

@@ -17,6 +17,9 @@ The first command builds the portable executable. The second rebuilds it and emb
 | --- | --- | --- |
 | First launch | [Core](../Source/Core.cs), [Preferences](../Source/Preferences.cs) | A new profile defaults to English. Loading a saved language takes precedence. |
 | Edge reveal | [DockReveal](../Source/DockReveal.cs), [WorkArea](../Source/WorkArea.cs) | Auto-hide overlays the desktop. Fixed mode can reserve work area. |
+| Start | [Launcher](../Source/Launcher.cs), [AppCatalog](../Source/AppCatalog.cs) | Prepare one first page after indexing. Check the theme, language, catalog and pins before reuse. |
+| Dock controls | [DockControls](../Source/DockControls.cs) | Anchor to the clicked button, hold auto-hide while open and dismiss on loss of focus. |
+| Web panels | [ChatPane](../Source/ChatPane.cs) | Claim or expire a single unused view. Keep vault profiles isolated. |
 | Recovery | [Recovery](../Source/Recovery.cs) | A helper monitors the app while the Windows taskbar is hidden. |
 | Compact view | [Compact](../Source/Compact.cs), [Weather](../Source/Weather.cs) | Rotate the left cell on a monotonic clock. Reuse forecast data and keep the clock and battery positions independent of the title. |
 | Audio | [Mixer](../Source/Mixer.cs) | Apply volume changes to the selected session IDs. |

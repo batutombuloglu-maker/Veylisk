@@ -52,6 +52,7 @@ partial class Island:Surface {
             Open(3,true);
         };
         Deactivated+=delegate{CheckPanelFocus();};
+        Closed+=delegate{if(!Core.Testing&&C.FastPanels)ChatWindow.CancelWarm();};
         Rebuild();
     }
     protected override void Escape(){if(Expanded&&Page==4&&quickPage>=0)Open(4,pinned);else Collapse();}
@@ -104,7 +105,7 @@ partial class Island:Surface {
             y=a.Top+(a.Height-h)*.5+Core.Shift;
         }
         if(C.Blur==0){Body.Width=w;Body.Height=h;}
-        Place(x,y,w,h,animate?(Expanded?225:185):0);ClipPane();
+        Place(x,y,w,h,animate?(Expanded?190:160):0);ClipPane();
         if(chat!=null)chat.Locate();
     }
     readonly Dictionary<int,Button> serviceTabs=new Dictionary<int,Button>();
@@ -159,6 +160,9 @@ partial class Island:Surface {
 
                 if(i>=8){serviceTabs[i-8]=tab;tab.Content=ChatTab(i-8);}
                 if(i>=8&&i!=8+Vault){
+                    tab.MouseEnter+=async delegate{
+                        if(!Core.Testing&&C.FastPanels&&panels[j-8]==null)await ChatWindow.Warm(Handle);
+                    };
                     tab.ToolTip=ChatNames[i-8]+L(" • Sağ tıkla seçenekleri aç"," • Right-click for options");
                     int service=i-8;
                     tab.ContextMenu=new ContextMenu();
@@ -189,7 +193,7 @@ partial class Island:Surface {
         }
         Body.Children.Add(content);
         var element=(FrameworkElement)content;
-        if(fade&&IsLoaded&&!C.Reduced){element.Opacity=0;Animate(element,OpacityProperty,1,Expanded?130:110,Expanded?27:10);}
+        if(fade&&IsLoaded&&!C.Reduced){element.Opacity=.32;Animate(element,OpacityProperty,1,Expanded?110:90);}
         Tick();
     }
     public static Border Space(double w,double h=1){return new Border{Width=w,Height=h};}
@@ -232,7 +236,7 @@ partial class Island:Surface {
         volumeSymbol.Foreground=Sound.Muted?B(C.Theme==4?"#AD3446":"#FFA1AF"):ink;
     }
     UIElement AudioRow(){
-        int v=Sound.Change();
+        int v=Sound.Last;
         volumeSymbol=G(Dock.VolumeGlyph(v,Sound.Muted),16);VolumeIndicator(v);
         var btn=Btn(volumeSymbol,L("Sesi kapat / aç","Mute / unmute"),delegate{
             int changed=Sound.Change(-1,false,true);VolumeIndicator(changed);Tick();
@@ -304,7 +308,7 @@ partial class Island:Surface {
             var slider=volume;
             Sound.Poll(delegate(int v){
                 if(volume!=slider||slider.IsMouseOver||slider.IsKeyboardFocused)return;
-                slider.Value=v;VolumeIndicator(v);
+                slider.IsEnabled=v>=0;slider.Value=Math.Max(0,v);VolumeIndicator(v);
             });
         }
         if(Page==4)QuickTick();

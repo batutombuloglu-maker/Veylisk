@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs"/>
+    <Refs Include="$(F)\WPF\UIAutomationClient.dll;$(F)\WPF\UIAutomationTypes.dll"/>
     <Refs Include="WebView2\Microsoft.Web.WebView2.Core.dll"/>
     <Embed Include="Calendar.png;Ataturk.jpg;WebView2\Microsoft.Web.WebView2.Core.dll;WebView2\WebView2Loader.dll;WebView2\LICENSE.txt;WebView2\NOTICE.txt">
       <LogicalName>%(Filename)%(Extension)</LogicalName>

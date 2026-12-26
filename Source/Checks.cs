@@ -33,8 +33,8 @@ static class Checks {
         Displays.Activate(config,"B",2);
         Verify("Display B saved",config.Width==208&&config.Theme==9&&config.AutoHide&&config.HiddenSections.Contains(3));
         Displays.Connect(Core.C);
-        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.17.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
-        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.17.0\"}")==new Version("0.17.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
+        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.18.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
+        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.18.0\"}")==new Version("0.18.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
         string temp=Path.Combine(Core.Dir,"update-checks");
         Directory.CreateDirectory(temp);
         string current=Path.Combine(temp,"current.txt"),prior=Path.Combine(temp,"old.txt"),copy=Path.Combine(temp,"saved.txt");
@@ -45,9 +45,9 @@ static class Checks {
         Verify("Rollback rejects unexpected file",blocked&&File.ReadAllText(current)=="new");
         Rollback.Replace(current,prior,expected,backup,copy);
         Verify("Rollback swap",File.ReadAllText(current)=="old"&&File.ReadAllText(copy)=="new");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.17.0-win-x64.zip"),"package name test");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.18.0-beta-win-x64.zip"),"ignore");
-        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.17.0"));
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.18.0-win-x64.zip"),"package name test");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.19.0-beta-win-x64.zip"),"ignore");
+        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.18.0"));
         string site;
         var items=new[]{
             new TaskItem{H=(IntPtr)10,Title="Deneme 2026 - YouTube – Google Chrome",Path="chrome.exe"},
@@ -66,7 +66,7 @@ static class Checks {
         Verify("A Spotify title is not a browser tab",!Shell.ExcludedTrack(new TaskItem[0],"Spotify.exe","Instagram"));
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.16.0");
+        Log("Veylisk 0.17.0");
         PerformanceReleaseChecks();
         Verify("Spotify navigation",ChatWindow.CanNavigate("open.spotify.com","https://accounts.spotify.com/")&&!ChatWindow.CanNavigate("open.spotify.com","https://open.spotify.com.invalid/"));
         Verify("Media providers",Shell.Identify("browser","Example - YouTube - Mozilla Firefox")=="YouTube"&&Shell.Identify("browser","Example • Instagram - Browser")==""&&Shell.Identify("TikTok.exe","")=="TikTok"&&Shell.Identify("Spotify.exe","")=="Spotify"&&Shell.Identify("browser","")=="");
@@ -298,6 +298,13 @@ static class Checks {
         }finally{Core.Quitting=true;Application.Current.Shutdown();}
     }
     static async Task QuickChecks(){
+        var meter=new Stats.WirelessMeter();
+        meter.Sample("a",1024,20,1);meter.Sample("a",1049600,1044,2);
+        Verify("Wi-Fi independent counter rates",meter.Down.EndsWith(" MB/s")&&meter.Up=="1 KB/s");
+        meter.Sample("b",100,200,3);Verify("Wi-Fi adapter switch",meter.Down=="—"&&meter.Up=="—");
+        meter.Sample("b",0,300,4);Verify("Wi-Fi reset",meter.Down=="—"&&meter.Up=="—");
+        meter.Sample("b",500,800,15);Verify("Wi-Fi wake",meter.Down=="—");
+        Log("Tray overflow accessible="+await Task.Run(()=>TrayOverflow.Open(true)));
         var preview=new Surface("Battery examples"){Width=448,Height=86,Left=Core.Area.Left+20,Top=Core.Area.Top+80};
         var strip=new System.Windows.Controls.StackPanel{Orientation=System.Windows.Controls.Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
         for(int i=0;i<4;i++){
@@ -326,6 +333,7 @@ static class Checks {
         foreach(int id in new[]{0,1,2,3,4,5,7}){
             Core.Top.OpenQuick(id);await Task.Delay(id==1?1400:550);
             Log("Quick page "+id+" "+Core.Top.QuickResult);
+            if(id==0)Verify("Wi-Fi rate fields",Core.Top.SpeedTest);
             Render(Core.Top,"quick"+id);
         }
         Core.Top.Open(4,true);await Task.Delay(580);Render(Core.Top,"controls");
@@ -346,7 +354,8 @@ static class Checks {
         }
         Log("Calendar overlap="+(Occasion.On(new DateTime(2027,5,19)).Count==2)+" monthly="+(Occasion.On(new DateTime(2026,3,19)).Count==1));
         for(int i=8;i<13;i++){Core.Top.Open(i,true);await Task.Delay(400);Render(Core.Top,"chat"+i);}
-        Log("Deferred browser="+!AppDomain.CurrentDomain.GetAssemblies().Any(a=>a.GetName().Name=="Microsoft.Web.WebView2.Core"));
+        Log("Managed WebView2 SDK loaded="+AppDomain.CurrentDomain.GetAssemblies().Any(a=>a.GetName().Name=="Microsoft.Web.WebView2.Core"));
+        Verify("No browser environment before panel use",!ChatWindow.BrowserRequested);
         await PanelChecks();
     }
     internal static async void RunChat(){
@@ -390,20 +399,37 @@ static class Checks {
 
         // Exercise the same island, launcher and controller as the actual tabs.
         // Test mode always uses an isolated user data directory and local HTML.
+        Core.C.FastPanels=false;
+        await ChatWindow.Warm(Core.Top.Handle);
+        Verify("Warm-up off",!ChatWindow.HasSpare);
+        Core.C.FastPanels=true;
         int n=0;
         foreach(int index in new[]{0,0,1,2,0,1,5,4}){
+            if(n==1){
+                var warm=Stopwatch.StartNew();
+                await ChatWindow.Warm(Core.Top.Handle);
+                Log("Prepare local blank ms="+warm.ElapsedMilliseconds);
+            }
+            var watch=Stopwatch.StartNew();
             var chat=Core.Top.TestPanel(index);
-            for(int i=0;i<120&&!chat.Ready&&!chat.Failed;i++)await Task.Delay(100);
-            Log("Local panel "+(++n)+" tab="+(index+8)+" ready="+chat.Ready);
+            for(int i=0;i<120&&!chat.Ready&&!chat.Failed;i++)await Task.Delay(15);
+            Log("Local panel "+(++n)+" tab="+(index+8)+" ready="+chat.Ready+" ms="+watch.ElapsedMilliseconds+" warm="+chat.WarmHit);
             if(!chat.Ready){Environment.ExitCode=1;Core.Top.Collapse();return;}
-            if(n==1){Verify("Direct WhatsApp icon",Core.Top.ActivePanel==chat&&chat.IsVisible);chat.Close();}
+            if(n==1){
+                Verify("Direct WhatsApp icon",Core.Top.ActivePanel==chat&&chat.IsVisible);chat.Close();
+                await ChatWindow.Warm(Core.Top.Handle);
+                Verify("Single spare created",ChatWindow.HasSpare);
+                ChatWindow.CancelWarm();
+                Verify("Unused controller released",!ChatWindow.HasSpare);
+            }
             if(n==2){
+                Verify("Claim blank controller",chat.WarmHit&&!ChatWindow.HasSpare);
                 var value=chat.Completed;
                 chat.MinimizePanel();await Task.Delay(310);
                 Verify("Parked",!chat.IsVisible&&!chat.Released&&!Core.Top.Expanded);
                 Core.Top.Open(2,false);await Task.Delay(380);Render(Core.Top,"resume");
                 Verify("No automatic reveal",!chat.IsVisible);
-                Core.Top.SelectTab(8);await Task.Delay(340);
+                watch.Restart();Core.Top.SelectTab(8);Log("Resume show ms="+watch.ElapsedMilliseconds);await Task.Delay(340);
                 Verify("Resume same web view",Core.Top.ActivePanel==chat&&chat.IsVisible&&chat.Completed==value);
                 Core.Top.SelectTab(2);await Task.Delay(170);
                 Verify("Other tab keeps chat",!chat.IsVisible&&!chat.Released);
@@ -508,7 +534,20 @@ static class Checks {
             Verify("Spotify toggle",pref.TestApp("Spotify")&&!Core.C.SpotifyQuick&&pref.TestApp("Spotify")&&Core.C.SpotifyQuick);
             for(int i=0;i<9;i++){Core.Pref.Select(i);await Task.Delay(100);Render(Core.Pref,"pref"+i);}
             Core.Pref.Close();Core.C.AutoHide=false;
-            var launchWatch=Stopwatch.StartNew();Core.Launch();Log("Start Show ms="+launchWatch.ElapsedMilliseconds);await Task.Delay(800);if(Core.Start!=null){var menu=Core.Start;Probe(menu);Render(menu,"launcher");
+            Core.Bar.SetAvailable(true);Core.Bar.UpdateLayout();
+            Core.Top.Collapse();await Task.Delay(390);
+            for(int kind=0;kind<=2;kind++){
+                if(kind==1&&Stats.Power=="")continue;
+                var panel=Core.Bar.TestControl(kind);
+                await Task.Delay(240);
+                Verify("Dock control "+kind,panel!=null&&panel.IsVisible&&panel.Kind==kind&&!Core.Top.Expanded&&
+                    Core.Bounds.Contains(panel.Box)&&panel.Box.Bottom<Core.Bar.Box.Top);
+                if(kind==0)Verify("Local volume slider",panel.TestSlider());
+                Render(panel,"local"+kind);
+                Core.Bar.CloseFlyout();
+                Verify("Dock control dismissed",!Core.Bar.HasFlyout);
+            }
+            var launchWatch=Stopwatch.StartNew();Core.Launch();Log("Start Show ms="+launchWatch.ElapsedMilliseconds+" prepared="+Core.Start.Prepared+" icons="+Core.Start.IconsReady);await Task.Delay(800);if(Core.Start!=null){var menu=Core.Start;Probe(menu);Render(menu,"launcher");
                 menu.PowerPanel(-1);await Task.Delay(245);Render(menu,"power");
                 menu.PowerPanel(2);await Task.Delay(245);Render(menu,"power-confirm");menu.EscapeTest();
                 Log(menu.TestList());
@@ -544,6 +583,12 @@ static class Checks {
                 Core.C.Sections.Reverse();if(k==2)Core.C.HiddenSections.Add(6);
                 Core.Top.Rebuild();Core.Bar.Build();await Task.Delay(400);Log("Mode "+k+" size "+Core.Top.Frame.ActualWidth+" x "+Core.Top.Frame.ActualHeight+" left "+Core.Top.Box.Left+" dock "+Core.Bar.Frame.ActualWidth+" x "+Core.Bar.Frame.ActualHeight);
                 Render(Core.Bar,"dock"+k);
+                if(k==1||k==2){
+                    var flyer=Core.Bar.TestControl(2);await Task.Delay(120);
+                    Log("Side "+k+" bar="+Core.Bar.Box+" panel="+(flyer==null?"missing":flyer.Box+" visible="+flyer.IsVisible));
+                    Verify("Side flyout "+k,flyer!=null&&flyer.IsVisible&&Core.Bounds.Contains(flyer.Box)&&!Core.Bar.Box.IntersectsWith(flyer.Box));
+                    Core.Bar.CloseFlyout();
+                }
             }
             File.WriteAllText(Core.Settings,"{\"Revision\":7,\"Zoom\":36,\"Theme\":4}");
             var old=Core.Read(Core.Settings);

@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.16.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.17.0.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public string PreferredDisplay="";
@@ -27,7 +27,7 @@ public class Config : DisplayOptions {
     public bool PrivateAlerts=true;
     public int ClipboardHours=24;
     public int ScrollSpeed=1;
-    public bool LiveVideo=true;
+    public bool LiveVideo=true,FastPanels=true;
     public bool VaultEurope,VaultRemember;
     public List<int> HiddenApps=new List<int>();
     public int Revision=0;
@@ -99,7 +99,7 @@ static class Core {
     public static void Save(){
         try{
             Displays.Remember(C);
-            C.Revision=16;string tmp=Settings+".tmp";
+            C.Revision=17;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
@@ -115,7 +115,7 @@ static class Core {
         if(C.Native){Shell.Keys(0x5B);return;}
         if(Start!=null){Start.Close();return;}
         Bar.RevealForStart();
-        Start=new Launcher();Start.Closed+=delegate{Start=null;};Start.Show();Start.Activate();
+        Bar.CloseFlyout();Start=Launcher.Take();Start.Closed+=delegate{Start=null;Launcher.Schedule();};Start.Show();Start.Activate();
     }
     public static void Add(WidgetData data){
         if(C.Widgets.Count>=30)return;
@@ -125,11 +125,11 @@ static class Core {
         var w=new Widget(data);Widgets.Add(w);if(!data.Hidden)w.Show();
     }
     public static void Apply(){
-        Save();
+        Launcher.InvalidateReady();Save();
         foreach(var w in Widgets)w.Close();
         Widgets.Clear();foreach(var d in C.Widgets.ToArray())ShowWidget(d);
         if(!C.Media)Music.Clear();
-        AlertHub.SyncDownloads();Displays.RefreshHz();Warmth.Locate();Recovery.Sync();Bar.RefreshMonitor();Bar.Paint();Bar.Build();Top.Paint();Top.Rebuild();Hotkeys();UpdateTray();Tick();
+        AlertHub.SyncDownloads();Displays.RefreshHz();Warmth.Locate();Recovery.Sync();Bar.RefreshMonitor();Bar.Paint();Bar.Build();Top.Paint();Top.Rebuild();Hotkeys();UpdateTray();Tick();Launcher.Schedule();
     }
     static void UpdateTray(){
         if(tray==null)return;
@@ -220,7 +220,7 @@ static class Core {
             Stats.Update(Testing||tick%30==9||Game||Widgets.Count>0||Bar.IsVisible||Top.Expanded&&(Top.Page==4||Top.Page==5));
             if(!Game&&Top.IsVisible&&!Top.Expanded){
                 Sound.Poll(delegate(int volume){
-                    if(!Game&&Top.IsVisible&&!Top.Expanded&&lastVolume!=-1&&volume!=lastVolume)Toast(Sound.Loud(volume));
+                    if(!Game&&Top.IsVisible&&!Top.Expanded&&!Bar.HasFlyout&&volume>=0&&lastVolume!=-1&&volume!=lastVolume)Toast(Sound.Loud(volume));
                     lastVolume=volume;
                 });
             }else lastVolume=-1;

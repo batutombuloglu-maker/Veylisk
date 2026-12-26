@@ -4,15 +4,18 @@
 
 The application uses `%LOCALAPPDATA%\LiquidIsland` for compatibility. A profile can include plain-text notes, tasks, pinned paths, location preferences and display settings. The uninstaller leaves personal settings in place. Review any profile before sharing it.
 
-- **Start** · Search combines the Windows apps list, local Start menu and Desktop shortcuts, and registered application paths. Search runs on this PC. Start and dock pins can include local file paths and are saved in the user profile.
+- **Start** · Search combines the Windows apps list, local Start menu and Desktop shortcuts, registered application paths and a list of Windows utilities found on disk. Search runs on this PC. Start and dock pins can include local file paths and are saved in the user profile.
 - **Notifications** · The bounded in-memory list clears on lock and exit. Privacy mode removes personal previews. The optional Downloads watcher checks for browser temporary files being renamed in the local Downloads folder. It does not inspect their contents.
 - **Clipboard** · Windows owns the history. Veylisk displays up to 25 entries and limits image thumbnails to four. It remembers pinned item identifiers as hashes. Text and image previews are not stored by Veylisk. The app filters known sensitive formats and password manager names and skips recent in-app vault intervals. Filters cannot identify all secrets, and clearing the panel does not clear Windows history.
 - **Power** · A rolling local file holds up to 1,440 minute and watt pairs. Gaps in a graph can indicate charging, sleep or a closed app. Estimates vary with workload.
 - **Media** · Detection can use local media metadata and matching window titles. The optional live window preview can show surrounding content. Disable it before sharing the screen if needed.
 
+- **Wi-Fi** · The panel reads byte counters from active wireless adapters. It keeps the previous sample in memory to calculate throughput. It does not run a speed test or read packet contents.
+- **System tray** · The dock uses Windows UI Automation to invoke the hidden-icons button in Explorer. It does not record the icon names.
+
 ## Connections
 
-Web panels load the providers’ sites using WebView2. Cookies and sessions may persist after the panel closes. Sign out on shared machines. The Bitwarden panel has its own browser profile. Never paste a password into an issue or test report.
+Web panels load the providers’ sites using WebView2. With warm-up enabled, hovering over a regular web icon can start the WebView2 runtime with a blank view. Veylisk waits for a click before navigating to that provider. Bitwarden prepares its own browser environment on its region selection page and creates its controller only when you open the vault. Cookies and sessions may persist after the panel closes. Sign out on shared machines. The Bitwarden panel has its own browser profile. Never paste a password into an issue or test report.
 
 Weather search sends the requested district to Open-Meteo geocoding. The forecast and air quality services receive selected coordinates rounded to three decimals. With a saved location, weather rotation is on by default. The visible compact capsule can refresh weather about every 15 minutes. Each nine-second switch reads the local cache. Turn off **Settings → Capsule → Rotate weather every 9s** to stop these compact-view requests. Rain alerts have their own switch and can also trigger periodic checks while the weather panel is closed. An optional GitHub update check looks up the latest release for the configured public repository. It does not install code automatically.
 

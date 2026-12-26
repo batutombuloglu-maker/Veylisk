@@ -86,6 +86,34 @@ partial class Island {
             image.DecodePixelWidth=size;image.StreamSource=stream;image.EndInit();image.Freeze();return image;
         }
     }
+    static Brush EventInk(Occasion e){
+        if(C.Theme==4)return B(e.Color=="#E9AC48"?"#92580E":e.Color=="#DE4B68"?"#AE2644":"#245588");
+        return B(e.Color=="#E9AC48"?"#FFD690":e.Color=="#DE4B68"?"#FF9CAF":e.Color=="#29AE9D"?"#7EEAD1":e.Color=="#AD82DD"?"#DDB7FF":"#A7CDFF");
+    }
+    // Keep the date legible at small sizes. Full scenes appear only in the detail card.
+    static UIElement Emblem(Occasion e,DateTime date){
+        string shape;
+        switch(e.Icon){
+            case "flag":case "moon":
+                shape="M16 2 C-4 -4 -4 28 16 22 C4 21 4 3 16 2 Z M18 6 L19.5 10 24 10 20.5 13 22 17 18 14 14 17 15.5 13 12 10 16.5 10Z";
+                if(e.Icon=="moon")shape="M16 1 C-6 1 -3 30 18 22 Q23 20 24 16 C11 21 5 7 16 1Z M19 2 L20.5 6 24 7 20.5 8 19 12 17.5 8 14 7 17.5 6Z";
+                break;
+            case "city":shape="M1 7L12 1 23 7V9H1Z M3 10H6V19H3Z M8 10H11V19H8Z M13 10H16V19H13Z M18 10H21V19H18Z M1 20H23V23H1Z";break;
+            case "tower":shape="M12 0L20 9H4Z M4 10H20V13H18V23H6V13H4Z M10 17V23H14V17Q12 13 10 17Z";break;
+            case "arrows":shape="M3 1L9 4 7 6 22 21 20 23 5 8 3 10Z M21 1L15 4 17 6 2 21 4 23 19 8 21 10Z";break;
+            case "book":shape="M1 3Q6 2 11 6V22Q5 18 1 19Z M23 3Q18 2 13 6V22Q19 18 23 19Z";break;
+            case "balloon":shape="M11 1C-1 1 3 16 10 17L8 20H10V24H12V20H14L12 17C19 16 23 1 11 1Z";break;
+            case "heart":
+                shape="M12 22L3 13C-4 5 5 -3 12 5C19 -3 28 5 21 13Z";
+                if(date.Day==3)shape="M9 3A3 3 0 1 0 15 3A3 3 0 1 0 9 3 M1 6L12 8 23 6 24 9 15 11 15 15 19 23 15 24 12 17 9 24 5 23 9 15 9 11 0 9Z";
+                if(date.Day==10)shape="M1 3L9 5Q14 6 15 13L18 9Q20 6 22 9L25 10 22 11Q18 24 8 19L1 23 4 16 1 12 9 14Q4 11 1 3Z";
+                break;
+            case "flower":shape="M12 6C16 -5 26 6 18 12C27 18 17 28 12 18C6 28 -3 18 6 12C-3 6 7 -5 12 6Z M9 12A3 3 0 1 0 15 12A3 3 0 1 0 9 12";break;
+            default:shape="M11 0Q13 10 22 12Q13 14 11 24Q9 14 0 12Q9 10 11 0Z";break;
+        }
+        var mark=new System.Windows.Shapes.Path{Width=17,Height=17,Data=Geometry.Parse(shape),Fill=EventInk(e),Stretch=Stretch.Uniform};
+        return new Border{Width=26,Height=28,Child=mark,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,5,0)};
+    }
     static Border Illustration(Occasion e,DateTime d,double w,double h){
         if(scenes==null)scenes=ReadScene("Calendar.png",768);
         int i=e.Illustration(d),x=scenes.PixelWidth/4,y=scenes.PixelHeight/4;
@@ -93,7 +121,7 @@ partial class Island {
         var b=new Border{Width=w,Height=h,CornerRadius=new CornerRadius(9),Background=new ImageBrush(art){Stretch=Stretch.UniformToFill}};
         if(i==0&&d.Day==27||i==7){
             if(portrait==null)portrait=ReadScene("Ataturk.jpg",180);
-            var photo=new Border{Width=h*.65,Height=h,CornerRadius=new CornerRadius(8),HorizontalAlignment=HorizontalAlignment.Right,
+            var photo=new Border{Width=h*.84,Height=h,CornerRadius=new CornerRadius(0,9,9,0),OpacityMask=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,0),GradientStops={new GradientStop(Colors.Transparent,0),new GradientStop(Colors.Black,.32)}},HorizontalAlignment=HorizontalAlignment.Right,
                 Background=new ImageBrush(portrait){Stretch=Stretch.UniformToFill,AlignmentY=AlignmentY.Top}};
             b.Child=photo;
         }
@@ -128,16 +156,14 @@ partial class Island {
             var back=new Border{Width=67,Height=36,CornerRadius=new CornerRadius(10),Background=end?B("#1ACB896B"):mist,Child=stack};
             if(entries.Count>0){
                 var e=entries[0];
-                var art=Illustration(e,d,64,33);
-                if(d!=selectedDay)art.Opacity=.74;
-                stack.Children.Insert(0,art);
-                stack.Children.Insert(1,new Border{CornerRadius=new CornerRadius(9),Background=new LinearGradientBrush(ColorOf("#FB091428"),ColorOf("#00091428"),0),Width=64,Height=33});
-                number.HorizontalAlignment=HorizontalAlignment.Left;number.Foreground=Brushes.White;
-                number.Margin=new Thickness(7,0,0,0);
+                back.Background=B((d==selectedDay?"#66":"#32")+e.Color.Substring(1));
+                stack.Children.Add(Emblem(e,d));
+                number.HorizontalAlignment=HorizontalAlignment.Left;number.Foreground=ink;
+                number.Margin=new Thickness(10,0,0,0);
                 if(entries.Count>1)stack.Children.Add(new Border{Width=4,Height=4,Background=B(entries[1].Color),CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,5,3),VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=HorizontalAlignment.Right});
             }
             if(d==DateTime.Today){if(entries.Count==0)number.Foreground=accent;back.BorderBrush=accent;back.BorderThickness=new Thickness(1);}
-            if(d==selectedDay){back.BorderBrush=ink;back.BorderThickness=new Thickness(1.4);}
+            if(d==selectedDay){back.BorderBrush=entries.Count>0?EventInk(entries[0]):ink;back.BorderThickness=new Thickness(1.4);}
             stack.Width=64;stack.Height=33;
             var btn=Btn(back,d.ToString("D",Core.Culture)+string.Concat(entries.Select(e=>"\n"+e.Text)),delegate{Pick(d);},70,39);
             if(d.Month!=month.Month)btn.Opacity=.35;
@@ -155,12 +181,20 @@ partial class Island {
                 upcoming.Width=394;info.Children.Add(Btn(Row(upcoming,G("\uE76C",11)),upcoming.Text,delegate{Pick(next);},421,32));
             }
         }else foreach(var e in chosen){
-            var name=T(e.Text,chosen.Count>1?13:15,1,true);name.Width=342;name.TextWrapping=TextWrapping.Wrap;
-            var tag=T(selectedDay.ToString("d MMMM",Core.Culture)+"  ·  "+e.Category+(e.Year>0?"  ·  "+e.Year:""),11,.82);tag.Width=342;
-            var item=Row(Illustration(e,selectedDay,chosen.Count>1?68:115,chosen.Count>1?39:80),Space(13),Col(name,tag));
-            item.Margin=new Thickness(0,2,0,4);info.Children.Add(item);
+            bool pair=chosen.Count>1;
+            var name=T(e.Text,pair?13:16,1,true);name.Width=pair?384:307;
+            if(!pair)name.TextWrapping=TextWrapping.Wrap;
+            var tag=T(selectedDay.ToString("d MMMM",Core.Culture)+"  ·  "+e.Category+(e.Year>0?"  ·  "+e.Year:""),pair?11:12,1,true);
+            tag.Width=name.Width;tag.Foreground=EventInk(e);
+            var item=Row(Illustration(e,selectedDay,pair?68:151,pair?39:80),Space(14),Col(tag,Space(1,pair?1:5),name));
+            item.Margin=new Thickness(0,pair?2:5,0,2);item.ToolTip=e.Text;
+            info.Children.Add(item);
         }
         var footer=Tile(ScrollHeight(info,92),511,105,16);
+        if(chosen.Count>0){
+            var tint=ColorOf(chosen[0].Color);
+            footer.Background=new LinearGradientBrush(Color.FromArgb(68,tint.R,tint.G,tint.B),ColorOf(C.Theme==4?"#100C2852":"#0DFFFFFF"),0);
+        }
         nav.HorizontalAlignment=HorizontalAlignment.Center;
         return Col(nav,grid,Space(1,2),footer);
     }

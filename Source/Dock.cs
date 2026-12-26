@@ -173,7 +173,7 @@ partial class Dock:Surface {
             Divide();
         }
         section=4;
-        Push(Glyph("\uE70E",L("Sistem tepsisine odaklan","Focus system tray"),delegate{Shell.Keys(91,66);}),27);
+        overflow=Glyph("\uE70E",L("Gizli simgeleri göster","Show hidden icons"),TrayClick);Push(overflow,27);
         section=5;network=Glyph("\uE774",L("Ağ","Network"),delegate{Pulse((TextBlock)network.Content);Core.Top.OpenQuick(0);});
         lastLink=-1;Push(network,31);
         section=6;Push(SpeakerButton(),34);
@@ -189,7 +189,11 @@ partial class Dock:Surface {
         track.Children.Clear();foreach(var e in sorted)track.Children.Add(e);
         if(sorted.Length==0){section=0;track.Children.Add(Glyph("\uE713",L("Ayarlar","Settings"),Core.OpenSettings));length=65;}
         Body.Children.Add(new Viewbox{Child=track,StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(6,3,6,3)});
+        // Commit side changes before the first click. A later idle tick must
+        // not treat a newly opened panel as belonging to the previous edge.
+        if(this.available&&side!=C.Side)SetAvailable(true);
         Position(IsLoaded);Tick();
+        if(HasFlyout)Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(AlignControl));
     }
     string NameFor(string k){
         var t=tasks.FirstOrDefault(a=>a.Key==k);return t==null?AppCatalog.Title(k):t.Title;

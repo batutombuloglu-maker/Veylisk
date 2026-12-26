@@ -28,7 +28,7 @@ partial class Dock {
     public void SetAvailable(bool value){
         bool watch=value&&C.AutoHide;
         if(value==available&&watch==tracking&&side==C.Side)return;
-        edgeTimer.Stop();
+        CloseFlyout();edgeTimer.Stop();
         generation++;
         available=value;tracking=watch;side=C.Side;
         raised=slidingOut=false;
@@ -80,7 +80,7 @@ partial class Dock {
         return placement==1?p.X-screen.Left<3:placement==2?screen.Right-p.X<=3:screen.Bottom-p.Y<=3;
     }
     bool KeepOpen(System.Drawing.Point p){
-        if(Core.Start!=null||preview!=null||IsMouseCaptureWithin)return true;
+        if(HasFlyout||openingTray||Core.Start!=null||preview!=null||IsMouseCaptureWithin)return true;
         if(track!=null&&track.Children.OfType<FrameworkElement>().Any(b=>b.ContextMenu!=null&&b.ContextMenu.IsOpen))return true;
         if(!monitor.Contains(p))return false;
         // Allow travel along the entire edge and across the gap to the floating bar.
@@ -133,7 +133,7 @@ partial class Dock {
             if(!show)Hide();
             return;
         }
-        var duration=Displays.Duration(show?165:145);
+        var duration=Displays.Duration(show?145:125);
         var motion=new DoubleAnimation(from,show?0:offset,duration){
             EasingFunction=new CubicEase{EasingMode=show?EasingMode.EaseOut:EasingMode.EaseIn}
         };

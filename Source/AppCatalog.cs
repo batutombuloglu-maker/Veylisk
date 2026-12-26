@@ -17,6 +17,7 @@ static class AppCatalog {
     static DateTime updated;
     public static CatalogItem[] Items=new CatalogItem[0];
     public static int Registered;
+    internal static bool Photos;
     public static bool Ready {get{return updated!=default(DateTime);}}
     public static bool IsApp(string key){
         return !string.IsNullOrWhiteSpace(key)&&key.StartsWith(Prefix,StringComparison.OrdinalIgnoreCase)
@@ -141,9 +142,32 @@ static class AppCatalog {
         Collect(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),rows,known,false);
         Collect(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),rows,known,false);
         AppPaths(rows,known);
+        // Include installed Windows utilities without walking arbitrary directories.
+        var targets=new HashSet<string>(rows.Select(i=>i.Target??i.Key),Ignore);
+        foreach(var tool in new[]{
+            "charmap|Karakter Eşlem|Character Map", "magnify|Büyüteç|Magnifier",
+            "osk|Ekran Klavyesi|On-Screen Keyboard", "mstsc|Uzak Masaüstü Bağlantısı|Remote Desktop Connection",
+            "resmon|Kaynak İzleyicisi|Resource Monitor","msinfo32|Sistem Bilgisi|System Information",
+            "dxdiag|DirectX Tanı Aracı|DirectX Diagnostic Tool","winver|Windows Hakkında|About Windows",
+            "colorcpl|Renk Yönetimi|Color Management","sndvol|Ses Düzeyi Karıştırıcısı|Volume Mixer",
+            "mblctr|Windows Mobility Center|Windows Mobility Center","control|Denetim Masası|Control Panel",
+            "cmd|Komut İstemi|Command Prompt","dfrgui|Sürücüleri Birleştir ve İyileştir|Defragment and Optimize Drives",
+            "cleanmgr|Disk Temizleme|Disk Cleanup","stikynot|Yapışkan Notlar|Sticky Notes",
+            "wfs|Windows Faks ve Tarama|Windows Fax and Scan","cttune|ClearType Metin Ayarlayıcısı|ClearType Text Tuner"}){
+            var parts=tool.Split('|');
+            string path=Path.Combine(Environment.SystemDirectory,parts[0]+".exe");
+            if(!File.Exists(path)||!targets.Add(path)||parts.Any(known.Contains))continue;
+            var label=Core.L(parts[1],parts[2]);
+            known.Add(label);rows.Add(new CatalogItem{Key=path,Target=path,Name=label});
+        }
         foreach(var row in rows)if(Ignore.Equals(row.Name,"Gmail")||Ignore.Equals(row.Name,"Bitwarden")||Ignore.Equals(row.Name,"WhatsApp")||Ignore.Equals(row.Name,"ChatGPT")||Ignore.Equals(row.Name,"Gemini")||Ignore.Equals(row.Name,"Spotify"))
             ShellImages.Prepare(row.Key);
+        Photos=ShellImages.Load("ms-photos:",true)!=null;
         return rows.ToArray();
+    }
+    sealed class CatalogComparer:IEqualityComparer<CatalogItem>{
+        public bool Equals(CatalogItem a,CatalogItem b){return a.Key==b.Key&&a.Name==b.Name&&a.Target==b.Target;}
+        public int GetHashCode(CatalogItem item){return item.Key.GetHashCode();}
     }
     // Called from the dispatcher. Shell enumeration has its own STA and never blocks typing.
     public static async Task Refresh(bool force=false){
@@ -163,11 +187,19 @@ static class AppCatalog {
         int count=result.Count(i=>IsApp(i.Key));
         if(count==0&&Registered>0)return;
 
-        Items=result;Registered=count;updated=DateTime.UtcNow;
+        bool changed=!Items.SequenceEqual(result,new CatalogComparer());
+        if(changed)Items=result;
+        Registered=count;updated=DateTime.UtcNow;
         if(Core.Quitting||Core.Bar==null)return;
 
-        if(Core.Bar.IsVisible||Core.Testing)Core.Bar.Scan(Core.C.Pins.Any(IsApp));
-        Core.Top.RefreshAppIcons();
+        if(changed){
+            if(Core.Bar.IsVisible||Core.Testing){
+                if(Core.C.Pins.Any(IsApp))Core.Bar.Scan(true);
+                else Core.Bar.PollTasks();
+            }
+            Core.Top.RefreshAppIcons();
+        }
+        Launcher.Schedule();
     }
 }
 }

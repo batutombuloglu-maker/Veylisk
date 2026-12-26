@@ -107,7 +107,7 @@ partial class Island {
         var pins=ClipPolicy.Pins();
         if(Core.Testing){
             Notice(L("Örnek öğeler","Sample items"));pins.Add("sample");
-            ClipRow(null,"sample",pins,"Veylisk  ·  0.16",null,false);
+            ClipRow(null,"sample",pins,"Veylisk  ·  0.17",null,false);
             var sample=Path.Combine(Core.Dir,"weather.png");
             ClipRow(null,"picture",pins,L("Görsel","Image"),File.Exists(sample)?DecodePreview(File.ReadAllBytes(sample)):null,true);
         }else{
