@@ -112,9 +112,11 @@ static partial class Shell {
         return string.Equals(name,"ChatGPT.exe",StringComparison.OrdinalIgnoreCase)||string.Equals(name,"Codex.exe",StringComparison.OrdinalIgnoreCase);
     }
     internal static bool Covers(System.Drawing.Rectangle r,Box b,int style,bool zoomed){
-        // Borderless games can be maximized. A normal maximized window can
-        // extend past the monitor by its invisible resize border.
-        if((style&0xc00000)!=0||zoomed&&(style&0x40000)!=0&&
+        // Frameless browsers and desktop clients can be exactly monitor-sized
+        // when maximized. Their minimize/maximize boxes survive custom chrome.
+        const int caption=0xc00000,windowButtons=0x30000,resizeBorder=0x40000;
+        if((style&caption)!=0||zoomed&&(style&windowButtons)==windowButtons)return false;
+        if(zoomed&&(style&resizeBorder)!=0&&
             (b.L<r.Left-1||b.T<r.Top-1||b.R>r.Right+1||b.B>r.Bottom+1))return false;
         return b.L<=r.Left+1&&b.R>=r.Right-1&&b.B>=r.Bottom-1&&b.T<=r.Top+1;
     }

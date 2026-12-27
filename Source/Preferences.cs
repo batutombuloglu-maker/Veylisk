@@ -177,7 +177,7 @@ partial class Preferences:Surface {
             Switch(L("İndirilenler klasörü uyarıları","Downloads folder alerts"),C.WatchDownloads,x=>C.WatchDownloads=x);
             if(C.RainAlerts||!string.IsNullOrEmpty(C.WeatherLocation))Switch(L("Yağmur uyarıları · 15 dakikada bir","Rain alerts · every 15 min"),C.RainAlerts,x=>C.RainAlerts=x);
             Info(L("Gizlilik açıkken mesajlar, dosya adları ve konum gizlenir. Geçmiş ekran kilidinde temizlenir. İndirilenler seçeneği, tarayıcının geçici dosyayı yeniden adlandırmasını izler.","Privacy hides messages, file names and location. History clears on lock. Downloads watches completed browser file renames."));
-            Info("Veylisk    0.21.0   /   Windows x64");
+            Info("Veylisk    0.21.1   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Pano yalnızca panel açıldığında okunur. Metinler ve görseller diske kopyalanmaz. Pil grafiği için son 24 saatin ölçümleri yerel olarak saklanır.","Clipboard access is limited to the open panel. No text or images are saved to disk. Power samples stay local for 24 hours."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Shift + F11    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Shift + F11    Restore and exit"));

@@ -66,7 +66,7 @@ static partial class Checks {
         Verify("A Spotify title is not a browser tab",!Shell.ExcludedTrack(new TaskItem[0],"Spotify.exe","Instagram"));
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.21.0");
+        Log("Veylisk 0.21.1");
         PerformanceReleaseChecks();
         await DesktopChecks();await ModuleChecks();
         Verify("Spatial picker labels",Spatial.Identify("Kapalı")=="off"&&Spatial.Identify("Off")=="off"&&Spatial.Identify("Windows Sonic for Headphones")=="sonic"&&Spatial.Identify("Kulaklıklar için Windows Sonic")=="sonic"&&Spatial.Identify("Dolby Atmos for Speakers")=="atmos"&&Spatial.Identify("Speakers")==null);
@@ -317,6 +317,7 @@ static partial class Checks {
             d.TestPoint=edge;await Task.Delay(410);
             var pt=new System.Drawing.Point((int)((d.Box.X+d.Box.Width/2)*Surface.Scale),(int)((d.Box.Y+d.Box.Height/2)*Surface.Scale));
             var cap=new System.Drawing.Point((int)((Core.Top.Box.X+Core.Top.Box.Width/2)*Surface.Scale),(int)((Core.Top.Box.Y+Core.Top.Box.Height/2)*Surface.Scale));
+            report.AppendLine("Fullscreen classification="+Shell.Full(Core.Monitor));
             report.AppendLine("Foreground chat="+actualChat+" remained focused="+(Shell.GetForegroundWindow()==fg)+" upper hit="+(WindowFromPoint(cap)==Core.Top.Handle)+" lower hit="+(WindowFromPoint(pt)==d.Handle));
             d.TestPoint=middle;await Task.Delay(740);
             test=new Window{Title="Veylisk • Window size test",ShowActivated=false,ShowInTaskbar=false,

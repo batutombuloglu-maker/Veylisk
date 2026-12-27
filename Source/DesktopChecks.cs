@@ -32,6 +32,9 @@ static partial class Checks {
         var rect=new Shell.Box{L=-1920,T=-100,R=0,B=980};
         Verify("Fullscreen borderless",Shell.Covers(screen,rect,0,false));
         Verify("Fullscreen zoomed borderless",Shell.Covers(screen,rect,0,true));
+        Verify("Maximized custom browser frame stays on desktop",!Shell.Covers(screen,rect,0x170b0000,true));
+        Verify("Maximized custom chat frame stays on desktop",!Shell.Covers(screen,rect,0x15070000,true));
+        Verify("Borderless presentation without maximize still hides",Shell.Covers(screen,rect,0x10030000,false));
         Verify("Maximized desktop excluded",!Shell.Covers(screen,rect,0xc00000,true));
         rect.B-=43;
         Verify("Work area excluded",!Shell.Covers(screen,rect,0,false));

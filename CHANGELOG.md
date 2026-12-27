@@ -4,6 +4,10 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.21.1 · Maximized desktop windows
+
+Keep the capsule and dock available when a frameless desktop app fills the screen. The fix covers maximized windows with standard minimize and maximize controls, including the observed Zen and ChatGPT window styles.
+
 ## 0.21.0 · Tools hub and desktop access
 
 Bring both bars forward with Ctrl + Shift + F10. The hub groups screen tools, conversion, translation, Windows security status, phone options, gaming indicators and local reports. The dock can show badges and downloads. Appearance adds theme previews, wallpaper color and transition controls.
