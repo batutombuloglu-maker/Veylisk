@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.20.0 · Fullscreen dock and folding shortcuts
+
+Reveal the dock with a deliberate edge pause in fullscreen or tap the Windows key for Start. The dock loads icons in the background, retries late game icons and styles its window menus. The Apps row slides to the left and remembers its position.
+
+[Release notes](docs/releases/v0.20.0.md)
+
 ## 0.19.0 · Spatial audio and illustrated holidays
 
 Switch spatial sound on supported Windows 11 devices and choose Dolby Access presets from Audio output. Calendar illustrations now scale with the display. The dock uses the identity of the hosted app to resolve missing icons.

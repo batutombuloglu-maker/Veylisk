@@ -1,0 +1,172 @@
+using System;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Controls;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using PointI=System.Drawing.Point;
+namespace Liquid {
+partial class Island {
+    internal Button Drawer {get{return drawerButton;}}
+    internal bool DrawerOpen {get{return drawerStrip!=null&&drawerStrip.IsHitTestVisible&&drawerStrip.Visibility==Visibility.Visible;}}
+}
+partial class Dock {
+    internal static ContextMenu ExampleMenu(){
+        var group=Item("Close window",delegate{});
+        group.Items.Add(Item("First window",delegate{}));
+        group.Items.Add(Item("Second window",delegate{}));
+        group.Icon=G("\uE711",14);
+        return Menu(Item("Pin",delegate{}),group);
+    }
+    internal bool AllSlotsReady {get{return slots.Values.All(i=>!i.Busy);}}
+    internal int IconCount {get{return slots.Values.Count(i=>i.Image!=null);}}
+    internal int SlotCount {get{return slots.Count;}}
+}
+static partial class Checks {
+    internal static bool DockOnly;
+    static async Task DesktopChecks(){
+        var c=Core.C;var d=Core.Bar;var top=Core.Top;
+        var screen=new System.Drawing.Rectangle(-1920,-100,1920,1080);
+        var rect=new Shell.Box{L=-1920,T=-100,R=0,B=980};
+        Verify("Fullscreen borderless",Shell.Covers(screen,rect,0,false));
+        Verify("Fullscreen zoomed borderless",Shell.Covers(screen,rect,0,true));
+        Verify("Maximized desktop excluded",!Shell.Covers(screen,rect,0xc00000,true));
+        rect.B-=43;
+        Verify("Work area excluded",!Shell.Covers(screen,rect,0,false));
+        rect.B+=43;rect.L-=8;
+        Verify("Resize border excluded",!Shell.Covers(screen,rect,0x40000,true));
+        long t=0;var origin=new PointI();var p=new PointI(-112,979);
+        Verify("No edge flash",!Dock.Dwell(ref t,ref origin,p,true,1)&&!Dock.Dwell(ref t,ref origin,p,true,1+Stopwatch.Frequency/5));
+        Verify("Dwell opens",Dock.Dwell(ref t,ref origin,p,true,1+Stopwatch.Frequency/3));
+        Verify("Pointer travel restarts dwell",!Dock.Dwell(ref t,ref origin,new PointI(-133,979),true,1+Stopwatch.Frequency));
+        Verify("Click cancels dwell",!Dock.Dwell(ref t,ref origin,p,false,1+Stopwatch.Frequency*2)&&t==0);
+        Verify("Edges on negative display",Dock.AtEdge(screen,0,p)&&Dock.AtEdge(screen,1,new PointI(-1920,90))&&Dock.AtEdge(screen,2,new PointI(-1,80))&&!Dock.AtEdge(screen,2,new PointI(0,80)));
+        int held=0;
+        foreach(int key in new[]{91,92}){
+            StartKey.Tap(ref held,key,false,false);
+            Verify("Solo Win "+key,StartKey.Tap(ref held,key,true,false));
+            StartKey.Tap(ref held,key,false,false);StartKey.Tap(ref held,0,false,false);
+            Verify("Chord "+key,!StartKey.Tap(ref held,key,true,false));
+            StartKey.Tap(ref held,key,false,true);
+            Verify("Modified "+key,!StartKey.Tap(ref held,key,true,false));
+        }
+        var empty=BitmapSource.Create(2,2,96,96,PixelFormats.Bgra32,null,new byte[16],8);
+        Verify("Invisible logo rejected",!ShellImages.Visible(empty));
+        bool live=false;
+        var executable=await Task.Run(()=>ShellImages.DockImage(Core.Binary,new TaskItem[0],out live));
+        Verify("EXE logo frozen",executable!=null&&executable.IsFrozen&&!live);
+        var groups=Shell.Windows().GroupBy(i=>i.Key).Select(g=>g.ToArray()).ToArray();
+        var counts=await Task.Run(()=>{
+            int loaded=0,windows=0;
+            foreach(var group in groups){
+                bool direct;
+                var source=ShellImages.DockImage(group[0].Key,group,out direct);
+                if(source!=null&&source.IsFrozen)loaded++;
+                if(direct)windows++;
+            }
+            return loaded+"/"+groups.Length+" live="+windows;
+        });
+        Log("Desktop icon coverage "+counts);
+        Log("Visible strip "+d.IconCount+"/"+d.SlotCount);
+        if(DockOnly){
+            var registered=AppCatalog.Items.Where(i=>AppCatalog.IsApp(i.Key)).ToArray();
+            var scan=Stopwatch.StartNew();
+            var resolved=await Task.Run(()=>{
+                int loaded=0;
+                foreach(var app in registered){
+                    bool direct;
+                    var logo=ShellImages.DockImage(app.Key.ToLowerInvariant(),new TaskItem[0],out direct);
+                    if(logo!=null&&logo.IsFrozen)loaded++;
+                }
+                return loaded;
+            });
+            Log("Catalog logos "+resolved+"/"+registered.Length+" ms="+scan.ElapsedMilliseconds);
+            Verify("Catalog icon budget",registered.All(app=>{
+                var pic=ShellImages.Cached(app.Key) as BitmapSource;
+                return pic==null||pic.IsFrozen&&pic.PixelWidth<=64&&pic.PixelHeight<=64;
+            }));
+            ShellImages.Prune();
+        }
+        bool reduce=c.Reduced;c.Reduced=true;
+        var center=Core.Monitor.Bounds;
+        d.TestPoint=new PointI(center.Left+center.Width/2,center.Top+center.Height/2);
+        foreach(bool auto in new[]{false,true}){
+            c.AutoHide=auto;
+            foreach(bool dwell in new[]{true,false}){
+                c.GameEdge=dwell;
+                Core.SetGame(true);
+                Verify("Game starts hidden "+auto+dwell,!d.IsVisible&&!d.Raised);
+                Core.Launch();Core.ApplyIdle(0);
+                Verify("Game Win opens Start and dock "+auto+dwell,Core.Start!=null&&Core.Start.IsVisible&&d.IsVisible&&d.Raised);
+                Core.Launch();Core.SetGame(false);
+                Verify("Game return "+auto+dwell,Core.Start==null&&d.IsVisible==!auto);
+            }
+        }
+        c.GameEdge=true;c.AutoHide=true;c.Reduced=false;
+        // Real borderless WPF HWND, without taking focus or replacing the desktop.
+        var bounds=Core.Bounds;
+        var fixture=new Window{WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
+            ShowInTaskbar=false,ShowActivated=false,IsHitTestVisible=false,AllowsTransparency=true,
+            Background=Brushes.Transparent,Left=bounds.X,Top=bounds.Y,Width=bounds.Width,Height=bounds.Height};
+        fixture.Show();
+        var hwnd=new System.Windows.Interop.WindowInteropHelper(fixture).Handle;
+        try{
+            Verify("Borderless HWND",Shell.FullWindow(hwnd,Core.Monitor,true));
+            Core.SetGame(true);
+            d.TestPoint=new PointI(center.Left+center.Width/2,center.Bottom-1);
+            await Task.Delay(115);
+            Verify("Game momentary contact ignored",!d.Raised);
+            await Task.Delay(540);
+            Verify("Game dwell reveals dock",d.IsVisible&&d.Raised);
+            top.Open(2,true);Core.ApplyIdle(0);
+            Verify("Game calendar reachable",top.IsVisible&&top.Expanded&&top.Page==2);
+            top.Collapse();
+            d.TestPoint=new PointI(center.Left+center.Width/2,center.Top+center.Height/2);
+            await Task.Delay(780);
+            Verify("Game exit hides dock",!d.IsVisible&&!d.Raised);
+            Core.SetGame(false);
+            var latency=Stopwatch.StartNew();d.TestPoint=new PointI(center.Left+center.Width/2,center.Bottom-1);
+            while(!d.Raised&&latency.ElapsedMilliseconds<650)await Task.Delay(3);
+            Log("Desktop edge request ms="+latency.ElapsedMilliseconds);
+            Verify("Normal edge after game",d.Raised);
+        }finally{
+            fixture.Close();Core.SetGame(false);
+            c.AutoHide=false;d.TestPoint=null;Core.ApplyIdle(0);c.Reduced=reduce;
+        }
+        top.Open(4,true);await Task.Delay(340);
+        Verify("Closed by default",top.Drawer!=null&&!top.DrawerOpen);
+        Render(top,"drawer-closed");
+        var anchor=top.Drawer.PointToScreen(new Point());
+        top.Drawer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(260);
+        Verify("Open drawer keeps anchor",top.DrawerOpen&&anchor==top.Drawer.PointToScreen(new Point())&&Core.Read(Core.Settings).AppsExpanded);
+        Render(top,"drawer-open");
+        c.English=false;top.Rebuild(false);await Task.Delay(160);Render(top,"drawer-open-tr");
+        c.English=true;
+        top.Collapse();top.Open(2,true);
+        Verify("Drawer retained across pages",top.DrawerOpen);
+        for(int n=0;n<7;n++)top.Drawer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(260);
+        Verify("Rapid toggles persist",!top.DrawerOpen&&!Core.Read(Core.Settings).AppsExpanded);
+        c.English=false;top.Open(4,true);await Task.Delay(320);Render(top,"drawer-closed-tr");c.English=true;
+        c.Reduced=true;top.Drawer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Verify("Reduced motion drawer",top.DrawerOpen);
+        top.Drawer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));c.Reduced=reduce;
+        var hidden=c.HiddenApps;c.HiddenApps=Enumerable.Range(0,5).ToList();c.SpotifyQuick=false;top.Rebuild(false);
+        Verify("No empty drawer",top.Drawer==null);
+        c.HiddenApps=hidden;c.SpotifyQuick=true;top.Collapse();
+        var menu=Dock.ExampleMenu();menu.PlacementTarget=d.Frame;
+        menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Top;menu.IsOpen=true;
+        await Task.Delay(100);
+        var groupItem=(MenuItem)menu.Items[1];groupItem.IsSubmenuOpen=true;await Task.Delay(110);
+        bool drew=menu.ActualWidth>45&&groupItem.ActualHeight>10&&((MenuItem)groupItem.Items[0]).ActualWidth>10;
+        menu.IsOpen=false;Verify("Dock menu and nested windows rendered",drew);
+        var prompt=new EndPrompt("Sample app · 2 windows\nUnsaved changes may be lost.");
+        prompt.Show();await Task.Delay(170);Render(prompt,"task-confirm");prompt.Close();
+        for(int i=0;i<12;i++)d.Build();
+        for(int i=0;i<120&&!d.AllSlotsReady;i++)await Task.Delay(40);
+        Verify("Icon worker drains rebuilds",d.AllSlotsReady&&d.IconCount>0&&d.SlotCount<=50+groups.Length);
+    }
+}
+}

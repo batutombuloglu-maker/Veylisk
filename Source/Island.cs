@@ -109,15 +109,26 @@ partial class Island:Surface {
         if(chat!=null)chat.Locate();
     }
     readonly Dictionary<int,Button> serviceTabs=new Dictionary<int,Button>();
-    internal void RefreshAppIcons(){
-        if(!Expanded)return;
-        foreach(var pair in serviceTabs){
-            pair.Value.Content=ChatTab(pair.Key);
-        }
+    bool loadingTabs;
+    internal async void RefreshAppIcons(){
+        if(!Expanded||!C.AppsExpanded)return;
+        foreach(var pair in serviceTabs)pair.Value.Content=ChatTab(pair.Key);
+        if(loadingTabs)return;
+        var missing=serviceTabs.Keys.Where(i=>i!=5).Select(Client)
+            .Where(row=>row!=null&&ShellImages.Cached(row.Key)==null).ToArray();
+        if(missing.Length==0)return;
+        loadingTabs=true;
+        try{
+            await System.Threading.Tasks.Task.Run(delegate{
+                foreach(var row in missing)ShellImages.Load(row.Key,true);
+            });
+            if(!Core.Quitting&&Expanded&&C.AppsExpanded)
+                foreach(var pair in serviceTabs)pair.Value.Content=ChatTab(pair.Key);
+        }catch(Exception ex){Core.Error(ex);}finally{loadingTabs=false;}
     }
     public void Rebuild(bool fade=true){
         if(reminderEditor!=null)EndReminder();
-        serviceTabs.Clear();
+        serviceTabs.Clear();drawerButton=null;drawerStrip=null;
         StopVideo();
         if(Page>=8&&Page<14&&AppHidden(Page-8))Page=C.Media?0:1;
         if(!Expanded||Page!=chatIndex)ParkChat();
@@ -153,6 +164,7 @@ partial class Island:Surface {
             Body.Width=Body.Height=double.NaN;Frame.ClipToBounds=false;
         }
         Body.Children.Add(content);
+        if(Core.Game&&Expanded&&!IsVisible&&Handle!=IntPtr.Zero)Show();
         var element=(FrameworkElement)content;
         if(fade&&IsLoaded&&!C.Reduced){element.Opacity=.32;Animate(element,OpacityProperty,1,Expanded?110:90);}
         Tick();
@@ -160,10 +172,12 @@ partial class Island:Surface {
     UIElement ExpandedContent(){
             ContextMenu=null;
             var tabs=Row();
+            var services=Row();
             string[] icons={"\uE8D6","\uECA5","\uE787","\uE8B7","\uE9E9","\uE9D9","\uE916","\uE73E"};
             string[] names={L("Medya ve ses","Media and sound"),L("Widget’lar","Widgets"),L("Takvim","Calendar"),L("Dosya rafı","Shelf"),L("Hızlı ayarlar","Quick settings"),L("Performans","Performance"),L("Odak","Focus"),L("Görevler","Tasks")};
             foreach(int i in new[]{0,13,8,9,10,12,11,14,2,3,4,5,6,7,1}){
                 if(i==14){
+                    if(services.Children.Count>0)tabs.Children.Add(AppDrawer(services));
                     var sky=Glyph("\uE753",L("Hava durumu","Weather"),delegate{SelectTab(14);},30,32);
                     sky.Content=SkyIcon(2,21,true);if(Page==14)sky.Background=mist;
                     tabs.Children.Add(sky);continue;
@@ -174,17 +188,17 @@ partial class Island:Surface {
                 tab.Opacity=Page==i||i>=8?1:.81;
                 if(i==Page){tab.Background=mist;((TextBlock)tab.Content).Foreground=accent;}
 
-                if(i>=8){serviceTabs[i-8]=tab;tab.Content=ChatTab(i-8);}
+                if(i>=8){serviceTabs[i-8]=tab;tab.Content=null;}
                 if(i>=8&&i!=8+Vault){
                     tab.MouseEnter+=async delegate{
-                        if(!Core.Testing&&C.FastPanels&&panels[j-8]==null)await ChatWindow.Warm(Handle);
+                        if(C.AppsExpanded&&!Core.Testing&&C.FastPanels&&panels[j-8]==null)await ChatWindow.Warm(Handle);
                     };
                     tab.ToolTip=ChatNames[i-8]+L(" • Sağ tıkla seçenekleri aç"," • Right-click for options");
                     int service=i-8;
                     tab.ContextMenu=new ContextMenu();
                     tab.ContextMenuOpening+=delegate{tab.ContextMenu=AppOptions(service);};
                 }
-                tabs.Children.Add(tab);
+                (i>=8?services:tabs).Children.Add(tab);
             }
             tabs.Children.Add(new Border{Background=mist,Height=18,Width=1,Margin=new Thickness(6,0,6,0)});
             tabs.Children.Add(Glyph("\uE71D",L("Başlat","Start"),delegate{Collapse();Core.Launch();},30,32));
@@ -314,6 +328,7 @@ partial class Island:Surface {
         if(Expanded&&Page==0)SyncVideo();
         if(Deadline.HasValue&&Deadline.Value<=DateTime.UtcNow){Deadline=null;System.Media.SystemSounds.Asterisk.Play();Toast(L("Süre doldu","Time is up"));}
         if(!Expanded){
+            if(Core.Game&&!IsVisible)return;
             compact.Text=Core.Game?"CPU  "+Stats.Cpu+"      RAM  "+Stats.Ram+"      ↓ "+Stats.Down:message??Core.Clock;
             UpdateCompact();
             battery.Text=C.NoBattery?"":(Stats.Charging?"ϟ ":"")+Stats.Power;

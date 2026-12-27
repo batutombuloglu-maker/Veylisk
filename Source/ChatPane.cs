@@ -18,7 +18,7 @@ partial class Island {
     internal static UIElement ChatIcon(int i,int side){
         if(i==5)return ServiceSymbol("Spotify",side);
         var app=Client(i);
-        var img=app==null?null:ShellImages.Load(app.Key);
+        var img=app==null?null:ShellImages.Cached(app.Key);
         if(img!=null)return new Image{Source=img,Width=side,Height=side};
         if(i==4){
             var logo=new Grid{Width=24,Height=18};

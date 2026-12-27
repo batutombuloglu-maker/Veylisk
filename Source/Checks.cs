@@ -7,7 +7,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 namespace Liquid {
-static class Checks {
+static partial class Checks {
     public static bool PreviewOnly,TestForecast;
     internal static void LauncherLog(string message){Log(message);}
     static void PerformanceReleaseChecks(){
@@ -33,8 +33,8 @@ static class Checks {
         Displays.Activate(config,"B",2);
         Verify("Display B saved",config.Width==208&&config.Theme==9&&config.AutoHide&&config.HiddenSections.Contains(3));
         Displays.Connect(Core.C);
-        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.20.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
-        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.20.0\"}")==new Version("0.20.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
+        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.21.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
+        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.21.0\"}")==new Version("0.21.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
         string temp=Path.Combine(Core.Dir,"update-checks");
         Directory.CreateDirectory(temp);
         string current=Path.Combine(temp,"current.txt"),prior=Path.Combine(temp,"old.txt"),copy=Path.Combine(temp,"saved.txt");
@@ -45,9 +45,9 @@ static class Checks {
         Verify("Rollback rejects unexpected file",blocked&&File.ReadAllText(current)=="new");
         Rollback.Replace(current,prior,expected,backup,copy);
         Verify("Rollback swap",File.ReadAllText(current)=="old"&&File.ReadAllText(copy)=="new");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.20.0-win-x64.zip"),"package name test");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.21.0-beta-win-x64.zip"),"ignore");
-        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.20.0"));
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.21.0-win-x64.zip"),"package name test");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.22.0-beta-win-x64.zip"),"ignore");
+        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.21.0"));
         string site;
         var items=new[]{
             new TaskItem{H=(IntPtr)10,Title="Deneme 2026 - YouTube – Google Chrome",Path="chrome.exe"},
@@ -66,8 +66,9 @@ static class Checks {
         Verify("A Spotify title is not a browser tab",!Shell.ExcludedTrack(new TaskItem[0],"Spotify.exe","Instagram"));
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.19.0");
+        Log("Veylisk 0.20.0");
         PerformanceReleaseChecks();
+        await DesktopChecks();
         Verify("Spatial picker labels",Spatial.Identify("Kapalı")=="off"&&Spatial.Identify("Off")=="off"&&Spatial.Identify("Windows Sonic for Headphones")=="sonic"&&Spatial.Identify("Kulaklıklar için Windows Sonic")=="sonic"&&Spatial.Identify("Dolby Atmos for Speakers")=="atmos"&&Spatial.Identify("Speakers")==null);
         Verify("Unsupported profile rejected",Spatial.Profile("other")==null&&Spatial.Profiles.Distinct().Count()==8);
         var dolby=AppCatalog.Find(AppCatalog.Prefix+Spatial.DolbyId);
@@ -220,7 +221,12 @@ static class Checks {
             if(h==IntPtr.Zero){Log("No fixture");return;}
             var window=Shell.Windows().FirstOrDefault(x=>x.H==h);
             Log("Enumerated fixture "+(window!=null)+" starts minimized "+Shell.IsIconic(h));
-            if(window==null)return;
+            Verify("Fixture in window list",window!=null);
+            bool directIcon=false;
+            var img=await Task.Run(()=>ShellImages.DockImage(window.Key,new[]{window},out directIcon));
+            Verify("Fixture icon",img!=null&&img.IsFrozen);
+            Log("Fixture live icon="+directIcon);
+            Verify("Reject stale PID",ShellImages.WindowImage(new TaskItem{H=h,Pid=-1})==null);
             var preview=new Surface("Test",true){Width=280,Height=180,Left=40,Top=90,AllowsTransparency=false,Background=Brushes.Black};
             preview.Show();await Task.Delay(250);
             var token=Shell.Thumb(preview.Handle,h,10,10,241,131);
@@ -435,7 +441,9 @@ static class Checks {
         }catch(Exception ex){Log(ex.GetType().Name);Environment.ExitCode=1;}
         finally{Core.Quit();}
     }
+    static int assertions;
     static void Verify(string label,bool valid){
+        assertions++;
         Log(label+"="+valid);
         if(!valid)throw new InvalidOperationException(label);
     }
@@ -550,6 +558,9 @@ static class Checks {
             Log("OS "+Environment.OSVersion.Version+" x64 "+Environment.Is64BitProcess+" scale "+Surface.Scale);
             await Task.Delay(2650);
             await AppCatalog.Refresh();
+            if(DockOnly){
+                await DesktopChecks();await WindowTest();Log("Assertions "+assertions);Log("Done");return;
+            }
             Log("Catalog Windows="+AppCatalog.Registered+" total="+AppCatalog.Items.Length+" unique="+AppCatalog.Items.Select(i=>i.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count());
             var spotify=AppCatalog.Items.FirstOrDefault(i=>i.Name.Equals("Spotify",StringComparison.OrdinalIgnoreCase));
             Log("Spotify found="+(spotify!=null)+" packaged="+(spotify!=null&&AppCatalog.IsApp(spotify.Key))+" icon="+(spotify!=null&&ShellImages.Load(spotify.Key)!=null));
@@ -687,7 +698,7 @@ static class Checks {
             Log("Spotify shortcut persisted="+(Core.Read(Core.Settings).SpotifyFavorite==Core.C.SpotifyFavorite));
             Core.C.SpotifyFavorite="";
             Core.Top.Paint();Core.Bar.Paint();await QuickChecks();
-            await ExtraChecks();Log("Done");
+            await ExtraChecks();Log("Assertions "+assertions);Log("Done");
         }catch(Exception e){Environment.ExitCode=1;Log(e.ToString());}finally{Core.Quit();}
     }
 }

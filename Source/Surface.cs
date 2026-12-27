@@ -69,6 +69,8 @@ class Surface:Window {
         if(pane.CornerRadius!=cr)pane.CornerRadius=glint.CornerRadius=cr;
         if(!AllowsTransparency||Composed)Shell.Clip(Handle,(int)Math.Round(w*Scale),(int)Math.Round(h*Scale),(int)Math.Round(r*Scale),Edge);
     }
+    int lastTint=-1,lastAlpha=-1;
+    string lastCustom;
     public void Paint(){
         int i=Tint<0?C.Theme:Tint;
         bool pure=i==3||i==4;
@@ -81,17 +83,20 @@ class Surface:Window {
         var c=ColorOf(i==10?C.Custom:Tints[i]);
         c.A=(byte)(pure?255:Math.Max(ok&&mode>0?0:205,Density>0?Density:C.Opacity));
         if(this is Island&&((Island)this).Expanded&&c.A<248)c.A=248;
+        if(lastTint==i&&lastAlpha==c.A&&lastCustom==C.Custom){ClipPane();return;}
+        lastTint=i;lastAlpha=c.A;lastCustom=C.Custom;
         var bg=new LinearGradientBrush(c,c,90);
         var shine=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(.18,1)};
         shine.GradientStops.Add(new GradientStop(ColorOf("#38FFFFFF"),0));
         shine.GradientStops.Add(new GradientStop(ColorOf("#0AFFFFFF"),.34));
         shine.GradientStops.Add(new GradientStop(ColorOf("#10000920"),.73));
         shine.GradientStops.Add(new GradientStop(ColorOf("#16D6F5FF"),1));
+        bg.Freeze();shine.Freeze();
         pane.Background=bg;glint.Background=pure?null:shine;
         var edge=new LinearGradientBrush{StartPoint=new Point(.08,0),EndPoint=new Point(.91,1)};
         string[] strokes={"#C8FFFFFF","#30DEFFFF","#6090C4FF","#18D0E7FF","#9DFBFAFF"};
         for(int j=0;j<5;j++)edge.GradientStops.Add(new GradientStop(ColorOf(strokes[j]),j*.25));
-        glint.BorderBrush=edge;glint.BorderThickness=new Thickness(1);
+        edge.Freeze();glint.BorderBrush=edge;glint.BorderThickness=new Thickness(1);
         ClipPane();
     }
     public static void Animate(FrameworkElement el,DependencyProperty prop,double to,int ms,int delay=0){
@@ -165,7 +170,7 @@ class Surface:Window {
             Frame.BeginAnimation(WidthProperty,null);Frame.BeginAnimation(HeightProperty,null);
             Frame.Width=Frame.Height=double.NaN;return;
         }
-        if(animated&&island&&Edge==0&&oldWidth>1&&oldHeight>1){
+        if(animated&&Edge==0&&oldWidth>1&&oldHeight>1&&(island||anchor==0&&Math.Abs(oldHeight-h)<1)){
             Frame.BeginAnimation(WidthProperty,null);Frame.BeginAnimation(HeightProperty,null);
             Frame.Width=w;Frame.Height=h;
             if(Math.Abs(w-oldWidth)>1||Math.Abs(h-oldHeight)>1)MoveShape(oldWidth,oldHeight,w,h,anchor,ms);
@@ -233,21 +238,40 @@ class Surface:Window {
     protected static MenuItem Item(string text,Action click){
         var i=new MenuItem{Header=text,Padding=new Thickness(9,5,9,5)};i.Click+=delegate{click();};return i;
     }
-    private static readonly Lazy<ControlTemplate> popupMenu=new Lazy<ControlTemplate>(()=>(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContextMenu'>
+    static readonly Lazy<ControlTemplate> popupMenu=new Lazy<ControlTemplate>(()=>(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContextMenu'>
       <Border CornerRadius='15' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' Padding='6'>
-        <ItemsPresenter/></Border></ControlTemplate>"));
-    private static readonly Lazy<ControlTemplate> popupItem=new Lazy<ControlTemplate>(()=>(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='MenuItem'>
-      <Border Name='t' CornerRadius='9' Background='Transparent' Padding='14,8'><ContentPresenter ContentSource='Header'/></Border>
-      <ControlTemplate.Triggers><Trigger Property='IsHighlighted' Value='True'><Setter TargetName='t' Property='Background' Value='#427CB3D6'/></Trigger></ControlTemplate.Triggers></ControlTemplate>"));
+        <ScrollViewer VerticalScrollBarVisibility='Auto' HorizontalScrollBarVisibility='Disabled'><ItemsPresenter/></ScrollViewer>
+      </Border></ControlTemplate>"));
+    static readonly Lazy<ControlTemplate> popupItem=new Lazy<ControlTemplate>(()=>(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='MenuItem'>
+      <Grid>
+        <Border Name='t' CornerRadius='9' Background='Transparent' Padding='11,7' MinHeight='34'>
+          <DockPanel>
+            <TextBlock Name='more' Text='›' FontSize='18' DockPanel.Dock='Right' Margin='14,0,0,0' Visibility='Collapsed'/>
+            <ContentPresenter Name='icon' ContentSource='Icon' Margin='0,0,10,0' VerticalAlignment='Center'/>
+            <TextBlock Text='{Binding Header, RelativeSource={RelativeSource TemplatedParent}}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' MaxWidth='274'/>
+          </DockPanel>
+        </Border>
+        <Popup Name='PART_Popup' Placement='Right' AllowsTransparency='True' Focusable='False' IsOpen='{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}'>
+          <Border Background='{Binding Background, RelativeSource={RelativeSource TemplatedParent}}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' Padding='6' CornerRadius='14' MaxHeight='340'>
+            <ScrollViewer VerticalScrollBarVisibility='Auto' HorizontalScrollBarVisibility='Disabled'><ItemsPresenter/></ScrollViewer>
+          </Border>
+        </Popup>
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property='Icon' Value='{x:Null}' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'><Setter TargetName='icon' Property='Visibility' Value='Collapsed'/></Trigger>
+        <Trigger Property='HasItems' Value='True'><Setter TargetName='more' Property='Visibility' Value='Visible'/></Trigger>
+        <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='t' Property='Background' Value='#427CB3D6'/></Trigger>
+      </ControlTemplate.Triggers></ControlTemplate>"));
+    internal static Brush PopupBrush {get{return B(C.Theme==4?"#FDF5F8FF":C.Theme==3?"#FF000000":"#FD"+(C.Theme==10?C.Custom:Tints[C.Theme]).Substring(1));}}
+    static void StyleItem(MenuItem i,ContextMenu menu){
+        i.Foreground=ink;i.Background=menu.Background;i.BorderBrush=menu.BorderBrush;i.Template=popupItem.Value;
+        foreach(var sub in i.Items)if(sub is MenuItem)StyleItem((MenuItem)sub,menu);
+    }
     protected static ContextMenu Menu(params MenuItem[] items){
-        var m=new ContextMenu{Foreground=ink,FontSize=13,Background=B(C.Theme==4?"#FCF5F8FF":"#FC162136"),BorderBrush=B("#5A90A8C7"),Padding=new Thickness(5)};
+        var m=new ContextMenu{Foreground=ink,FontSize=13,Background=PopupBrush,BorderBrush=B("#5A90A8C7"),
+            MaxHeight=Math.Max(100,Core.Area.Height-92),Padding=new Thickness(5)};
         m.Template=popupMenu.Value;
-        foreach(var i in items)if(i!=null){
-            i.Foreground=ink;
-            if(!i.HasItems)i.Template=popupItem.Value;
-            else foreach(var sub in i.Items)if(sub is MenuItem)((MenuItem)sub).Foreground=SystemColors.MenuTextBrush;
-            m.Items.Add(i);
-        }
+        foreach(var i in items)if(i!=null){StyleItem(i,m);m.Items.Add(i);}
         return m;
     }
     protected static UIElement Art(ImageSource img,double side,double round=7){

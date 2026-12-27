@@ -14,7 +14,7 @@ public class DisplayOptions {
     public int Theme,Opacity=183,Blur,Mode,Side,Gap=8,BarGap=10,Radius=25,Width=244,Height=39,Zoom,Quality=1,Game=1;
     public string Custom="#214956";
     public bool Oled,Reduced,Edge,NoDock,NoPreview,NoBattery;
-    public bool Replace=true,AutoHide=true;
+    public bool Replace=true,AutoHide=true,GameEdge=true;
     internal bool ValidLayout(){
         if(Sections==null||Sections.Count!=11||!Sections.OrderBy(x=>x).SequenceEqual(Enumerable.Range(0,11))||HiddenSections==null||HiddenSections.Count>11||HiddenSections.Any(i=>i<0||i>10))return false;
         return Anchor>=0&&Anchor<=2&&Theme>=0&&Theme<=10&&Opacity>=60&&Opacity<=255&&Blur>=0&&Blur<=2&&Mode>=0&&Mode<=3&&Side>=0&&Side<=2&&Gap>=0&&Gap<=60&&BarGap>=0&&BarGap<=60&&Radius>=4&&Radius<=40&&Width>=170&&Width<=460&&Height>=30&&Height<=64&&Zoom>=0&&Zoom<=80&&Quality>=0&&Quality<=2&&Game>=0&&Game<=2&&System.Text.RegularExpressions.Regex.IsMatch(Custom??"","^#[A-Fa-f0-9]{6}$");
@@ -24,7 +24,7 @@ public class DisplayOptions {
         d.Theme=Theme;d.Custom=Custom;d.Opacity=Opacity;d.Blur=Blur;d.Mode=Mode;d.Side=Side;d.Gap=Gap;
         d.BarGap=BarGap;d.Radius=Radius;d.Width=Width;d.Height=Height;d.Zoom=Zoom;d.Quality=Quality;d.Game=Game;
         d.Oled=Oled;d.Reduced=Reduced;d.Edge=Edge;d.NoDock=NoDock;d.NoPreview=NoPreview;d.NoBattery=NoBattery;
-        d.Replace=Replace;d.AutoHide=AutoHide;
+        d.GameEdge=GameEdge;d.Replace=Replace;d.AutoHide=AutoHide;
     }
 }
 static class Displays {

@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.19.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.20.0.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public string PreferredDisplay="";
@@ -31,7 +31,7 @@ public class Config : DisplayOptions {
     public bool VaultEurope,VaultRemember;
     public List<int> HiddenApps=new List<int>();
     public int Revision=0;
-    public bool WinKey=true;
+    public bool WinKey=true,AppsExpanded;
     public List<string> StartPins;
     public List<string> StartHidden=new List<string>();
     public bool Media=true,SpotifyQuick=true;
@@ -105,7 +105,7 @@ static class Core {
     public static void Save(){
         try{
             Displays.Remember(C);
-            C.Revision=19;string tmp=Settings+".tmp";
+            C.Revision=20;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
@@ -120,8 +120,18 @@ static class Core {
     public static void Launch(){
         if(C.Native){Shell.Keys(0x5B);return;}
         if(Start!=null){Start.Close();return;}
-        Bar.RevealForStart();
-        Bar.CloseFlyout();Start=Launcher.Take();Start.Closed+=delegate{Start=null;Launcher.Schedule();};Start.Show();Start.Activate();
+        if(!Testing)RefreshGame();
+        Bar.CloseFlyout();Bar.HidePreview();
+        if(!C.NoDock){Bar.SetAvailable(true);Bar.RevealForStart();}
+        var menu=Start=Launcher.Take();
+        menu.Closed+=delegate{
+            if(Start!=menu)return;
+            Start=null;
+            if(Quitting)return;
+            if(Game){Bar.ReturnToGame();ApplyIdle(IdleTime());}
+            DesktopFocus.Request();Launcher.Schedule();
+        };
+        menu.Show();menu.Activate();
     }
     public static void Add(WidgetData data){
         if(C.Widgets.Count>=30)return;
@@ -140,6 +150,7 @@ static class Core {
     static void UpdateTray(){
         if(tray==null)return;
         var old=tray.ContextMenuStrip;var m=new Forms.ContextMenuStrip();
+        TrayTheme.Style(m);
         m.Items.Add(L("Ayarlar","Settings"),null,delegate{OpenSettings();});
         m.Items.Add(L("Windows çubuğunu geri getir","Restore Windows taskbar"),null,delegate{Recovery.Disable();Reposition();});
         m.Items.Add(L("Çıkış","Exit"),null,delegate{Quit();});
@@ -157,7 +168,7 @@ static class Core {
     static extern int RegisterWindowMessage(string name);
     static readonly int taskbarCreated=RegisterWindowMessage("TaskbarCreated");
     static IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){
-        if(msg==taskbarCreated&&msg!=0&&!Testing&&!Quitting)Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{if(!Quitting){Recovery.Sync();Recovery.Maintain();}}));
+        if(msg==taskbarCreated&&msg!=0&&!Testing&&!Quitting)Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{if(!Quitting){Recovery.Sync();Recovery.Maintain();StartKey.Resume();}}));
         if(msg==0x312){
             if(w.ToInt32()==100)OpenSettings();
             if(w.ToInt32()==101)Quit();
@@ -173,7 +184,7 @@ static class Core {
     public static void Mic(){int n=Sound.Change(-1,true,true);Toast(n<0?L("Mikrofon yok","No microphone"):n==0?L("Mikrofon sessiz","Mic muted"):L("Mikrofon açık","Mic on"));}
     static void OnSessionSwitch(object sender,SessionSwitchEventArgs e){
         if(e.Reason==SessionSwitchReason.SessionUnlock||e.Reason==SessionSwitchReason.RemoteConnect||e.Reason==SessionSwitchReason.ConsoleConnect){
-            if(Top!=null&&!Quitting)Top.Dispatcher.BeginInvoke(new Action(delegate{AlertHub.Session(false);}));return;
+            if(Top!=null&&!Quitting)Top.Dispatcher.BeginInvoke(new Action(delegate{AlertHub.Session(false);StartKey.Resume();DesktopFocus.Request();}));return;
         }
         if(e.Reason!=SessionSwitchReason.SessionLock&&e.Reason!=SessionSwitchReason.RemoteDisconnect&&e.Reason!=SessionSwitchReason.ConsoleDisconnect)return;
         var top=Top;
@@ -188,7 +199,20 @@ static class Core {
     static int tick;
     public static int Shift;
     static bool lastLow;
-    static int fullSamples;
+    internal static void RefreshGame(){
+        if(Quitting||Bar==null||Top==null)return;
+        // Activating our own Start menu or flyout must not exit fullscreen mode.
+        if((Start!=null||Bar.HasFlyout||Top.Expanded&&Shell.GetForegroundWindow()==Top.Handle)&&Game&&C.Game!=0)return;
+        SetGame(C.Game!=0&&Shell.Full(Monitor));
+    }
+    internal static void SetGame(bool value){
+        if(Game==value)return;
+        Game=value;
+        if(Game){Top.EndVault();ChatWindow.CancelWarm();ShellImages.Prune();}
+        Top.Collapse();Bar.HidePreview();
+        ApplyIdle(IdleTime());
+        if(!Game)Launcher.Schedule();
+    }
     static DispatcherTimer wake;
     internal static uint? TestIdle;
     static uint IdleTime(){return TestIdle??(C.Oled?Shell.Idle():0);}
@@ -197,8 +221,8 @@ static class Core {
         Bar.Opacity=idle>45?.48:C.Oled?.91:1;
         Top.Opacity=idle<=45&&Top.Expanded?1:Bar.Opacity;
         if(idle>=180){Top.EndVault();if(Top.Expanded)Top.Collapse();}
-        Show(Top,(!Game||C.Game==2)&&idle<180);
-        Bar.SetAvailable(!Game&&!C.NoDock&&idle<180);
+        Show(Top,(!Game||C.Game==2||Top.Expanded)&&idle<180);
+        Bar.SetAvailable((!Game||C.GameEdge||Start!=null)&&!C.NoDock&&idle<180);
         if(idle>45){
             if(wake==null){
                 wake=new DispatcherTimer(DispatcherPriority.Input){Interval=TimeSpan.FromMilliseconds(120)};
@@ -214,15 +238,14 @@ static class Core {
         if(Quitting)return;
         tick++;
         if(tick%30==0&&!Top.Expanded&&!Bar.IsVisible&&Start==null&&Pref==null)ShellImages.Prune();
-        bool game=C.Game!=0&&Shell.Full(Monitor);
-        if(game==Game)fullSamples=0;else if(++fullSamples>=2){fullSamples=0;Game=game;Top.Collapse();Bar.HidePreview();}
+        if(!Testing)RefreshGame();
         uint idle=IdleTime();
         int offset=C.Oled?(int)((DateTime.Now.Ticks/TimeSpan.TicksPerMinute)%5)-2:0;
         if(offset!=Shift){Shift=offset;Reposition();}
         ApplyIdle(idle);
         if(!Testing)Recovery.Maintain();
         if(tick%2==1){
-            Stats.Update(Testing||tick%30==9||Game||Widgets.Count>0||Bar.IsVisible||Top.Expanded&&(Top.Page==4||Top.Page==5));
+            Stats.Update(Testing||tick%30==9||Game&&C.Game==2||Widgets.Count>0||Bar.IsVisible||Top.Expanded&&(Top.Page==4||Top.Page==5));
             Sound.Poll();
             if(lastLow!=Low){lastLow=Low;Top.Paint();Bar.Paint();}
             if(C.Media&&(Top.IsVisible||Bar.IsVisible||Widgets.Any(w=>w.IsVisible))&&(!Game||C.Game==2))Music.Refresh();
@@ -265,8 +288,9 @@ static class Core {
             return;
         }
         if(args.Contains("--restore")){Recovery.Request();return;}
+        Checks.DockOnly=args.Length==2&&args[0]=="--test-dock";
         bool chatTest=args.Length==2&&args[0]=="--test-chat";
-        Checks.TestForecast=args.Length==2&&args[0]=="--test-release";Testing=chatTest||Checks.TestForecast||args.Contains("--test");if(Testing){C.Game=0;C.AutoHide=false;}
+        Checks.TestForecast=args.Length==2&&args[0]=="--test-release";Testing=Checks.DockOnly||chatTest||Checks.TestForecast||args.Contains("--test");if(Testing){C.Game=0;C.AutoHide=false;}
         if(Testing){if(args.Length!=2)return;Dir=Path.GetFullPath(args[1]);if(Directory.Exists(Dir))return;}
         Directory.CreateDirectory(Dir);
         bool first;
@@ -293,7 +317,7 @@ static class Core {
     static void RunDesktop(string[] args,bool chatTest){
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.DispatcherUnhandledException+=delegate(object o,DispatcherUnhandledExceptionEventArgs e){Error(e.Exception);if(Testing)File.AppendAllText(Path.Combine(Dir,"fatal.txt"),e.Exception.ToString());e.Handled=true;WorkArea.Release();Recovery.Restore();if(Testing)Quit();};
-            app.Exit+=delegate{if(!Testing)SystemEvents.SessionSwitch-=OnSessionSwitch;Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();Sound.Stop();};
+            app.Exit+=delegate{if(!Testing)SystemEvents.SessionSwitch-=OnSessionSwitch;DesktopFocus.Stop();Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();Sound.Stop();};
             app.Startup+=delegate{
                 try{
                     Displays.RefreshHz();
@@ -311,7 +335,7 @@ static class Core {
                         HwndSource.FromHwnd(Top.Handle).AddHook(Hook);
                         Shell.RegisterHotKey(Top.Handle,100,0x4003,73);
                         if(!Shell.RegisterHotKey(Top.Handle,101,ExitModifiers,ExitKey))Toast(L("Çıkış kısayolu kullanımda","Exit shortcut in use"));
-                        Hotkeys();
+                        Hotkeys();DesktopFocus.Start();
                     }
                     if(Testing)Tick();
                     else app.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(AfterFirstFrame));

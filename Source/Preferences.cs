@@ -85,6 +85,8 @@ partial class Preferences:Surface {
             Switch(L("Windows çubuğunun yerini al","Replace Windows taskbar"),C.Replace,x=>{C.Replace=x;if(x)C.NoDock=false;});
             Switch(L("Görev çubuğunu otomatik gizle","Auto-hide the dock"),C.AutoHide,x=>{C.AutoHide=x;if(x)C.NoDock=false;});
             Info(L("Fare ekran kenarına gelince çubuk pencerelerin üzerine kayar. Pencere boyutu değişmez.","Move to the screen edge to show the dock over your windows without resizing them."));
+            Switch(L("Tam ekranda kenarda bekleyince göster","Reveal on edge dwell in fullscreen"),C.GameEdge,x=>C.GameEdge=x);
+            Info(L("Oyunlarda fareyi kenarda kısa süre tut veya tek başına Win tuşuna bas.","Pause at the edge in games or tap the Windows key on its own."));
             Switch(L("Win tuşuyla Veylisk Başlat","Win opens Veylisk Start"),C.WinKey&&!C.Native,x=>{C.WinKey=x;if(x)C.Native=false;});
             Choice(L("Konum","Position"),new[]{L("Alt","Bottom"),L("Sol","Left"),L("Sağ","Right")},C.Side,x=>C.Side=x);
             Switch("Notch",C.Edge,x=>C.Edge=x);
@@ -171,7 +173,7 @@ partial class Preferences:Surface {
             Switch(L("İndirilenler klasörü uyarıları","Downloads folder alerts"),C.WatchDownloads,x=>C.WatchDownloads=x);
             if(C.RainAlerts||!string.IsNullOrEmpty(C.WeatherLocation))Switch(L("Yağmur uyarıları · 15 dakikada bir","Rain alerts · every 15 min"),C.RainAlerts,x=>C.RainAlerts=x);
             Info(L("Gizlilik açıkken mesajlar, dosya adları ve konum gizlenir. Geçmiş ekran kilidinde temizlenir. İndirilenler seçeneği, tarayıcının geçici dosyayı yeniden adlandırmasını izler.","Privacy hides messages, file names and location. History clears on lock. Downloads watches completed browser file renames."));
-            Info("Veylisk    0.19.0   /   Windows x64");
+            Info("Veylisk    0.20.0   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Pano yalnızca panel açıldığında okunur. Metinler ve görseller diske kopyalanmaz. Pil grafiği için son 24 saatin ölçümleri yerel olarak saklanır.","Clipboard access is limited to the open panel. No text or images are saved to disk. Power samples stay local for 24 hours."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Shift + F11    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Shift + F11    Restore and exit"));

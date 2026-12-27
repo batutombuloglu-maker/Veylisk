@@ -44,7 +44,7 @@ static partial class Shell {
                 int count=Windows().Count(w=>w.Pid==t.Pid);
                 string question=Path.GetFileName(t.Path)+"  ·  "+count+Core.L(" pencere"," windows")+"\n\n"+
                     Core.L("Bu işlemin tüm pencereleri kapanabilir. Kaydedilmemiş değişiklikler kaybolur. Görev sonlandırılsın mı?","This may close every window in the process. Unsaved changes will be lost. End task?");
-                if(MessageBox.Show(Core.Top,question,Core.L("Görevi sonlandır","End task"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                if(new EndPrompt(question).ShowDialog()!=true)return;
                 if(Allowed(t,p))p.Kill();
             }
         }catch(Exception){Core.Toast(Core.L("Görev sonlandırılamadı","Could not end task"));}

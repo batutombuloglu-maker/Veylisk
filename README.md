@@ -21,6 +21,18 @@ The top panel expands for media controls, quick settings, a calendar and notific
 
 Designed for **Windows x64** with **.NET Framework 4.8**. The optional web panels require the Microsoft Edge WebView2 Runtime. Windows can restrict radio, brightness and power controls depending on drivers and permissions.
 
+## Keep shortcuts within reach
+
+Select **Apps** to slide the web shortcuts out to the left. Select the arrow again to fold them away. Veylisk remembers your choice when you switch panels or restart. Choose which apps appear in **Settings → Top bar**.
+
+<p align="center"><img src="docs/images/drawer-closed.png" width="47%" alt="Quick settings with the Apps row folded"> &nbsp; <img src="docs/images/drawer-open.png" width="47%" alt="The same panel with six shortcuts visible"></p>
+
+## Use the dock in fullscreen
+
+Tap the **Windows key** for Veylisk Start and the dock. In fullscreen Hide or Strip mode, pause at the dock edge for about 280 ms to reveal the dock without opening Start. Disable this gesture in **Settings → Taskbar** if you use the screen edge in games. Windows key shortcuts retain their usual behavior.
+
+Borderless fullscreen is recommended for games. Exclusive fullscreen, elevated windows and gaming keyboards with a Windows key lock can limit these controls. A game that does not provide a usable icon gets an initial while the dock waits for one.
+
 ## Weather at a glance
 
 <p align="center"><img src="docs/images/rotation-media.png" width="244" alt="A sample YouTube track beside the clock and battery"> &nbsp; <img src="docs/images/rotation-weather.png" width="244" alt="The same capsule showing 18 degrees Celsius and partly cloudy skies"></p>

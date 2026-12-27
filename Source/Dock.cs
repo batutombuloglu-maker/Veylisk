@@ -25,6 +25,8 @@ partial class Dock:Surface {
     bool vertical {get{return C.Side!=0;}}
     public Dock():base("Dock"){
         InitReveal();InitStatus();
+        ToolTipService.SetInitialShowDelay(this,440);
+        RefreshTips();
         MouseLeave+=delegate{Grow(-1);Dismiss();};
         AllowDrop=true;
         DragOver+=delegate(object o,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop))e.Effects=DragDropEffects.Copy;};
@@ -33,6 +35,26 @@ partial class Dock:Surface {
             if(files!=null)foreach(string f in files)if(Shell.Local(f)&&(f.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)||f.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))&&!C.Pins.Contains(f,StringComparer.OrdinalIgnoreCase))Pin(f);
         };
         if(Core.Testing)Scan();else if(!C.AutoHide&&!C.NoDock)Build();
+    }
+    string tipKey;
+    void RefreshTips(){
+        string key=C.Theme+"|"+C.Custom;
+        if(key==tipKey)return;
+        tipKey=key;
+        Resources[typeof(ToolTip)]=TipStyle();
+    }
+    internal static Style TipStyle(){
+        var style=new Style(typeof(ToolTip));
+        style.Setters.Add(new Setter(ForegroundProperty,ink));
+        style.Setters.Add(new Setter(BackgroundProperty,PopupBrush));
+        style.Setters.Add(new Setter(BorderBrushProperty,B("#6293AFC9")));
+        style.Setters.Add(new Setter(FontSizeProperty,12d));
+        style.Setters.Add(new Setter(Control.TemplateProperty,(ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+            @"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ToolTip'>
+            <Border Padding='11,7' BorderThickness='1' CornerRadius='10' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}'>
+            <TextBlock Text='{Binding Content, RelativeSource={RelativeSource TemplatedParent}}' MaxWidth='295' TextWrapping='Wrap' MaxHeight='100' TextTrimming='CharacterEllipsis'/>
+            </Border></ControlTemplate>")));
+        return style;
     }
     Button mediaArtwork;
     bool hasToggle,mediaDirty;
@@ -44,21 +66,30 @@ partial class Dock:Surface {
         mediaArtwork.Content=Art(Music.Cover,30);mediaArtwork.ToolTip=Music.Title;
         Tick();
     }
-    bool scanning;
+    bool scanning,pendingPackages;
     int scanVersion;
-    public async void PollTasks(){
-        if(scanning||Core.Quitting||!IsVisible)return;
+    internal void RefreshPackages(){
+        if(Core.Testing){Scan(true);return;}
+        RefreshTasks(true);
+    }
+    public void PollTasks(){RefreshTasks(false);}
+    async void RefreshTasks(bool force){
+        if(Core.Quitting||(!IsVisible&&!force))return;
+        if(scanning){pendingPackages|=force;return;}
         scanning=true;
         int snapshot=scanVersion;
         try{
             var items=await System.Threading.Tasks.Task.Run(()=>Shell.Windows(null,false));
-            if(snapshot!=scanVersion||Core.Quitting||!IsVisible)return;
+            if(snapshot!=scanVersion||Core.Quitting||(!IsVisible&&!force))return;
             foreach(var item in items){
                 var key=AppCatalog.WindowKey(item.Path,item.AppId);
                 item.Key=string.IsNullOrEmpty(key)?"#"+item.H:key.ToLowerInvariant();
             }
-            ApplyTasks(items,false);
-        }catch(Exception ex){Core.Error(ex);}finally{scanning=false;}
+            ApplyTasks(items,force);
+        }catch(Exception ex){Core.Error(ex);}finally{
+            scanning=false;
+            if(pendingPackages){pendingPackages=false;RefreshTasks(true);}
+        }
     }
     internal bool NeedsPackageRefresh {get{return track!=null&&!C.NoDock&&C.Pins.Any(AppCatalog.IsApp);}}
     public void Scan(){Scan(false);}
@@ -68,9 +99,16 @@ partial class Dock:Surface {
     void ApplyTasks(List<TaskItem> next,bool force){
         var fg=Shell.GetForegroundWindow();
         string id=string.Join("|",next.OrderBy(x=>x.H.ToInt64()).Select(x=>x.H+":"+x.Pid+":"+x.Key));
-        tasks=next;
-        if(force||id!=signature||track==null){signature=id;front=fg;Build();}
+        bool rebuild=force||id!=signature||track==null;
+        if(rebuild){
+            tasks=next;signature=id;front=fg;Build();
+        }
         else{
+            foreach(var task in tasks){
+                var current=next.Find(t=>t.H==task.H);
+                if(current!=null)task.Title=current.Title;
+            }
+            RetryIcons();
             if(fg!=front){front=fg;foreach(var update in indicators)update();}
             if(mediaDirty&&IsVisible){mediaDirty=false;MediaUpdated();}
         }
@@ -95,16 +133,21 @@ partial class Dock:Surface {
         return (ScaleTransform)((Grid)buttons[index].Content).Children[0].RenderTransform;
     }
     // Hover only affects icon pixels. Keep the frame, hit areas and markers stationary.
+    int lastZoom=-1;
     void Grow(int index){
-        if(C.Reduced||C.Zoom==0)return;
+        if(C.Reduced||C.Zoom==0||index==lastZoom)return;
+        int previous=lastZoom;lastZoom=index;
         double zoom=C.Zoom/100d;
         for(int j=0;j<buttons.Count;j++){
             int distance=Math.Abs(index-j);
+            if((index<0||distance>2)&&(previous<0||Math.Abs(previous-j)>2))continue;
             double factor=1+(index<0||distance>2?0:zoom*(distance==0?1:distance==1?.45:.13));
             var s=IconScale(j);
             foreach(var p in new[]{ScaleTransform.ScaleXProperty,ScaleTransform.ScaleYProperty}){
                 double from=(double)s.GetValue(p);
-                var tween=new DoubleAnimation(from,factor,Displays.Duration(125)){EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}};
+                s.BeginAnimation(p,null);s.SetValue(p,factor);
+                if(Math.Abs(from-factor)<.001)continue;
+                var tween=new DoubleAnimation(from,factor,Displays.Duration(115)){FillBehavior=FillBehavior.Stop,EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}};
                 Timeline.SetDesiredFrameRate(tween,Displays.MotionRate);s.BeginAnimation(p,tween);
             }
             Panel.SetZIndex(buttons[j],index==j?3:1);
@@ -143,7 +186,7 @@ partial class Dock:Surface {
     }
     void Divide(){Push(new Border{Background=B("#4F9CAEC6"),Margin=vertical?new Thickness(10,5,10,5):new Thickness(5,10,5,10),Height=vertical?1:24,MaxHeight=vertical?1:24,MaxWidth=vertical?24:1},11);}
     public void Build(){
-        HidePreview();media=null;mediaArtwork=null;mediaDirty=false;
+        RefreshTips();lastZoom=-1;BeginIcons();HidePreview();media=null;mediaArtwork=null;mediaDirty=false;
         Body.Children.Clear();indicators.Clear();buttons.Clear();length=23;
         track=new StackPanel{Orientation=vertical?Orientation.Vertical:Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         var logo=new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,0H10V10H0Z M12,0H22V10H12Z M0,12H10V22H0Z M12,12H22V22H12Z"),Fill=ink};
@@ -155,15 +198,17 @@ partial class Dock:Surface {
         section=0;Push(start,43);
         var keys=tasks.Select(x=>x.Key).Distinct().ToList();
         order.RemoveAll(k=>!keys.Contains(k));foreach(var k in keys)if(!order.Contains(k))order.Add(k);
-        var all=C.Pins.Select(x=>x.ToLowerInvariant()).Concat(order).Distinct().ToArray();
+        var all=C.Pins.Select(x=>x.ToLowerInvariant()).Concat(order).Distinct()
+            .Where(k=>!C.HiddenSections.Contains(C.Pins.Contains(k,StringComparer.OrdinalIgnoreCase)?1:2)).ToArray();
         var available=(vertical?Core.Area.Height:Core.Area.Width)-480;
         int limit=Math.Max(2,(int)(available/47));
         foreach(var key in all.Take(limit)){section=C.Pins.Contains(key,StringComparer.OrdinalIgnoreCase)?1:2;AppButton(key);}
-        section=2;
+        section=C.HiddenSections.Contains(2)?1:2;
         if(all.Length>limit){
             var b=Glyph("\uE712",L("Diğer","More"),null);
-            b.ContextMenu=Menu(all.Skip(limit).Select(k=>Item(NameFor(k),delegate{Select(k);})).ToArray());
-            b.Click+=delegate{b.ContextMenu.IsOpen=true;};Push(b,38);
+            b.ContextMenu=new ContextMenu();
+            b.ContextMenuOpening+=delegate{b.ContextMenu=MoreMenu(all.Skip(limit));};
+            b.Click+=delegate{b.ContextMenu=MoreMenu(all.Skip(limit));b.ContextMenu.PlacementTarget=b;b.ContextMenu.Placement=System.Windows.Controls.Primitives.PlacementMode.Top;b.ContextMenu.IsOpen=true;};Push(b,38);
         }
         section=3;
         if(C.Media&&Music.Source!=""){
@@ -193,7 +238,7 @@ partial class Dock:Surface {
         // Commit side changes before the first click. A later idle tick must
         // not treat a newly opened panel as belonging to the previous edge.
         if(this.available&&side!=C.Side)SetAvailable(true);
-        Position(IsLoaded);Tick();
+        FinishIcons();Position(IsLoaded);Tick();
         if(HasFlyout)Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(AlignControl));
     }
     string NameFor(string k){
@@ -202,7 +247,8 @@ partial class Dock:Surface {
     void Select(string key){
         var list=tasks.Where(t=>t.Key==key).ToList();
         if(list.Count==0){AppCatalog.Open(key);return;}
-        var target=list.Count>1&&list[0].H==Shell.GetForegroundWindow()?list[1]:list[0];
+        int focused=list.FindIndex(t=>t.H==Shell.GetForegroundWindow());
+        var target=list[(focused+1)%list.Count];
         Shell.Switch(target.H,list.Count==1);
     }
     MenuItem TaskAction(string key,TaskItem[] items,bool force){
@@ -213,35 +259,36 @@ partial class Dock:Surface {
             if(force)Shell.ConfirmEnd(item);else Shell.RequestClose(item);
             Later(360,Scan);
         };
-        if(items.Length==1)return Item(label,delegate{execute(items[0]);});
-        var group=Item(label,delegate{});
+        var group=Item(label,delegate{if(items.Length==1)execute(items[0]);});
+        var mark=G(force?"\uE7E8":"\uE711",14);
+        mark.Foreground=force?B(C.Theme==4?"#B42742":"#FFADAB"):ink;
+        group.Icon=mark;
+        if(items.Length==1)return group;
         foreach(var t in items){
             string caption=t.Title.Length>52?t.Title.Substring(0,51)+"…":t.Title;
             group.Items.Add(Item(caption,delegate{execute(t);}));
         }
         return group;
     }
-    async void ResolveWindowIcon(Grid host,TaskItem task){
-        var image=await System.Threading.Tasks.Task.Run(()=>ShellImages.WindowImage(task));
-        if(Core.Quitting||image==null||!tasks.Any(t=>t.H==task.H&&t.Pid==task.Pid&&t.Key==task.Key))return;
-        var old=host.Children[0];
-        host.Children.RemoveAt(0);
-        host.Children.Insert(0,new Image{Source=image,Width=30,Height=30,RenderTransform=old.RenderTransform,
-            RenderTransformOrigin=new Point(.5,.5)});
+    internal UIElement PreviewIcon(TaskItem item){
+        IconSlot slot;
+        return slots.TryGetValue(item.Key,out slot)&&slot.Image!=null?
+            (UIElement)new Image{Source=slot.Image,Width=36,Height=36}:G("\uE737");
     }
     void AppButton(string k){
         var list=tasks.Where(t=>t.Key==k).ToArray();
         var active=list.Any(t=>t.H==front);
-        var img=ShellImages.Load(k);var content=new Grid{IsHitTestVisible=false};
-        content.Children.Add(img==null?(UIElement)G("\uE737",25):new Image{Source=img,Width=30,Height=30});
+        var content=new Grid{IsHitTestVisible=false};
+        content.Children.Add(IconTile(k,list,30));
         content.Height=41;content.Width=40;
         if(list.Length>0)content.Children.Add(new Border{Height=3,Width=active?17:5,Background=active?accent:ink,CornerRadius=new CornerRadius(3),VerticalAlignment=VerticalAlignment.Bottom});
         int index=buttons.Count;
         var b=Btn(content,NameFor(k),delegate{HidePreview();Select(k);},46,44,active);
         if(!C.NoPreview&&list.Length>0)b.ToolTip=null;
+        else b.ToolTipOpening+=delegate{b.ToolTip=NameFor(k);};
         var icon=content.Children[0];
         icon.RenderTransformOrigin=new Point(.5,.5);icon.RenderTransform=new ScaleTransform();
-        if(img==null&&list.Length>0)ResolveWindowIcon(content,list[0]);
+
         if(list.Length>0)indicators.Add(delegate{
             bool selected=list.Any(t=>t.H==front);
             b.Background=selected?mist:Brushes.Transparent;
@@ -292,7 +339,7 @@ partial class Dock:Surface {
 class Preview:Surface {
     List<IntPtr> tokens=new List<IntPtr>();
     public Preview(Dock dock,TaskItem[] tasks,Button owner):base("Preview"){
-        AllowsTransparency=false;Background=B("#172334");Radius=19;
+        AllowsTransparency=false;Background=PopupBrush;Density=255;Radius=19;
         int cols=Math.Min(tasks.Length,Math.Max(1,(int)((Core.Area.Width-36)/214)));
         int rows=Math.Min((tasks.Length+cols-1)/cols,Math.Max(1,(int)((Core.Area.Height-110)/158)));
         double w=214*cols+16,h=158*rows+16;
@@ -307,7 +354,7 @@ class Preview:Surface {
             var label=T(t.Title,12,1,true);label.Width=160;
             var close=Glyph("\uE711",L("Kapat","Close"),delegate{dock.HidePreview();Shell.RequestClose(t);},34,30);
             var head=Row(label,close);Canvas.SetLeft(head,a+6);Canvas.SetTop(head,b);canvas.Children.Add(head);
-            var view=Btn(G("\uE737"),t.Title,delegate{Shell.Switch(t.H,false);dock.HidePreview();},206,117,true);
+            var view=Btn(dock.PreviewIcon(t),t.Title,delegate{Shell.Switch(t.H,false);dock.HidePreview();},206,117,true);
             Canvas.SetLeft(view,a);Canvas.SetTop(view,b+32);canvas.Children.Add(view);
             Loaded+=delegate{var token=Shell.Thumb(Handle,t.H,(int)((a+4)*Scale),(int)((b+36)*Scale),(int)(198*Scale),(int)(109*Scale));if(token!=IntPtr.Zero)tokens.Add(token);};i++;
         }

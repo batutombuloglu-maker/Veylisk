@@ -36,6 +36,8 @@ For the interactive desktop test suite, use a new private directory on a test ma
 LiquidIsland.exe --test "%TEMP%\Veylisk-check-%RANDOM%"
 ```
 
+Use `--test-dock` for focused checks of logo lookup, edge gestures, the shortcut drawer, window controls and a borderless test window. This test calls the Windows key routing logic directly. It does not inject keys or launch games.
+
 Use `--test-release` instead to include the example weather request. Check the results file for completion and individual checks. Web sign-in and headset battery reporting still need independent verification. Never include raw local reports in a release.
 
 ## Publish a new version

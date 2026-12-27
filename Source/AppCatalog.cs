@@ -194,7 +194,7 @@ static class AppCatalog {
 
         if(changed){
             if(Core.Bar.IsVisible||Core.Testing||Core.Bar.NeedsPackageRefresh){
-                if(Core.C.Pins.Any(IsApp))Core.Bar.Scan(true);
+                if(Core.C.Pins.Any(IsApp))Core.Bar.RefreshPackages();
                 else Core.Bar.PollTasks();
             }
             Core.Top.RefreshAppIcons();

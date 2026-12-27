@@ -92,13 +92,22 @@ static partial class Shell {
     static int self=Process.GetCurrentProcess().Id;
     [DllImport(U)] static extern bool IsZoomed(IntPtr h);
     public static bool Full(Forms.Screen screen){
-        var h=GetForegroundWindow();int pid;Box b;
+        return FullWindow(GetForegroundWindow(),screen,false);
+    }
+    internal static bool FullWindow(IntPtr h,Forms.Screen screen,bool fixture){
+        int pid;Box b;
         GetWindowThreadProcessId(h,out pid);
-        if(pid==self||IsZoomed(h)||!GetWindowRect(h,out b))return false;
+        if(pid==0||pid==self&&!(fixture&&Core.Testing)||IsIconic(h)||!IsWindowVisible(h)||!GetWindowRect(h,out b))return false;
         var s=new StringBuilder(128);GetClassName(h,s,128);
-        if(new[]{"Progman","WorkerW","Shell_TrayWnd"}.Contains(s.ToString()))return false;
-        var r=screen.Bounds;
-        return b.L<=r.Left&&b.R>=r.Right&&b.B>=r.Bottom&&b.T<=r.Top&&(GetWindowLong(h,-16)&0xc00000)==0;
+        if(new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd","NotifyIconOverflowWindow","TopLevelWindowForOverflowXamlIsland"}.Contains(s.ToString()))return false;
+        return Covers(screen.Bounds,b,GetWindowLong(h,-16),IsZoomed(h));
+    }
+    internal static bool Covers(System.Drawing.Rectangle r,Box b,int style,bool zoomed){
+        // Borderless games can be maximized. A normal maximized window can
+        // extend past the monitor by its invisible resize border.
+        if((style&0xc00000)!=0||zoomed&&(style&0x40000)!=0&&
+            (b.L<r.Left-1||b.T<r.Top-1||b.R>r.Right+1||b.B>r.Bottom+1))return false;
+        return b.L<=r.Left+1&&b.R>=r.Right-1&&b.B>=r.Bottom-1&&b.T<=r.Top+1;
     }
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
     static extern int GetApplicationUserModelId(IntPtr process,ref int length,StringBuilder id);
@@ -141,12 +150,18 @@ static partial class Shell {
             if((style&0x80)!=0||((style&0x40000)==0&&GetWindow(h,4)!=IntPtr.Zero))return true;
             GetWindowThreadProcessId(h,out pid);
             if(pid==self||pid==0||DwmGetWindowAttribute(h,14,out cloaked,4)==0&&cloaked!=0)return true;
-            var title=new StringBuilder(512);if(GetWindowText(h,title,512)==0||accept!=null&&!accept(title.ToString()))return true;
+            var title=new StringBuilder(512);GetWindowText(h,title,512);
+            if(accept!=null&&(title.Length==0||!accept(title.ToString())))return true;
             var c=new StringBuilder(128);GetClassName(h,c,128);
             if(new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd"}.Contains(c.ToString()))return true;
             string id;string path=Exe(pid,out id);
             if(c.ToString()=="ApplicationFrameWindow"||path.EndsWith("ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase)){
                 id=WindowAppId(h);path="";
+            }
+            if(title.Length==0){
+                // Some games create an untitled main window before the renderer is ready.
+                if((style&0x40000)==0||string.IsNullOrEmpty(path))return true;
+                title.Append(Path.GetFileNameWithoutExtension(path));
             }
             string key=resolveKeys?AppCatalog.WindowKey(path,id):path;
             items.Add(new TaskItem{H=h,Pid=pid,Title=title.ToString(),Path=path,AppId=id,Key=string.IsNullOrEmpty(key)?"#"+h:key.ToLowerInvariant()});
@@ -175,19 +190,19 @@ static partial class Shell {
         try { Process.Start(new ProcessStartInfo(file,args){UseShellExecute=true}); }
         catch(Exception ex){Core.Error(ex); Core.Toast(Core.L("Açılamadı","Could not open"));}
     }
-    internal static void PruneIcons(){if(cache.Count>48)cache.Clear();}
+    internal static void PruneIcons(){lock(cache)if(cache.Count>12)cache.Clear();}
     static Dictionary<string,ImageSource> cache=new Dictionary<string,ImageSource>(StringComparer.OrdinalIgnoreCase);
     public static ImageSource Icon(string path){
         if(!Local(path))return null;
         ImageSource img;
-        if(cache.TryGetValue(path,out img))return img;
+        lock(cache)if(cache.TryGetValue(path,out img))return img;
         try{
             using(var icon=System.Drawing.Icon.ExtractAssociatedIcon(path)){
                 if(icon!=null){img=Imaging.CreateBitmapSourceFromHIcon(icon.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());img.Freeze();}
             }
         }catch{}
-        if(cache.Count>=96)cache.Clear();
-        cache[path]=img;return img;
+        if(img!=null)lock(cache){if(cache.Count>=32)cache.Clear();cache[path]=img;}
+        return img;
     }
     [StructLayout(LayoutKind.Sequential)] struct Props {public int flags;public Box dest,src;public byte alpha;public int visible,client;}
     [DllImport(D)] static extern int DwmRegisterThumbnail(IntPtr dest,IntPtr src,out IntPtr token);

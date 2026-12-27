@@ -45,7 +45,7 @@ partial class Dock {
     internal static void Pulse(FrameworkElement el){
         if(C.Reduced||el==null||!el.IsVisible)return;
         var scale=new ScaleTransform(1,1);el.RenderTransformOrigin=new Point(.5,.5);el.RenderTransform=scale;
-        var a=new DoubleAnimationUsingKeyFrames();
+        var a=new DoubleAnimationUsingKeyFrames{FillBehavior=FillBehavior.Stop};
         a.KeyFrames.Add(new LinearDoubleKeyFrame(.84,KeyTime.FromTimeSpan(TimeSpan.Zero)));
         a.KeyFrames.Add(new EasingDoubleKeyFrame(1.14,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(95)),new QuadraticEase{EasingMode=EasingMode.EaseOut}));
         a.KeyFrames.Add(new EasingDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(245)),new CubicEase{EasingMode=EasingMode.EaseOut}));

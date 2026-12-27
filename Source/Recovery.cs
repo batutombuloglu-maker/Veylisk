@@ -39,13 +39,15 @@ static class Recovery {
             if(++attempts==65)retry.Interval=TimeSpan.FromMilliseconds(110);
             if(attempts==160)retry.Interval=TimeSpan.FromMilliseconds(450);
             if(attempts>275){StopRetry();EndWarm();Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;}
-            if(Visible)Sync();
+            if(Visible&&(prepared==null||prepared.WaitOne(0)||helper==null||helper.HasExited))Sync();
         };
         retry.Start();
     }
     public static void Prime(){
         if(Core.Testing||!Core.C.Replace||Core.C.NoDock||Active){EndWarm();return;}
-        try{if(Visible)Start();}catch(Exception e){Core.Error(e);Restore();}
+        // Never stall the first WPF frame on a cold helper. Sync completes
+        // the handshake when ready, before hiding any Explorer window.
+        try{if(Visible&&prepared!=null&&prepared.WaitOne(0))Start();}catch(Exception e){Core.Error(e);Restore();}
     }
     static IntPtr observed,subscription;
     delegate void WindowEvent(IntPtr hook,uint evt,IntPtr h,int obj,int child,uint tid,uint stamp);
@@ -106,6 +108,10 @@ static class Recovery {
         }
         if(!Core.C.Replace||Core.C.NoDock){StopRetry();EndWarm();return;}
         if(!Active&&!Visible){WaitForShell();return;}
+        if(!Active){
+            Warm();
+            if(prepared!=null&&!prepared.WaitOne(0)){WaitForShell();return;}
+        }
         StopRetry();
         if(!Active&&!Start()){
             Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;

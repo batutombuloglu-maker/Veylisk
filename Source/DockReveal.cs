@@ -13,7 +13,16 @@ partial class Dock {
     // The edge is sampled in physical pixels. There is no input-catching strip.
     readonly DispatcherTimer edgeTimer=new DispatcherTimer(DispatcherPriority.Input);
     readonly TranslateTransform slide=new TranslateTransform();
-    bool available,tracking,raised,slidingOut;
+    bool available,tracking,raised,slidingOut,inGame;
+    long edgeSince;
+    System.Drawing.Point pausedAt;
+    internal static bool Dwell(ref long since,ref System.Drawing.Point origin,System.Drawing.Point point,bool eligible,long now){
+        if(!eligible){since=0;return false;}
+        if(since==0||Math.Abs(point.X-origin.X)>6||Math.Abs(point.Y-origin.Y)>6){
+            since=now;origin=point;return false;
+        }
+        return now-since>=Stopwatch.Frequency*.28;
+    }
     int side=-1,generation;
     long lastInside;
     System.Drawing.Rectangle monitor;
@@ -26,8 +35,9 @@ partial class Dock {
         Closed+=delegate{edgeTimer.Stop();generation++;};
     }
     public void SetAvailable(bool value){
-        bool watch=value&&C.AutoHide;
-        if(value==available&&watch==tracking&&side==C.Side)return;
+        bool watch=value&&(C.AutoHide||Core.Game);
+        if(value==available&&watch==tracking&&side==C.Side&&inGame==Core.Game)return;
+        inGame=Core.Game;edgeSince=0;
         CloseFlyout();edgeTimer.Stop();
         generation++;
         available=value;tracking=watch;side=C.Side;
@@ -53,10 +63,17 @@ partial class Dock {
             if(C.Pins.Any(AppCatalog.IsApp))await AppCatalog.Refresh();
             else AppCatalog.Warm();
             if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null)return;
+            int snapshot=scanVersion;
+            var items=await System.Threading.Tasks.Task.Run(()=>Shell.Windows(null,false));
             await Dispatcher.InvokeAsync(new Action(delegate{
                 if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null||IsVisible)return;
                 try{
-                    Scan();
+                    if(snapshot!=scanVersion)return;
+                    foreach(var task in items){
+                        string key=AppCatalog.WindowKey(task.Path,task.AppId);
+                        task.Key=string.IsNullOrEmpty(key)?"#"+task.H:key.ToLowerInvariant();
+                    }
+                    ApplyTasks(items,false);
                     new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
                     Frame.Measure(new Size(Width,Height));
                 }catch(Exception ex){Core.Error(ex);}
@@ -65,7 +82,7 @@ partial class Dock {
     }
     public void RefreshMonitor(){monitor=Core.Monitor.Bounds;AdjustPolling(false);}
     void AdjustPolling(bool nearby){
-        int ms=Core.Low?40:nearby?Math.Max(8,(int)Math.Round(1000d/Displays.MotionRate)):30;
+        int ms=Core.Low?40:inGame?40:nearby?Math.Max(5,(int)Math.Round(1000d/Displays.MotionRate)):32;
         if(edgeTimer.Interval.TotalMilliseconds!=ms)edgeTimer.Interval=TimeSpan.FromMilliseconds(ms);
     }
     void ResetSlide(){
@@ -81,7 +98,8 @@ partial class Dock {
     }
     bool KeepOpen(System.Drawing.Point p){
         if(HasFlyout||openingTray||TrayShowing||Core.Start!=null||preview!=null||IsMouseCaptureWithin)return true;
-        if(track!=null&&track.Children.OfType<FrameworkElement>().Any(b=>b.ContextMenu!=null&&b.ContextMenu.IsOpen))return true;
+        if(track!=null)foreach(FrameworkElement button in track.Children)
+            if(button.ContextMenu!=null&&button.ContextMenu.IsOpen)return true;
         if(!monitor.Contains(p))return false;
         // Allow travel along the entire edge and across the gap to the floating bar.
         double band=(C.Edge?0:C.BarGap)+Math.Max(56,vertical?Box.Width:Box.Height)+9;
@@ -89,9 +107,17 @@ partial class Dock {
         return side==1?p.X-monitor.Left<inset:side==2?monitor.Right-p.X<=inset:monitor.Bottom-p.Y<=inset;
     }
     public void RevealForStart(){
-        if(!tracking)return;
+        if(!available)return;
         lastInside=Stopwatch.GetTimestamp();
         if(!raised)Reveal(true);
+        else Lift();
+    }
+    void Lift(){
+        if(IsVisible&&Handle!=IntPtr.Zero)Shell.SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x13);
+    }
+    internal void ReturnToGame(){
+        edgeSince=0;
+        if(inGame&&raised&&!HasFlyout&&!IsMouseOver)Reveal(false);
     }
     void PollEdge(){
         if(!tracking||Core.Quitting)return;
@@ -101,7 +127,9 @@ partial class Dock {
         AdjustPolling(!raised&&distance>=0&&distance<=130&&monitor.Contains(p));
         long now=Stopwatch.GetTimestamp();
         if(!raised){
-            if(edge||(slidingOut&&KeepOpen(p))){
+            bool trigger=inGame?Dwell(ref edgeSince,ref pausedAt,p,edge&&C.GameEdge&&Forms.Control.MouseButtons==Forms.MouseButtons.None,now):edge;
+            if(trigger||(slidingOut&&KeepOpen(p)&&(!inGame||IsMouseOver||Core.Start!=null))){
+                edgeSince=0;
                 lastInside=now;Reveal(true);
             }
             return;
@@ -126,14 +154,14 @@ partial class Dock {
             }));
             Position(false);
             slide.SetValue(axis,from);Frame.Opacity=alpha;
-            Show(); // ShowActivated is false, and WS_EX_NOACTIVATE is set.
+            Show();Lift(); // ShowActivated is false, and WS_EX_NOACTIVATE is set.
         }
         if(C.Reduced){
             ResetSlide();slidingOut=false;
             if(!show)Hide();
             return;
         }
-        var duration=Displays.Duration(show?145:125);
+        var duration=Displays.Duration(show?125:110);
         var motion=new DoubleAnimation(from,show?0:offset,duration){
             EasingFunction=new CubicEase{EasingMode=show?EasingMode.EaseOut:EasingMode.EaseIn}
         };

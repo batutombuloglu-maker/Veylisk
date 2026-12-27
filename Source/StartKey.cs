@@ -33,6 +33,10 @@ internal static class StartKey {
             if(handle==IntPtr.Zero)Core.Toast(Core.L("Win tuşu Windows’ta kaldı","Windows handles the Win key"));
         }
     }
+    internal static void Resume(){
+        if(Core.Testing||Core.Quitting)return;
+        Stop();Sync();
+    }
     public static void Stop(){
         if(handle!=IntPtr.Zero)UnhookWindowsHookEx(handle);
         handle=IntPtr.Zero;waiting=0;
@@ -46,7 +50,7 @@ internal static class StartKey {
         if(n>=0&&!Core.Quitting&&handle!=IntPtr.Zero){
             try{
                 int vk=Marshal.ReadInt32(data);
-                if(vk!=Left&&vk!=Right||Core.Game){waiting=0;}
+                if(vk!=Left&&vk!=Right){waiting=0;}
                 else if((Marshal.ReadInt32(data,8)&0x10)==0){
                     bool up=msg.ToInt32()==0x101||msg.ToInt32()==0x105;
                     bool chord=Down(16)||Down(17)||Down(18)||Down(1)||Down(2)||Down(vk==Left?Right:Left);
@@ -58,7 +62,7 @@ internal static class StartKey {
                             new Input{type=1,key=(ushort)vk,flags=3}};
                         if(SendInput(3,end,40)==3){
                             Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(delegate{
-                                if(!Core.Quitting&&!Core.Game&&Installed)Core.Launch();
+                                if(!Core.Quitting&&Installed&&Core.C.WinKey&&!Core.C.Native)Core.Launch();
                             }));
                             return new IntPtr(1);
                         }
