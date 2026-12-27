@@ -87,7 +87,7 @@ partial class Island {
         if(quickTiles==null||quickPage!=-1)return;
         int mic=Sound.Change(-1,true);
         quickMic.Text=mic<0||Sound.MicMuted?"\uEC54":"\uE720";
-        quickMic.Foreground=Sound.MicMuted?B(C.Theme==4?"#8C253A":"#FF9FB0"):ink;
+        quickMic.Foreground=Sound.MicMuted?B(Studio.Theme==4?"#8C253A":"#FF9FB0"):ink;
         quickBattery.Text=Stats.Power;quickBattery.Foreground=Stats.Saver?BatteryIcon.Gold:Stats.Charging?accent:ink;
         string[] text={Stats.Connection==2?L("Bağlı","Connected"):StateName(wifiOn),StateName(btOn),
             L("Cihaz seç","Choose device"),light>=0?light+"%":L("Ekran","Display"),Warmth.Amount==0?L("Kapalı","Off"):Warmth.Amount+"%",
@@ -128,7 +128,7 @@ partial class Island {
             download=T("—",12,1,true);upload=T("—",12,1,true);
             download.Width=upload.Width=76;
             var down=G("\uE74B",12);down.Foreground=accent;
-            var up=G("\uE74A",12);up.Foreground=C.Theme==4?accent:B("#AACBFF");
+            var up=G("\uE74A",12);up.Foreground=Studio.Theme==4?accent:B("#AACBFF");
             var speed=Row(down,Space(4),download,Space(5),up,Space(4),upload);
             speed.ToolTip=L("Wi-Fi üzerinden anlık indirme ve yükleme","Current Wi-Fi download and upload rates");
             head=Row(back,Space(10),title,speed,statusLine,Space(7),refresh);

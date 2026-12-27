@@ -14,7 +14,13 @@ partial class Dock {
     readonly DispatcherTimer edgeTimer=new DispatcherTimer(DispatcherPriority.Input);
     readonly TranslateTransform slide=new TranslateTransform();
     bool available,tracking,raised,slidingOut,inGame;
-    long edgeSince;
+    long edgeSince,slideUntil;
+    internal bool TestSlidePending {get{return slideUntil!=0;}}
+    void FinishSlide(){
+        slideUntil=0;
+        if(!raised&&IsVisible)Hide();
+        slidingOut=false;ResetSlide();
+    }
     System.Drawing.Point pausedAt;
     internal static bool Dwell(ref long since,ref System.Drawing.Point origin,System.Drawing.Point point,bool eligible,long now){
         if(!eligible){since=0;return false;}
@@ -86,6 +92,7 @@ partial class Dock {
         if(edgeTimer.Interval.TotalMilliseconds!=ms)edgeTimer.Interval=TimeSpan.FromMilliseconds(ms);
     }
     void ResetSlide(){
+        slideUntil=0;
         slide.BeginAnimation(TranslateTransform.XProperty,null);
         slide.BeginAnimation(TranslateTransform.YProperty,null);
         Frame.BeginAnimation(OpacityProperty,null);
@@ -126,6 +133,9 @@ partial class Dock {
         int distance=side==1?p.X-monitor.Left:side==2?monitor.Right-p.X:monitor.Bottom-p.Y;
         AdjustPolling(!raised&&distance>=0&&distance<=130&&monitor.Contains(p));
         long now=Stopwatch.GetTimestamp();
+        // A compositor stall or covered window can delay the Completed callback.
+        if(slideUntil!=0&&now>=slideUntil)FinishSlide();
+        if(raised&&!IsVisible&&edge){Show();Lift();}
         if(!raised){
             bool trigger=inGame?Dwell(ref edgeSince,ref pausedAt,p,edge&&C.GameEdge&&Forms.Control.MouseButtons==Forms.MouseButtons.None,now):edge;
             if(trigger||(slidingOut&&KeepOpen(p)&&(!inGame||IsMouseOver||Core.Start!=null))){
@@ -134,6 +144,7 @@ partial class Dock {
             }
             return;
         }
+
         if(edge||KeepOpen(p)){lastInside=now;return;}
         if((now-lastInside)*1000.0/Stopwatch.Frequency>=380)Reveal(false);
     }
@@ -161,16 +172,15 @@ partial class Dock {
             if(!show)Hide();
             return;
         }
-        var duration=Displays.Duration(show?125:110);
+        var duration=Studio.Duration(show?125:110);
+        slideUntil=Stopwatch.GetTimestamp()+(long)((duration.TotalSeconds+.09)*Stopwatch.Frequency);
         var motion=new DoubleAnimation(from,show?0:offset,duration){
-            EasingFunction=new CubicEase{EasingMode=show?EasingMode.EaseOut:EasingMode.EaseIn}
+            EasingFunction=Studio.Ease(new CubicEase{EasingMode=show?EasingMode.EaseOut:EasingMode.EaseIn})
         };
         var opacity=new DoubleAnimation(alpha,show?1:0,duration);
         Timeline.SetDesiredFrameRate(motion,Displays.MotionRate);Timeline.SetDesiredFrameRate(opacity,Displays.MotionRate);
         motion.Completed+=delegate{
-            if(token!=generation)return;
-            if(!show&&IsVisible)Hide();
-            slidingOut=false;ResetSlide();
+            if(token==generation&&slideUntil!=0)FinishSlide();
         };
         Frame.BeginAnimation(OpacityProperty,opacity);
         slide.BeginAnimation(axis,motion);

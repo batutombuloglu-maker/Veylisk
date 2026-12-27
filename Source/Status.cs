@@ -100,7 +100,7 @@ partial class Dock {
         if(flyout!=null)flyout.SetSound(n,muted);
         if(n==lastLevel&&muted==lastMuted)return;
         speakerIcon.Text=VolumeGlyph(n,muted);
-        speakerIcon.Foreground=n<0?Brushes.Gray:muted?B(C.Theme==4?"#AF2A45":"#FF9EAA"):ink;
+        speakerIcon.Foreground=n<0?Brushes.Gray:muted?B(Studio.Theme==4?"#AF2A45":"#FF9EAA"):ink;
         speaker.ToolTip=(n<0?L("Çıkış aygıtı yok","No audio device"):muted?L("Sessiz","Muted"):Sound.Loud(n))+
             L("\nTekerlekle değiştir · Sağ tıkla sessize al/aç","\nScroll to adjust · Right-click to toggle mute");
         Animate(level,WidthProperty,17*Math.Max(0,n)/100d,65);
@@ -115,7 +115,7 @@ partial class Dock {
         if(lastLink==link)return;
         var icon=(TextBlock)network.Content;
         icon.Text=LinkGlyph(link);
-        icon.Foreground=link==0?B(C.Theme==4?"#AC364D":"#FFACB7"):ink;
+        icon.Foreground=link==0?B(Studio.Theme==4?"#AC364D":"#FFACB7"):ink;
         network.ToolTip=link==2?L("Wi-Fi bağlı · Ağları göster","Wi-Fi connected · Show networks"):link==1?L("Kablolu ağ","Ethernet"):link==3?L("Ağ bağlantısı","Connected"):L("Bağlantı yok","Disconnected");
         if(lastLink!=-1)Pulse(icon);
         lastLink=link;

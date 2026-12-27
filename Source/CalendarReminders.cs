@@ -78,13 +78,13 @@ partial class Island {
         }else buttons.Children.Add(Space(154));
         buttons.Children.Add(cancel);buttons.Children.Add(Space(8));buttons.Children.Add(save);
         reminderError=T("",12,1,true);reminderError.Width=352;reminderError.Height=24;
-        reminderError.Foreground=B(C.Theme==4?"#A41526":"#FFB4B4");
+        reminderError.Foreground=B(Studio.Theme==4?"#A41526":"#FFB4B4");
         var form=Col(header,date,Space(1,19),T(label,12,.78,true),Space(1,6),reminderText,Space(1,12),
             Row(timeLabel,reminderTime),reminderError,buttons);
         form.PreviewKeyDown+=delegate(object o,KeyEventArgs e){if(e.Key==Key.Enter&&e.OriginalSource is TextBox){e.Handled=true;SaveReminder();}};
         KeyboardNavigation.SetTabNavigation(form,KeyboardNavigationMode.Cycle);
         var card=Tile(form,398,double.NaN,21);card.Padding=new Thickness(22,18,22,20);
-        card.Background=B(C.Theme==10?C.Custom:Tints[C.Theme]);card.BorderBrush=B("#6D87ACC2");card.BorderThickness=new Thickness(1);
+        card.Background=B(Studio.Theme==10?C.Custom:Tints[Studio.Theme]);card.BorderBrush=B("#6D87ACC2");card.BorderThickness=new Thickness(1);
         overlay.Children.Add(new Viewbox{Child=card,StretchDirection=StretchDirection.DownOnly});
         Body.Children[0].IsEnabled=false;Body.Children.Add(overlay);
         Activate();reminderText.Focus();reminderText.SelectAll();

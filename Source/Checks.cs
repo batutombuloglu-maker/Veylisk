@@ -33,8 +33,8 @@ static partial class Checks {
         Displays.Activate(config,"B",2);
         Verify("Display B saved",config.Width==208&&config.Theme==9&&config.AutoHide&&config.HiddenSections.Contains(3));
         Displays.Connect(Core.C);
-        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.21.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
-        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.21.0\"}")==new Version("0.21.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
+        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.22.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
+        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.22.0\"}")==new Version("0.22.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
         string temp=Path.Combine(Core.Dir,"update-checks");
         Directory.CreateDirectory(temp);
         string current=Path.Combine(temp,"current.txt"),prior=Path.Combine(temp,"old.txt"),copy=Path.Combine(temp,"saved.txt");
@@ -45,9 +45,9 @@ static partial class Checks {
         Verify("Rollback rejects unexpected file",blocked&&File.ReadAllText(current)=="new");
         Rollback.Replace(current,prior,expected,backup,copy);
         Verify("Rollback swap",File.ReadAllText(current)=="old"&&File.ReadAllText(copy)=="new");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.21.0-win-x64.zip"),"package name test");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.22.0-win-x64.zip"),"package name test");
         File.WriteAllText(Path.Combine(temp,"Veylisk-0.22.0-beta-win-x64.zip"),"ignore");
-        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.21.0"));
+        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.22.0"));
         string site;
         var items=new[]{
             new TaskItem{H=(IntPtr)10,Title="Deneme 2026 - YouTube – Google Chrome",Path="chrome.exe"},
@@ -66,9 +66,9 @@ static partial class Checks {
         Verify("A Spotify title is not a browser tab",!Shell.ExcludedTrack(new TaskItem[0],"Spotify.exe","Instagram"));
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.20.0");
+        Log("Veylisk 0.21.0");
         PerformanceReleaseChecks();
-        await DesktopChecks();
+        await DesktopChecks();await ModuleChecks();
         Verify("Spatial picker labels",Spatial.Identify("Kapalı")=="off"&&Spatial.Identify("Off")=="off"&&Spatial.Identify("Windows Sonic for Headphones")=="sonic"&&Spatial.Identify("Kulaklıklar için Windows Sonic")=="sonic"&&Spatial.Identify("Dolby Atmos for Speakers")=="atmos"&&Spatial.Identify("Speakers")==null);
         Verify("Unsupported profile rejected",Spatial.Profile("other")==null&&Spatial.Profiles.Distinct().Count()==8);
         var dolby=AppCatalog.Find(AppCatalog.Prefix+Spatial.DolbyId);
@@ -311,6 +311,14 @@ static partial class Checks {
             report.AppendLine("First UI startup ms="+Core.FirstUiMs);
             report.AppendLine("WinKey installed="+StartKey.Installed);
             report.AppendLine("AutoHide="+c.AutoHide+" Guard="+Recovery.Active+" NativeVisible="+Recovery.Visible+" ScreenHeight="+b.Height);
+            var fg=Shell.GetForegroundWindow();
+            bool actualChat=false;
+            try{using(var p=System.Diagnostics.Process.GetProcessById(Shell.ForegroundPid()))actualChat=Shell.IsChatShell(p.ProcessName+".exe");}catch{}
+            d.TestPoint=edge;await Task.Delay(410);
+            var pt=new System.Drawing.Point((int)((d.Box.X+d.Box.Width/2)*Surface.Scale),(int)((d.Box.Y+d.Box.Height/2)*Surface.Scale));
+            var cap=new System.Drawing.Point((int)((Core.Top.Box.X+Core.Top.Box.Width/2)*Surface.Scale),(int)((Core.Top.Box.Y+Core.Top.Box.Height/2)*Surface.Scale));
+            report.AppendLine("Foreground chat="+actualChat+" remained focused="+(Shell.GetForegroundWindow()==fg)+" upper hit="+(WindowFromPoint(cap)==Core.Top.Handle)+" lower hit="+(WindowFromPoint(pt)==d.Handle));
+            d.TestPoint=middle;await Task.Delay(740);
             test=new Window{Title="Veylisk • Window size test",ShowActivated=false,ShowInTaskbar=false,
                 Left=b.Left/Surface.Scale+60,Top=b.Top/Surface.Scale+90,Height=275,Width=430,
                 Background=Surface.B("#172231"),Foreground=Brushes.White,Content="Veylisk   /   Otomatik gizleme testi",FontSize=18};
@@ -559,7 +567,7 @@ static partial class Checks {
             await Task.Delay(2650);
             await AppCatalog.Refresh();
             if(DockOnly){
-                await DesktopChecks();await WindowTest();Log("Assertions "+assertions);Log("Done");return;
+                await DesktopChecks();await ModuleChecks();await WindowTest();Log("Assertions "+assertions);Log("Done");return;
             }
             Log("Catalog Windows="+AppCatalog.Registered+" total="+AppCatalog.Items.Length+" unique="+AppCatalog.Items.Select(i=>i.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count());
             var spotify=AppCatalog.Items.FirstOrDefault(i=>i.Name.Equals("Spotify",StringComparison.OrdinalIgnoreCase));

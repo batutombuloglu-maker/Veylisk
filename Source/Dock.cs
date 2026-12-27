@@ -147,7 +147,7 @@ partial class Dock:Surface {
                 double from=(double)s.GetValue(p);
                 s.BeginAnimation(p,null);s.SetValue(p,factor);
                 if(Math.Abs(from-factor)<.001)continue;
-                var tween=new DoubleAnimation(from,factor,Displays.Duration(115)){FillBehavior=FillBehavior.Stop,EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut}};
+                var tween=new DoubleAnimation(from,factor,Studio.Duration(115)){FillBehavior=FillBehavior.Stop,EasingFunction=Studio.Ease(new QuadraticEase{EasingMode=EasingMode.EaseOut})};
                 Timeline.SetDesiredFrameRate(tween,Displays.MotionRate);s.BeginAnimation(p,tween);
             }
             Panel.SetZIndex(buttons[j],index==j?3:1);
@@ -187,7 +187,7 @@ partial class Dock:Surface {
     void Divide(){Push(new Border{Background=B("#4F9CAEC6"),Margin=vertical?new Thickness(10,5,10,5):new Thickness(5,10,5,10),Height=vertical?1:24,MaxHeight=vertical?1:24,MaxWidth=vertical?24:1},11);}
     public void Build(){
         RefreshTips();lastZoom=-1;BeginIcons();HidePreview();media=null;mediaArtwork=null;mediaDirty=false;
-        Body.Children.Clear();indicators.Clear();buttons.Clear();length=23;
+        Body.Children.Clear();badges.Clear();indicators.Clear();buttons.Clear();length=23;
         track=new StackPanel{Orientation=vertical?Orientation.Vertical:Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         var logo=new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,0H10V10H0Z M12,0H22V10H12Z M0,12H10V22H0Z M12,12H22V22H12Z"),Fill=ink};
         var start=Btn(logo,L("Başlat","Start"),Core.Launch,43,42);
@@ -229,7 +229,7 @@ partial class Dock:Surface {
         section=8;hour=T(Core.Clock,vertical?10:13,1,true);date=T(Core.Date,11,.8);
         hour.TextAlignment=date.TextAlignment=TextAlignment.Center;
         Push(Btn(Col(hour,date),L("Takvim","Calendar"),delegate{Core.Top.Open(2,true);}),vertical?45:74);
-        section=9;Push(BellButton(),33);
+        section=9;TransferChip();Push(BellButton(),33);
         section=10;Push(Btn(new Border{Width=3,Height=18,CornerRadius=new CornerRadius(2),Background=mist},L("Masaüstünü göster","Show desktop"),delegate{Shell.Keys(91,68);}),14);
         var sorted=track.Children.Cast<FrameworkElement>().OrderBy(e=>C.Sections.IndexOf((int)e.Tag)).ToArray();
         track.Children.Clear();foreach(var e in sorted)track.Children.Add(e);
@@ -261,7 +261,7 @@ partial class Dock:Surface {
         };
         var group=Item(label,delegate{if(items.Length==1)execute(items[0]);});
         var mark=G(force?"\uE7E8":"\uE711",14);
-        mark.Foreground=force?B(C.Theme==4?"#B42742":"#FFADAB"):ink;
+        mark.Foreground=force?B(Studio.Theme==4?"#B42742":"#FFADAB"):ink;
         group.Icon=mark;
         if(items.Length==1)return group;
         foreach(var t in items){
@@ -282,6 +282,7 @@ partial class Dock:Surface {
         content.Children.Add(IconTile(k,list,30));
         content.Height=41;content.Width=40;
         if(list.Length>0)content.Children.Add(new Border{Height=3,Width=active?17:5,Background=active?accent:ink,CornerRadius=new CornerRadius(3),VerticalAlignment=VerticalAlignment.Bottom});
+        if(C.Extras.Badges)Badge(content,k);
         int index=buttons.Count;
         var b=Btn(content,NameFor(k),delegate{HidePreview();Select(k);},46,44,active);
         if(!C.NoPreview&&list.Length>0)b.ToolTip=null;
@@ -326,7 +327,7 @@ partial class Dock:Surface {
     }
     public void Tick(){
         if(hour==null)return;
-        hour.Text=Core.Clock;date.Text=Core.Date;
+        UpdateExtras();hour.Text=Core.Clock;date.Text=Core.Date;
         if((power.Text=="")!=(Stats.Power=="")){Build();return;}
         UpdateBattery();
         UpdateConnection();

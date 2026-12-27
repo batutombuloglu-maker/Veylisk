@@ -39,7 +39,7 @@ partial class Dock {
         RenderOptions.SetBitmapScalingMode(host.Child,BitmapScalingMode.HighQuality);
     }
     Border IconTile(string key,TaskItem[] items,double size){
-        var host=new Border{Width=size,Height=size,CornerRadius=new CornerRadius(size*.27),Background=B(C.Theme==4?"#D7E6FA":"#394C68")};
+        var host=new Border{Width=size,Height=size,CornerRadius=new CornerRadius(size*.27),Background=B(Studio.Theme==4?"#D7E6FA":"#394C68")};
         var slot=new IconSlot{Key=key,Host=host,Tasks=items,Image=ShellImages.Cached(key)};
         IconSlot old;
         if(prior!=null&&prior.TryGetValue(key,out old)&&items.Length==old.Tasks.Length&&

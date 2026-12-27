@@ -21,6 +21,16 @@ The top panel expands for media controls, quick settings, a calendar and notific
 
 Designed for **Windows x64** with **.NET Framework 4.8**. The optional web panels require the Microsoft Edge WebView2 Runtime. Windows can restrict radio, brightness and power controls depending on drivers and permissions.
 
+## Tools for the task at hand
+
+Open the **wrench** in the top panel to calculate, convert, copy text from the screen or start a recording with the Windows capture tool. The same hub shows security status and optional gaming, phone and daily performance information.
+
+<p align="center"><img src="docs/images/tools.png" alt="Quick tools in the Veylisk hub, with a calculator, screen tools and translation" width="700"></p>
+
+Enable features individually in **Settings → Tools**. Select **Appearance** to preview colors, match a local wallpaper, schedule the light theme or adjust animation speed. See the [0.21 setup notes](docs/releases/v0.21.0.md) for supporting software and device requirements.
+
+**Ctrl + Shift + F10** brings both bars forward. You can also pause at the top center to expand the capsule, including over a windowed ChatGPT session.
+
 ## Keep shortcuts within reach
 
 Select **Apps** to slide the web shortcuts out to the left. Select the arrow again to fold them away. Veylisk remembers your choice when you switch panels or restart. Choose which apps appear in **Settings → Top bar**.

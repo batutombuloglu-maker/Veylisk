@@ -9,7 +9,7 @@ sealed class EndPrompt:Surface {
         var text=T(message,13,.9);text.Width=316;text.TextWrapping=TextWrapping.Wrap;
         var cancel=Btn(L("Vazgeç","Cancel"),null,delegate{DialogResult=false;},136,36,true);
         var end=Btn(L("Sonlandır","End task"),null,delegate{DialogResult=true;},153,36,true);
-        end.Background=B(C.Theme==4?"#FFE0DE":"#5C292E");
+        end.Background=B(Studio.Theme==4?"#FFE0DE":"#5C292E");
         var group=Col(Row(G("\uE7BA"),Island.Space(10),title),Island.Space(1,12),text,
             Island.Space(1,20),Row(cancel,Island.Space(12),end));
         group.Measure(new Size(316,double.PositiveInfinity));

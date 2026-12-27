@@ -18,16 +18,17 @@ static class DesktopFocus {
         settle.Tick+=delegate{
             settle.Stop();
             if(Core.Quitting)return;
-            Core.RefreshGame();
+            Core.RefreshGame();EdgeAccess.Recheck();
             if(Core.Bar.IsVisible)Core.Bar.PollTasks();
         };
         subscription=SetWinEventHook(3,3,IntPtr.Zero,changed,0,0,0);
-        Request();
+        EdgeAccess.Start();Request();
     }
     internal static void Request(){
         if(settle!=null&&!Core.Quitting&&!settle.IsEnabled)settle.Start();
     }
     internal static void Stop(){
+        EdgeAccess.Stop();
         if(subscription!=IntPtr.Zero)UnhookWinEvent(subscription);
         subscription=IntPtr.Zero;
         if(settle!=null)settle.Stop();

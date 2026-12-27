@@ -71,7 +71,7 @@ partial class Island {
         }
     }
     static Brush EventInk(Occasion e){
-        if(C.Theme==4)return B(e.Color=="#E9AC48"?"#92580E":e.Color=="#DE4B68"?"#AE2644":"#245588");
+        if(Studio.Theme==4)return B(e.Color=="#E9AC48"?"#92580E":e.Color=="#DE4B68"?"#AE2644":"#245588");
         return B(e.Color=="#E9AC48"?"#FFD690":e.Color=="#DE4B68"?"#FF9CAF":e.Color=="#29AE9D"?"#7EEAD1":e.Color=="#AD82DD"?"#DDB7FF":"#A7CDFF");
     }
     // Tint the date edge only. Preserve the subject and its colors on the right.
@@ -114,7 +114,7 @@ partial class Island {
         var grid=new UniformGrid{Columns=7,Rows=7,Width=511,Height=285};
         var first=new DateTime(month.Year,month.Month,1);
         var origin=first.AddDays(-(((int)first.DayOfWeek+6)%7));
-        var weekend=B(C.Theme==4?"#8D4323":"#FFC6A1");
+        var weekend=B(Studio.Theme==4?"#8D4323":"#FFC6A1");
         for(int i=-7;i<42;i++){
             DateTime d=origin.AddDays(i);
             bool end=(i+7)%7>=5;
@@ -193,7 +193,7 @@ partial class Island {
         var footer=Tile(ScrollHeight(info,92),511,105,16);
         if(chosen.Count>0){
             var tint=ColorOf(chosen[0].Color);
-            footer.Background=new LinearGradientBrush(Color.FromArgb(68,tint.R,tint.G,tint.B),ColorOf(C.Theme==4?"#100C2852":"#0DFFFFFF"),0);
+            footer.Background=new LinearGradientBrush(Color.FromArgb(68,tint.R,tint.G,tint.B),ColorOf(Studio.Theme==4?"#100C2852":"#0DFFFFFF"),0);
         }
         nav.HorizontalAlignment=HorizontalAlignment.Center;
         return Col(nav,grid,Space(1,2),footer);

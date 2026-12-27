@@ -125,6 +125,7 @@ static partial class Checks {
             top.Collapse();
             d.TestPoint=new PointI(center.Left+center.Width/2,center.Top+center.Height/2);
             await Task.Delay(780);
+            Log("Dock settle visible="+d.IsVisible+" raised="+d.Raised+" animation="+d.TestSlidePending);
             Verify("Game exit hides dock",!d.IsVisible&&!d.Raised);
             Core.SetGame(false);
             var latency=Stopwatch.StartNew();d.TestPoint=new PointI(center.Left+center.Width/2,center.Bottom-1);

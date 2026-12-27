@@ -248,7 +248,7 @@ class Wave:FrameworkElement {
             dc.PushClip(played);dc.PushTransform(motion);
             dc.DrawGeometry(null,fill,stroke);dc.Pop();dc.Pop();
         }
-        if(Music.Duration>0)dc.DrawRoundedRectangle(Core.C.Theme==4?Brushes.Black:Brushes.White,null,new Rect(x-2,4,4,14),2,2);
+        if(Music.Duration>0)dc.DrawRoundedRectangle(Studio.Theme==4?Brushes.Black:Brushes.White,null,new Rect(x-2,4,4,14),2,2);
     }
 }
 }

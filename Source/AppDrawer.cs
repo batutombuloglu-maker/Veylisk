@@ -40,8 +40,8 @@ partial class Island {
             header.Visibility=!open?Visibility.Visible:Visibility.Hidden;
             header.BeginAnimation(OpacityProperty,null);header.Opacity=1;
             if(!animate)return;
-            var move=new DoubleAnimation(from,to,Displays.Duration(140)){
-                EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop};
+            var move=new DoubleAnimation(from,to,Studio.Duration(140)){
+                EasingFunction=Studio.Ease(new CubicEase{EasingMode=EasingMode.EaseOut}),FillBehavior=FillBehavior.Stop};
             Timeline.SetDesiredFrameRate(move,Displays.MotionRate);
             move.Completed+=delegate{if(!C.AppsExpanded)services.Visibility=Visibility.Hidden;};
             slide.BeginAnimation(TranslateTransform.XProperty,move);

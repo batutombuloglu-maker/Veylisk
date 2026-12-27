@@ -115,12 +115,16 @@ partial class Island {
             if(caption.Text!=text)caption.Text=text;
         }
         FrameworkElement line=onSky?(FrameworkElement)skyButton:mediaLine;
+        if(Phone.Percent!=null&&!Deadline.HasValue&&(nowTicks/NineSeconds)%3==0){
+            if(slot.Children.Count==1&&slot.Children[0] is TextBlock){((TextBlock)slot.Children[0]).Text=Phone.Percent;return;}
+            line=T(Phone.Percent,13,1,true);
+        }
         if(slot.Children.Count!=0&&slot.Children[0]==line)return;
         bool switching=slot.Children.Count!=0;
         slot.Children.Clear();slot.Children.Add(line);
         if(switching&&IsVisible&&!C.Reduced&&!Core.Low){
             line.BeginAnimation(OpacityProperty,null);line.Opacity=1;
-            var fade=new System.Windows.Media.Animation.DoubleAnimation(.25,1,Displays.Duration(155)){
+            var fade=new System.Windows.Media.Animation.DoubleAnimation(.25,1,Studio.Duration(155)){
                 FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop};
             System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(fade,Displays.MotionRate);
             line.BeginAnimation(OpacityProperty,fade);

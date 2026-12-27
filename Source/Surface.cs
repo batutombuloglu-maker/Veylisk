@@ -22,9 +22,9 @@ class Surface:Window {
         return b;
     }
     protected Brush InkForTile {get{return (Tint==4)?B("#101424"):ink;}}
-    protected static Brush ink {get{return C.Theme==4?B("#101424"):B("#FAFCFF");}}
-    protected static Brush mist {get{return C.Theme==4?B("#180A1237"):B("#18FFFFFF");}}
-    protected static Brush accent {get{return C.Theme==4?B("#2152A5"):B("#81EBDE");}}
+    protected static Brush ink {get{return Studio.Theme==4?B("#101424"):B("#FAFCFF");}}
+    protected static Brush mist {get{return Studio.Theme==4?B("#180A1237"):B("#18FFFFFF");}}
+    protected static Brush accent {get{return Studio.Theme==4?B("#2152A5"):B("#81EBDE");}}
     public static double Scale=1;
     public IntPtr Handle;
     public Grid Body=new Grid();
@@ -72,7 +72,7 @@ class Surface:Window {
     int lastTint=-1,lastAlpha=-1;
     string lastCustom;
     public void Paint(){
-        int i=Tint<0?C.Theme:Tint;
+        int i=Tint<0?Studio.Theme:Tint;
         bool pure=i==3||i==4;
         int mode=pure||C.Blur==0||C.Quality==0?0:C.Blur==2||i==2?4:3;
         bool was=Composed;
@@ -80,11 +80,11 @@ class Surface:Window {
         Composed=Handle!=IntPtr.Zero&&mode!=0&&Shell.Glass(Handle,mode);
         if(was&&!Composed){Shell.Glass(Handle,0);Shell.Unclip(Handle);}
         bool ok=Composed||C.Blur==0||this is Dock&&C.AutoHide;
-        var c=ColorOf(i==10?C.Custom:Tints[i]);
+        var c=ColorOf(i==10?Studio.Color:Tints[i]);
         c.A=(byte)(pure?255:Math.Max(ok&&mode>0?0:205,Density>0?Density:C.Opacity));
         if(this is Island&&((Island)this).Expanded&&c.A<248)c.A=248;
-        if(lastTint==i&&lastAlpha==c.A&&lastCustom==C.Custom){ClipPane();return;}
-        lastTint=i;lastAlpha=c.A;lastCustom=C.Custom;
+        if(lastTint==i&&lastAlpha==c.A&&lastCustom==Studio.Color){ClipPane();return;}
+        lastTint=i;lastAlpha=c.A;lastCustom=Studio.Color;
         var bg=new LinearGradientBrush(c,c,90);
         var shine=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(.18,1)};
         shine.GradientStops.Add(new GradientStop(ColorOf("#38FFFFFF"),0));
@@ -104,7 +104,7 @@ class Surface:Window {
         if(C.Reduced||double.IsNaN(old)||Math.Abs(old-to)<.002){
             el.BeginAnimation(prop,null);el.SetValue(prop,to);return;
         }
-        var a=new DoubleAnimation(old,to,Displays.Duration(ms)){EasingFunction=new QuarticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.HoldEnd,BeginTime=TimeSpan.FromMilliseconds(delay)};
+        var a=new DoubleAnimation(old,to,Studio.Duration(ms)){EasingFunction=Studio.Ease(new QuarticEase{EasingMode=EasingMode.EaseOut}),FillBehavior=FillBehavior.HoldEnd,BeginTime=TimeSpan.FromMilliseconds(delay)};
         Timeline.SetDesiredFrameRate(a,Displays.MotionRate);
         el.BeginAnimation(prop,a);
     }
@@ -136,8 +136,8 @@ class Surface:Window {
         pane.Visibility=glint.Visibility=Visibility.Hidden;
         // When collapsing, the new content already fits the final bounds.
         if(fromW<w||fromH<h)Body.Clip=outline;
-        var motion=new RectAnimation(from,to,Displays.Duration(ms)){
-            EasingFunction=new QuarticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop};
+        var motion=new RectAnimation(from,to,Studio.Duration(ms)){
+            EasingFunction=Studio.Ease(new QuarticEase{EasingMode=EasingMode.EaseOut}),FillBehavior=FillBehavior.Stop};
         Timeline.SetDesiredFrameRate(motion,Displays.MotionRate);
         motion.Completed+=delegate{if(changing==view)EndTransition();};
         outline.BeginAnimation(RectangleGeometry.RectProperty,motion);
@@ -262,7 +262,7 @@ class Surface:Window {
         <Trigger Property='HasItems' Value='True'><Setter TargetName='more' Property='Visibility' Value='Visible'/></Trigger>
         <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='t' Property='Background' Value='#427CB3D6'/></Trigger>
       </ControlTemplate.Triggers></ControlTemplate>"));
-    internal static Brush PopupBrush {get{return B(C.Theme==4?"#FDF5F8FF":C.Theme==3?"#FF000000":"#FD"+(C.Theme==10?C.Custom:Tints[C.Theme]).Substring(1));}}
+    internal static Brush PopupBrush {get{return B(Studio.Theme==4?"#FDF5F8FF":Studio.Theme==3?"#FF000000":"#FD"+(Studio.Theme==10?Studio.Color:Tints[Studio.Theme]).Substring(1));}}
     static void StyleItem(MenuItem i,ContextMenu menu){
         i.Foreground=ink;i.Background=menu.Background;i.BorderBrush=menu.BorderBrush;i.Template=popupItem.Value;
         foreach(var sub in i.Items)if(sub is MenuItem)StyleItem((MenuItem)sub,menu);

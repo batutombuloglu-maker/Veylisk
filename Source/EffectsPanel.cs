@@ -13,7 +13,7 @@ partial class Island {
         var chip=Btn(text,name,click,width,32,true);
         chip.IsEnabled=enabled;
         if(selected){
-            chip.Background=B(C.Theme==4?"#4634AD9D":"#544BC3AF");text.Foreground=accent;
+            chip.Background=B(Studio.Theme==4?"#4634AD9D":"#544BC3AF");text.Foreground=accent;
         }
         System.Windows.Automation.AutomationProperties.SetName(chip,name+(selected?L(" seçili"," selected"):""));
         return chip;

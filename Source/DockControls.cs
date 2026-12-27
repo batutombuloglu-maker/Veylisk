@@ -232,7 +232,7 @@ sealed class DockControl:Surface {
     internal void SetSound(int value,bool muted){
         if(Kind!=0||closed)return;
         icon.Text=Dock.VolumeGlyph(value,muted);
-        icon.Foreground=muted?B(C.Theme==4?"#A32446":"#FF9CAB"):accent;
+        icon.Foreground=muted?B(Studio.Theme==4?"#A32446":"#FF9CAB"):accent;
         number.Text=value<0?"—":value+"%";
         slider.IsEnabled=mute.IsEnabled=value>=0;
         if(!slider.IsMouseCaptureWithin){

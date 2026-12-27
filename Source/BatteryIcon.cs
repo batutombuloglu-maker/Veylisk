@@ -3,14 +3,14 @@ using System.Windows;
 using System.Windows.Media;
 namespace Liquid {
 sealed class BatteryIcon:FrameworkElement {
-    public static Brush Gold {get{return Surface.B(Core.C.Theme==4?"#885400":"#FFE19A");}}
+    public static Brush Gold {get{return Surface.B(Studio.Theme==4?"#885400":"#FFE19A");}}
     int percent;bool charging,plugged,saver;
     public BatteryIcon(){Width=26;Height=17;HorizontalAlignment=HorizontalAlignment.Center;VerticalAlignment=VerticalAlignment.Center;}
     public void Read(int n,bool charge,bool mains,bool save){
         percent=Math.Max(0,Math.Min(100,n));charging=charge;plugged=mains;saver=save;InvalidateVisual();
     }
     protected override void OnRender(DrawingContext dc){
-        bool light=Core.C.Theme==4;
+        bool light=Studio.Theme==4;
         Brush color=saver?Gold:charging?Surface.B(light?"#067452":"#7BF1BE"):Surface.B(light?"#192138":"#EFF4FF");
         var pen=new Pen(color,1.35);
         dc.DrawRoundedRectangle(null,pen,new Rect(1,2.5,21,12),3,3);

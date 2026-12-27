@@ -31,7 +31,7 @@ static class Forecast {
         // The legacy Framework host otherwise requests older TLS defaults.
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var req=(HttpWebRequest)WebRequest.Create(url);req.Timeout=9500;req.ReadWriteTimeout=9500;
-        req.AllowAutoRedirect=false;req.UserAgent="Veylisk/0.19";req.AutomaticDecompression=DecompressionMethods.GZip;
+        req.AllowAutoRedirect=false;req.UserAgent="Veylisk/0.21";req.AutomaticDecompression=DecompressionMethods.GZip;
         using(var resp=(HttpWebResponse)req.GetResponse())
         using(var reader=new StreamReader(resp.GetResponseStream(),Encoding.UTF8)){
             if(resp.StatusCode!=HttpStatusCode.OK)throw new InvalidDataException();
@@ -95,7 +95,7 @@ partial class Island {
     }
     static UIElement SkyIcon(int c,int size,bool day){
         bool snow=c>=71&&c<=77||c==85||c==86;
-        bool light=C.Theme==4;
+        bool light=Studio.Theme==4;
         var cloud=B(light?"#5488BC":"#D3EBFF");
         var sun=B(light?"#E18017":"#FFD074");
         var blue=B(light?"#1777B3":"#6ACEFF");

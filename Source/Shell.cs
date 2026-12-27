@@ -100,7 +100,16 @@ static partial class Shell {
         if(pid==0||pid==self&&!(fixture&&Core.Testing)||IsIconic(h)||!IsWindowVisible(h)||!GetWindowRect(h,out b))return false;
         var s=new StringBuilder(128);GetClassName(h,s,128);
         if(new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd","NotifyIconOverflowWindow","TopLevelWindowForOverflowXamlIsland"}.Contains(s.ToString()))return false;
-        return Covers(screen.Bounds,b,GetWindowLong(h,-16),IsZoomed(h));
+        if(!Covers(screen.Bounds,b,GetWindowLong(h,-16),IsZoomed(h)))return false;
+        // Frameless chat windows can fill the work area with no resize border.
+        if(s.ToString().StartsWith("Chrome_WidgetWin_",StringComparison.Ordinal)){
+            string id;string path=Exe(pid,out id);
+            if(IsChatShell(System.IO.Path.GetFileName(path)))return false;
+        }
+        return true;
+    }
+    internal static bool IsChatShell(string name){
+        return string.Equals(name,"ChatGPT.exe",StringComparison.OrdinalIgnoreCase)||string.Equals(name,"Codex.exe",StringComparison.OrdinalIgnoreCase);
     }
     internal static bool Covers(System.Drawing.Rectangle r,Box b,int style,bool zoomed){
         // Borderless games can be maximized. A normal maximized window can

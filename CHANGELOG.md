@@ -4,6 +4,12 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.21.0 · Tools hub and desktop access
+
+Bring both bars forward with Ctrl + Shift + F10. The hub groups screen tools, conversion, translation, Windows security status, phone options, gaming indicators and local reports. The dock can show badges and downloads. Appearance adds theme previews, wallpaper color and transition controls.
+
+[Read the setup notes and platform requirements](docs/releases/v0.21.0.md)
+
 ## 0.20.0 · Fullscreen dock and folding shortcuts
 
 Reveal the dock with a deliberate edge pause in fullscreen or tap the Windows key for Start. The dock loads icons in the background, retries late game icons and styles its window menus. The Apps row slides to the left and remembers its position.

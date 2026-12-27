@@ -124,7 +124,7 @@ class Launcher:Surface {
         var clear=Glyph("\uE711",L("Temizle","Clear"),delegate{search.Clear();search.Focus();},31,30);
         clear.Visibility=Visibility.Hidden;
         search.TextChanged+=delegate{clear.Visibility=search.Text.Length==0?Visibility.Hidden:Visibility.Visible;};
-        var glass=new Border{CornerRadius=new CornerRadius(15),Background=C.Theme==4?mist:B("#4B0A1425"),BorderBrush=B("#5695BDD1"),BorderThickness=new Thickness(1),
+        var glass=new Border{CornerRadius=new CornerRadius(15),Background=Studio.Theme==4?mist:B("#4B0A1425"),BorderBrush=B("#5695BDD1"),BorderThickness=new Thickness(1),
             Width=524,Height=45,Child=Row(Island.Space(17),symbol,Island.Space(13),input,Island.Space(33),clear)};
         glass.MouseLeftButtonDown+=delegate{search.Focus();};
         heading=T("",16,1,true);heading.Width=352;
@@ -192,7 +192,7 @@ class Launcher:Surface {
         card.VerticalAlignment=action<0?VerticalAlignment.Bottom:VerticalAlignment.Center;
         card.Margin=action<0?new Thickness(0,0,24,72):new Thickness(0);
         card.Padding=new Thickness(12);
-        var tint=ColorOf(C.Theme==10?C.Custom:Tints[C.Theme]);
+        var tint=ColorOf(Studio.Theme==10?C.Custom:Tints[Studio.Theme]);
         card.Background=new SolidColorBrush(Color.FromArgb(255,tint.R,tint.G,tint.B));
         card.BorderBrush=B("#6395B8D1");card.BorderThickness=new Thickness(1);
         if(action<0){
@@ -200,7 +200,7 @@ class Launcher:Surface {
             rows.Children.Add(Row(Island.Space(9),title,Glyph("\uE711",L("Kapat","Close"),HidePower,33,30)));
             foreach(int id in new[]{3,0,1,2}){
                 int n=id;var text=T(names[n],14,1,true);text.Width=152;
-                var glyph=G(glyphs[n],17);glyph.Foreground=n==2?B(C.Theme==4?"#AB3145":"#FF98A6"):accent;
+                var glyph=G(glyphs[n],17);glyph.Foreground=n==2?B(Studio.Theme==4?"#AB3145":"#FF98A6"):accent;
                 rows.Children.Add(Btn(Row(glyph,Island.Space(14),text),names[n],delegate{PowerPanel(n);},215,42));
             }
         }else{
@@ -402,7 +402,7 @@ class Launcher:Surface {
         foreach(var e in pins.Skip(page*PageSize).Take(PageSize)){
             var label=T(e.Name,e.Name.Length>=14?11:12);label.Width=83;label.TextAlignment=TextAlignment.Center;
             var b=Btn(Col(ImageFor(e,36),Island.Space(1,8),label),e.Name,delegate{Run(e);},84,84);
-            b.Margin=new Thickness(2,3,2,3);b.Background=B(C.Theme==4?"#0C072752":"#0AFFFFFF");
+            b.Margin=new Thickness(2,3,2,3);b.Background=B(Studio.Theme==4?"#0C072752":"#0AFFFFFF");
             Attach(b,e);tiles.Children.Add(b);
         }
         if(pins.Length==0){

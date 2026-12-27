@@ -47,7 +47,7 @@ partial class Island {
         if(uri==null){
             spotifyField.Focus();
             spotifyField.SelectAll();
-            if(query.Trim().Length>0)spotifyField.Foreground=B(C.Theme==4?"#A81827":"#FFA9A9");
+            if(query.Trim().Length>0)spotifyField.Foreground=B(Studio.Theme==4?"#A81827":"#FFA9A9");
             return;
         }
         spotifyField.Clear();Spotify.Launch(uri);
