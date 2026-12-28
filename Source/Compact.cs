@@ -115,10 +115,6 @@ partial class Island {
             if(caption.Text!=text)caption.Text=text;
         }
         FrameworkElement line=onSky?(FrameworkElement)skyButton:mediaLine;
-        if(Phone.Percent!=null&&!Deadline.HasValue&&(nowTicks/NineSeconds)%3==0){
-            if(slot.Children.Count==1&&slot.Children[0] is TextBlock){((TextBlock)slot.Children[0]).Text=Phone.Percent;return;}
-            line=T(Phone.Percent,13,1,true);
-        }
         if(slot.Children.Count!=0&&slot.Children[0]==line)return;
         bool switching=slot.Children.Count!=0;
         slot.Children.Clear();slot.Children.Add(line);

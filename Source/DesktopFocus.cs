@@ -18,7 +18,7 @@ static class DesktopFocus {
         settle.Tick+=delegate{
             settle.Stop();
             if(Core.Quitting)return;
-            Core.RefreshGame();EdgeAccess.Recheck();
+            Recovery.ForegroundChanged();Core.RefreshGame();EdgeAccess.Recheck();
             if(Core.Bar.IsVisible)Core.Bar.PollTasks();
         };
         subscription=SetWinEventHook(3,3,IntPtr.Zero,changed,0,0,0);

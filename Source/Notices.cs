@@ -59,7 +59,7 @@ static class AlertHub {
         if(kind!="reminder"&&History.Take(6).Any(e=>e.Kind==kind&&e.Title==line.Title&&e.Text==line.Text&&(line.When-e.When).TotalSeconds<4))return;
         History.Insert(0,line);
         if(History.Count>32)History.RemoveAt(32);
-        if(!Core.Testing&&!Quiet&&!Sessions.Quiet){
+        if(!Core.Testing&&!Quiet){
             if(pending.Count==4)pending.Dequeue();
             pending.Enqueue(line);
         }
@@ -82,7 +82,7 @@ static class AlertHub {
     }
     internal static void Session(bool hidden){
         locked=hidden;
-        if(hidden){Center.LockScreen();if(Core.Bar!=null)Core.Bar.CloseFlyout();Clear();if(Core.Top!=null)Core.Top.HidePrivatePages();}
+        if(hidden){if(Core.Bar!=null)Core.Bar.CloseFlyout();Clear();if(Core.Top!=null)Core.Top.HidePrivatePages();}
     }
     internal static int Threshold(int percent){
         return percent<0?101:percent<=5?5:percent<=10?10:percent<=20?20:101;
@@ -95,7 +95,6 @@ static class AlertHub {
             notified=level;
             Add("power",L("Pil seviyesi düşük","Low battery"),Stats.Power+L("  ·  Güç kaynağını bağlayabilirsin.","  ·  Connect a charger."));
         }
-        if(Sessions.Quiet){pending.Clear();return;}
         if(!Core.Top.CanAlert)return;
         while(pending.Count>0){
             var item=pending.Dequeue();

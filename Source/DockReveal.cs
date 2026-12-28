@@ -66,8 +66,7 @@ partial class Dock {
     internal async void PrepareFirstReveal(){
         try{
             if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null)return;
-            if(C.Pins.Any(AppCatalog.IsApp))await AppCatalog.Refresh();
-            else AppCatalog.Warm();
+            AppCatalog.Warm();
             if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null)return;
             int snapshot=scanVersion;
             var items=await System.Threading.Tasks.Task.Run(()=>Shell.Windows(null,false));

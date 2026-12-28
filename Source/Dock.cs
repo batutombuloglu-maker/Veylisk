@@ -91,14 +91,14 @@ partial class Dock:Surface {
             if(pendingPackages){pendingPackages=false;RefreshTasks(true);}
         }
     }
-    internal bool NeedsPackageRefresh {get{return track!=null&&!C.NoDock&&C.Pins.Any(AppCatalog.IsApp);}}
+    internal bool NeedsPackageRefresh {get{return track!=null&&!C.NoDock&&(C.Pins.Any(AppCatalog.IsApp)||slots.Values.Any(slot=>slot.Image==null));}}
     public void Scan(){Scan(false);}
     public void Scan(bool force){
         scanVersion++;ApplyTasks(Shell.Windows(),force);
     }
     void ApplyTasks(List<TaskItem> next,bool force){
         var fg=Shell.GetForegroundWindow();
-        string id=string.Join("|",next.OrderBy(x=>x.H.ToInt64()).Select(x=>x.H+":"+x.Pid+":"+x.Key));
+        string id=string.Join("|",next.OrderBy(x=>x.H.ToInt64()).Select(x=>x.H+":"+x.Pid+":"+x.Key+":"+x.AppId+":"+x.Path));
         bool rebuild=force||id!=signature||track==null;
         if(rebuild){
             tasks=next;signature=id;front=fg;Build();

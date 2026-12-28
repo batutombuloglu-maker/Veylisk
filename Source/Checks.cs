@@ -33,8 +33,8 @@ static partial class Checks {
         Displays.Activate(config,"B",2);
         Verify("Display B saved",config.Width==208&&config.Theme==9&&config.AutoHide&&config.HiddenSections.Contains(3));
         Displays.Connect(Core.C);
-        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.22.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
-        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.22.0\"}")==new Version("0.22.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
+        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.23.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
+        Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.23.0\"}")==new Version("0.23.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
         string temp=Path.Combine(Core.Dir,"update-checks");
         Directory.CreateDirectory(temp);
         string current=Path.Combine(temp,"current.txt"),prior=Path.Combine(temp,"old.txt"),copy=Path.Combine(temp,"saved.txt");
@@ -45,9 +45,9 @@ static partial class Checks {
         Verify("Rollback rejects unexpected file",blocked&&File.ReadAllText(current)=="new");
         Rollback.Replace(current,prior,expected,backup,copy);
         Verify("Rollback swap",File.ReadAllText(current)=="old"&&File.ReadAllText(copy)=="new");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.22.0-win-x64.zip"),"package name test");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.22.0-beta-win-x64.zip"),"ignore");
-        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.22.0"));
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.23.0-win-x64.zip"),"package name test");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.23.0-beta-win-x64.zip"),"ignore");
+        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.23.0"));
         string site;
         var items=new[]{
             new TaskItem{H=(IntPtr)10,Title="Deneme 2026 - YouTube – Google Chrome",Path="chrome.exe"},
@@ -66,7 +66,7 @@ static partial class Checks {
         Verify("A Spotify title is not a browser tab",!Shell.ExcludedTrack(new TaskItem[0],"Spotify.exe","Instagram"));
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.21.1");
+        Log("Veylisk 0.22.0");
         PerformanceReleaseChecks();
         await DesktopChecks();await ModuleChecks();
         Verify("Spatial picker labels",Spatial.Identify("Kapalı")=="off"&&Spatial.Identify("Off")=="off"&&Spatial.Identify("Windows Sonic for Headphones")=="sonic"&&Spatial.Identify("Kulaklıklar için Windows Sonic")=="sonic"&&Spatial.Identify("Dolby Atmos for Speakers")=="atmos"&&Spatial.Identify("Speakers")==null);
@@ -310,6 +310,12 @@ static partial class Checks {
             report.AppendLine("Hide request from process start ms="+Recovery.HiddenMs);
             report.AppendLine("First UI startup ms="+Core.FirstUiMs);
             report.AppendLine("WinKey installed="+StartKey.Installed);
+            report.AppendLine("First dock icons="+d.IconCount+"/"+d.SlotCount);
+            if(Recovery.Active&&Core.C.Replace&&!Core.C.NoDock){
+                Recovery.ShellChanged();
+                await Task.Delay(180);
+                report.AppendLine("Shell reconnect hidden="+!Recovery.Visible+" guarded="+Recovery.Active);
+            }
             report.AppendLine("AutoHide="+c.AutoHide+" Guard="+Recovery.Active+" NativeVisible="+Recovery.Visible+" ScreenHeight="+b.Height);
             var fg=Shell.GetForegroundWindow();
             bool actualChat=false;
@@ -338,7 +344,7 @@ static partial class Checks {
             while(!d.Raised&&edgeWatch.ElapsedMilliseconds<400)await Task.Delay(4);
             report.AppendLine("Dock request to reveal ms="+edgeWatch.ElapsedMilliseconds);
             await Task.Delay(480);sample("Edge");
-            d.TestPoint=new System.Drawing.Point(edge.X,edge.Y-40);await Task.Delay(760);sample("OverDock");
+            d.TestPoint=new System.Drawing.Point(edge.X,edge.Y-40);await Task.Delay(760);sample("OverDock");report.AppendLine("Active dock icons="+d.IconCount+"/"+d.SlotCount);
             d.TestPoint=middle;await Task.Delay(180);sample("Grace");await Task.Delay(600);sample("Left");
             edgeWatch.Restart();d.TestPoint=edge;
             while(!d.Raised&&edgeWatch.ElapsedMilliseconds<900)await Task.Delay(4);

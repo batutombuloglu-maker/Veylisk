@@ -74,7 +74,6 @@ partial class Island {
             if(AppHidden(i)||i==Vault&&(p.Remember!=C.VaultRemember||p.Home!=(europe?Europe:ChatUrls[Vault])))ReleasePanel(i);
         }
     }
-    internal void RestPanels(){foreach(var item in panels)if(item!=null&&item!=chat)item.Rest();}
     void ParkChat(){
         var old=chat;chat=null;chatIndex=-1;
         if(old!=null)old.Park();
@@ -197,7 +196,6 @@ sealed class ChatWindow:Surface {
             }catch(Exception e){if(!closed)Core.Error(e);}
         });
     }
-    internal void Rest(){if(parked)Suspend(sleepGeneration);}
     async void Suspend(int ticket){
         if(closed||!parked||ticket!=sleepGeneration||controller==null||!Ready)return;
         try{

@@ -52,8 +52,8 @@ partial class Island {
         var time=next.LocalTime.ToString("HH:mm",Core.Culture);
         next.Due=0;Core.Save();
         AlertHub.Add("reminder",L("Hatırlatma","Reminder")+"  ·  "+time,next.Text,true);
-        if(!Core.Testing&&!AlertHub.Quiet&&!Sessions.Quiet)System.Media.SystemSounds.Asterisk.Play();
-        if(Expanded&&!AlertHub.Quiet&&!Sessions.Quiet&&Page!=4&&reminderEditor==null){
+        if(!Core.Testing&&!AlertHub.Quiet)System.Media.SystemSounds.Asterisk.Play();
+        if(Expanded&&!AlertHub.Quiet&&Page!=4&&reminderEditor==null){
             double w=Math.Min(375,Width-34);
             var label=T(C.PrivateAlerts?L("Hatırlatma","Reminder")+"  ·  "+time:next.Text,14,1,true);label.MaxWidth=w-30;
             var toast=Tile(label,w,43,18);

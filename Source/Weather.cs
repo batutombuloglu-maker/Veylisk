@@ -31,7 +31,7 @@ static class Forecast {
         // The legacy Framework host otherwise requests older TLS defaults.
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var req=(HttpWebRequest)WebRequest.Create(url);req.Timeout=9500;req.ReadWriteTimeout=9500;
-        req.AllowAutoRedirect=false;req.UserAgent="Veylisk/0.21";req.AutomaticDecompression=DecompressionMethods.GZip;
+        req.AllowAutoRedirect=false;req.UserAgent="Veylisk/0.22";req.AutomaticDecompression=DecompressionMethods.GZip;
         using(var resp=(HttpWebResponse)req.GetResponse())
         using(var reader=new StreamReader(resp.GetResponseStream(),Encoding.UTF8)){
             if(resp.StatusCode!=HttpStatusCode.OK)throw new InvalidDataException();

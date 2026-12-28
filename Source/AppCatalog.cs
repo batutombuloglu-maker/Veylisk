@@ -15,6 +15,7 @@ static class AppCatalog {
     static readonly StringComparer Ignore=StringComparer.OrdinalIgnoreCase;
     static Task<CatalogItem[]> pending;
     static DateTime updated;
+    static int shellRetries;
     public static CatalogItem[] Items=new CatalogItem[0];
     public static int Registered;
     internal static bool Photos;
@@ -46,7 +47,12 @@ static class AppCatalog {
     public static string WindowKey(string path,string id){
         var pins=Core.C.Pins;
         if(!string.IsNullOrEmpty(path)&&pins.Contains(path,Ignore))return path;
-        if(!string.IsNullOrEmpty(id)&&Find(Prefix+id)!=null)return Prefix+id;
+        if(!string.IsNullOrEmpty(id)){
+            var identity=Prefix+id;
+            var matchingPin=pins.FirstOrDefault(p=>Ignore.Equals(p,identity));
+            if(matchingPin!=null)return matchingPin;
+            if(Find(identity)!=null)return identity;
+        }
         if(!string.IsNullOrEmpty(path)){
             var pin=Items.FirstOrDefault(i=>Ignore.Equals(i.Target,path)&&pins.Contains(i.Key,Ignore));
             if(pin!=null)return pin.Key;
@@ -170,6 +176,10 @@ static class AppCatalog {
         public int GetHashCode(CatalogItem item){return item.Key.GetHashCode();}
     }
     // Called from the dispatcher. Shell enumeration has its own STA and never blocks typing.
+    static async void RetryCatalog(int attempt){
+        await Task.Delay(attempt==1?1500:attempt==2?5000:15000);
+        if(!Core.Quitting&&attempt==shellRetries&&Registered==0)await Refresh(true);
+    }
     public static async Task Refresh(bool force=false){
         if(!force&&Registered>0&&DateTime.UtcNow-updated<TimeSpan.FromSeconds(25))return;
         if(pending==null){
@@ -185,6 +195,10 @@ static class AppCatalog {
         if(request!=pending)return;
         pending=null;
         int count=result.Count(i=>IsApp(i.Key));
+        if(count==0&&shellRetries<3&&!Core.Testing){
+            int attempt=++shellRetries;
+            RetryCatalog(attempt);
+        }else if(count>0)shellRetries=0;
         if(count==0&&Registered>0)return;
 
         bool changed=!Items.SequenceEqual(result,new CatalogComparer());
@@ -194,7 +208,7 @@ static class AppCatalog {
 
         if(changed){
             if(Core.Bar.IsVisible||Core.Testing||Core.Bar.NeedsPackageRefresh){
-                if(Core.C.Pins.Any(IsApp))Core.Bar.RefreshPackages();
+                if(Core.Bar.NeedsPackageRefresh||Core.C.Pins.Any(IsApp))Core.Bar.RefreshPackages();
                 else Core.Bar.PollTasks();
             }
             Core.Top.RefreshAppIcons();

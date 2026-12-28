@@ -4,6 +4,13 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.22.0 · Desktop reliability
+
+- Remove the Tools hub, its shortcut and its background monitors. Keep the system monitor and move unread counts and download progress to Taskbar settings.
+- Start taskbar recovery protection earlier and let the dock appear before app discovery finishes.
+- Recheck the selected display's Windows taskbar after Explorer recreates it, the session unlocks or the PC wakes. Handle the Windows key independently of rendering.
+- Look up packaged app logos and retry icons that arrive after a splash screen. Improve contrast for monochrome icons.
+
 ## 0.21.1 · Maximized desktop windows
 
 Keep the capsule and dock available when a frameless desktop app fills the screen. The fix covers maximized windows with standard minimize and maximize controls, including the observed Zen and ChatGPT window styles.

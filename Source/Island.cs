@@ -31,7 +31,7 @@ partial class Island:Surface {
     public Island():base("Island",false){
         ShowActivated=false;
         ContextMenuOpening+=delegate{
-            if(!Expanded)ContextMenu=Menu(Item(L("Araç merkezi","Tools hub"),delegate{Center.Open(0);}),Item(L("Ayarlar","Settings"),Core.OpenSettings),Item(L("Çıkış","Exit"),Core.Quit));
+            if(!Expanded)ContextMenu=Menu(Item(L("Ayarlar","Settings"),Core.OpenSettings),Item(L("Çıkış","Exit"),Core.Quit));
         };
         MouseEnter+=delegate{
             AppCatalog.Warm();
@@ -40,7 +40,7 @@ partial class Island:Surface {
             if(!Expanded&&banner==null&&!Core.Game)enter=Later(88,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game&&(quick==null||!quick.IsMouseOver)&&(skyButton==null||!skyButton.IsMouseOver))Open(Page>=8?0:Page,false);});
         };
         MouseLeave+=delegate{if(enter!=null)enter.Stop();Schedule();};
-        MouseLeftButtonUp+=delegate{if(!Expanded&&banner==null&&(!Core.Game||C.Game==2||Sessions.Strip))Open(Page>=8?0:Page,false);};
+        MouseLeftButtonUp+=delegate{if(!Expanded&&banner==null&&(!Core.Game||C.Game==2))Open(Page>=8?0:Page,false);};
         MouseWheel+=delegate(object o,MouseWheelEventArgs e){if(!Expanded)Sound.Wheel(e.Delta);};
         AllowDrop=true;
         DragEnter+=delegate(object o,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop)&&(!Expanded||Page!=3))Open(3,false);};
@@ -90,7 +90,7 @@ partial class Island:Surface {
             w=new double[]{Music.Video!=IntPtr.Zero?574:557,557,574,514,514,514,512,514,514,514,514,514,514,557,574}[Page];
             h=new double[]{236,348,496,314,quickPage==6||quickPage==7||quickPage==2?442:quickPage>=0?354:310,powerDetail?434:272,235,328,266,266,266,308,266,266,forecast!=null&&!choosing?496:432}[Page];
         }
-        else if(Core.Game||Sessions.Strip){w=Sessions.Strip?520:344;h=32;}
+        else if(Core.Game){w=344;h=32;}
         else if(banner!=null){w=418;h=70;}
         else if(message!=null){w=Math.Max(w,294);h=44;}
         else if(C.Mode==3)h=4;
@@ -143,7 +143,7 @@ partial class Island:Surface {
             compact=T("",13,1,true);caption=T("",12,.86);battery=T("",11,.85,true);
             caption.MaxWidth=Math.Max(40,C.Width-140);
             if(banner!=null)content=BannerContent();
-            else if(Core.Game||Sessions.Strip||message!=null)content=compact;
+            else if(Core.Game||message!=null)content=compact;
             else if(C.Mode==3)content=new Grid{Background=Brushes.Transparent};
             else{
                 var glyph=G("\uE713",14);
@@ -200,7 +200,6 @@ partial class Island:Surface {
                 }
                 (i>=8?services:tabs).Children.Add(tab);
             }
-            tabs.Children.Add(Glyph("\uE90F",L("Araç merkezi","Tools hub"),delegate{Collapse();Center.Open(0);},30,32));
             tabs.Children.Add(new Border{Background=mist,Height=18,Width=1,Margin=new Thickness(6,0,6,0)});
             tabs.Children.Add(Glyph("\uE71D",L("Başlat","Start"),delegate{Collapse();Core.Launch();},30,32));
             tabs.Children.Add(Glyph("\uE713",L("Ayarlar","Settings"),Core.OpenSettings,30,32));
@@ -327,10 +326,10 @@ partial class Island:Surface {
         bool background=Core.DesktopReady&&!Core.Testing&&(C.RainAlerts||C.CompactWeather&&!Expanded&&IsVisible&&!Core.Game&&C.Mode!=3);
         if((Expanded&&Page==14&&!choosing||background)&&!string.IsNullOrEmpty(C.WeatherLocation)&&!fetching&&DateTime.UtcNow>=retryAt&&NeedsWeather())FetchWeather();
         if(Expanded&&Page==0)SyncVideo();
-        if(Deadline.HasValue&&Deadline.Value<=DateTime.UtcNow){Deadline=null;if(!Sessions.Quiet){System.Media.SystemSounds.Asterisk.Play();Toast(L("Süre doldu","Time is up"));}else AlertHub.Add("focus",L("Süre doldu","Time is up"),"");}
+        if(Deadline.HasValue&&Deadline.Value<=DateTime.UtcNow){Deadline=null;System.Media.SystemSounds.Asterisk.Play();Toast(L("Süre doldu","Time is up"));}
         if(!Expanded){
             if(Core.Game&&!IsVisible)return;
-            compact.Text=Sessions.Strip?Sessions.Line:Core.Game?"CPU  "+Stats.Cpu+"      RAM  "+Stats.Ram+"      ↓ "+Stats.Down:message??Core.Clock;
+            compact.Text=Core.Game?"CPU  "+Stats.Cpu+"      RAM  "+Stats.Ram+"      ↓ "+Stats.Down:message??Core.Clock;
             UpdateCompact();
             battery.Text=C.NoBattery?"":(Stats.Charging?"ϟ ":"")+Stats.Power;
             battery.Foreground=Stats.Saver?BatteryIcon.Gold:Stats.Charging?accent:ink;return;

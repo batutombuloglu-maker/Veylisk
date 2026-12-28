@@ -57,6 +57,18 @@ static partial class Checks {
         }
         var empty=BitmapSource.Create(2,2,96,96,PixelFormats.Bgra32,null,new byte[16],8);
         Verify("Invisible logo rejected",!ShellImages.Visible(empty));
+        Verify("Guard short duplicate delayed",!Recovery.Due(22,10,18)&&Recovery.Due(28,10,18));
+        Verify("Guard tick count wrap",Recovery.Due(int.MinValue+20,int.MaxValue-1,18));
+        Verify("Package identities only",ShellImages.ValidIdentity("App_xyz!Main")&&!ShellImages.ValidIdentity(@"C:\bad")&&!ShellImages.ValidIdentity(@"\\remote\x")&&!ShellImages.ValidIdentity("../x"));
+        var bright=BitmapSource.Create(1,1,96,96,PixelFormats.Bgra32,null,new byte[]{248,248,248,255},4);
+        var dim=BitmapSource.Create(1,1,96,96,PixelFormats.Bgra32,null,new byte[]{9,9,9,255},4);
+        Verify("Dark and light icon backing",ShellImages.Contrast(bright)==1&&ShellImages.Contrast(dim)==-1);
+        var sparse=new byte[64*64*4];sparse[3]=255;
+        Verify("Nearly blank icon rejected",!ShellImages.Visible(BitmapSource.Create(64,64,96,96,PixelFormats.Bgra32,null,sparse,256)));
+        var stale=new TaskItem{H=IntPtr.Zero,Pid=-1,Path=""};
+        bool groupLive=false;
+        var grouped=await Task.Run(()=>ShellImages.DockImage("#fixture",new[]{stale,new TaskItem{H=IntPtr.Zero,Pid=-2,Path=Core.Binary}},out groupLive));
+        Verify("Late executable behind splash",grouped!=null&&grouped.IsFrozen&&!groupLive);
         bool live=false;
         var executable=await Task.Run(()=>ShellImages.DockImage(Core.Binary,new TaskItem[0],out live));
         Verify("EXE logo frozen",executable!=null&&executable.IsFrozen&&!live);
@@ -75,6 +87,11 @@ static partial class Checks {
         Log("Visible strip "+d.IconCount+"/"+d.SlotCount);
         if(DockOnly){
             var registered=AppCatalog.Items.Where(i=>AppCatalog.IsApp(i.Key)).ToArray();
+            var probeApp=registered.FirstOrDefault(a=>a.Key.Contains("!"));
+            if(probeApp!=null){
+                var fromPackage=await Task.Run(()=>ShellImages.ManifestLogo(ShellImages.Package(probeApp.Key)));
+                Log("Direct package icon fallback="+(fromPackage!=null&&fromPackage.IsFrozen));
+            }
             var scan=Stopwatch.StartNew();
             var resolved=await Task.Run(()=>{
                 int loaded=0;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -7,7 +8,7 @@ using System.Windows.Interop;
 using System.Runtime.InteropServices;
 
 namespace Liquid {
-static class ShellImages {
+static partial class ShellImages {
     [ComImport,Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface Factory {
         [PreserveSig]int GetImage(System.Drawing.Size size,uint flags,out IntPtr bitmap);
@@ -23,7 +24,7 @@ static class ShellImages {
         }
     }
     static void Remember(string name,ImageSource icon){
-        if(icon==null||!icon.IsFrozen)return;
+        if(icon==null||!icon.IsFrozen||icon is BitmapSource&&!Visible((BitmapSource)icon))return;
         lock(images){
             if(images.ContainsKey(name))return;
             images[name]=icon;recent.AddFirst(name);Trim(64);
@@ -87,6 +88,7 @@ static class ShellImages {
         if(icon==null&&name=="mspaint.exe")icon=Read(System.IO.Path.Combine(Environment.SystemDirectory,name));
         if(icon==null&&(Shell.Local(name)||app==null&&name.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)))icon=Read(name);
         if(icon==null&&Shell.Local(name))icon=Shell.Icon(name);
+        if(icon is BitmapSource&&!Visible((BitmapSource)icon))return null;
         Remember(name,icon);
         return icon;
     }
@@ -100,13 +102,14 @@ static class ShellImages {
     static readonly IntPtr generic=LoadIcon(IntPtr.Zero,(IntPtr)32512);
     // Reject transparent placeholders from the shell without caching them.
     internal static bool Visible(BitmapSource pic){
-        if(pic==null||pic.PixelWidth<1||pic.PixelHeight<1)return false;
+        if(pic==null||pic.PixelWidth<1||pic.PixelHeight<1||pic.PixelWidth>4096||pic.PixelHeight>4096)return false;
         if(pic.Format!=PixelFormats.Bgra32&&pic.Format!=PixelFormats.Pbgra32)return true;
         int stride=pic.PixelWidth*4;
+        int remaining=Math.Max(1,pic.PixelWidth*pic.PixelHeight/200);
         var row=new byte[stride];
         for(int y=0;y<pic.PixelHeight;y++){
             pic.CopyPixels(new Int32Rect(0,y,pic.PixelWidth,1),row,stride,0);
-            for(int x=3;x<stride;x+=4)if(row[x]>16)return true;
+            for(int x=3;x<stride;x+=4)if(row[x]>16&&--remaining==0)return true;
         }
         return false;
     }
@@ -131,12 +134,13 @@ static class ShellImages {
     internal static ImageSource WindowImage(TaskItem task){
         int pid;GetWindowThreadProcessId(task.H,out pid);
         if(pid==0||pid!=task.Pid)return null;
+        uint dpi=0;
+        try{dpi=GetDpiForWindow(task.H);}catch(EntryPointNotFoundException){}
         foreach(int kind in new[]{1,2,0}){
             IntPtr h;
-            if(SendMessageTimeout(task.H,0x7F,(IntPtr)kind,IntPtr.Zero,0x22,32,out h)==IntPtr.Zero)break;
+            if(SendMessageTimeout(task.H,0x7F,(IntPtr)kind,(IntPtr)dpi,0x22,32,out h)==IntPtr.Zero)break;
             var image=Copy(h);
             if(image!=null)return image;
-            if(kind==1&&(image=Copy(ClassIcon(task.H,-14)))!=null)return image;
         }
         return Copy(ClassIcon(task.H,-14))??Copy(ClassIcon(task.H,-34));
     }
@@ -154,33 +158,40 @@ static class ShellImages {
     internal static ImageSource DockImage(string key,TaskItem[] group,out bool live){
         live=false;
         var row=AppCatalog.Find(key);
-        // Restore canonical casing before looking up package logos.
-        if(AppCatalog.IsApp(key)&&row!=null&&key.Contains("!")){
-            var logo=Load(row.Key,true);
-            if(logo!=null)return logo;
+        bool packaged=AppCatalog.IsApp(key)&&key.Contains("!");
+        if(packaged){
+            var canonical=row!=null?row.Key:key;
+            var image=Cached(canonical)??PackageLogo(Package(canonical));
+            if(image!=null){Remember(canonical,image);return image;}
         }
         foreach(var item in group){
             var image=WindowImage(item);
             if(image!=null){live=true;return image;}
         }
         foreach(var item in group){
-            if(!string.IsNullOrEmpty(item.AppId)&&item.AppId.Contains("!")&&item.AppId.IndexOfAny(new[]{'\\','/',':','"'})<0){
-                var logo=Read(apps+item.AppId);
-                if(logo!=null)return logo;
+            var id=WindowIdentity(item);
+            foreach(var candidate in new[]{id,item.AppId}){
+                if(!ValidIdentity(candidate))continue;
+                var entry=AppCatalog.Find(AppCatalog.Prefix+candidate);
+                var image=entry!=null?Load(entry.Key,true):candidate.Contains("!")?PackageLogo(candidate):null;
+                if(image!=null)return image;
             }
         }
-        var app=Array.Find(AppCatalog.Items,i=>!string.IsNullOrEmpty(i.Target)&&string.Equals(i.Target,key,StringComparison.OrdinalIgnoreCase)&&AppCatalog.IsApp(i.Key));
-        if(app!=null){
-            var logo=Load(app.Key,true);
-            if(logo!=null)return logo;
-        }
-        if(key.StartsWith("#",StringComparison.Ordinal))return null;
-        if(row!=null&&AppCatalog.IsApp(key)&&!key.Contains("!")){
+        var cached=Cached(key);
+        if(cached!=null&&!key.StartsWith("#",StringComparison.Ordinal))return cached;
+        if(row!=null&&AppCatalog.IsApp(key)&&!packaged){
             var image=Load(row.Key,true);
             if(image!=null)return image;
         }
-        var file=group.Length==0?key:group[0].Path;
-        return Cached(key)??Embedded(file)??Load(key,true)??(row==null?null:Embedded(row.Target));
+        // Try every executable in a grouped button, including a late game window
+        // behind a loader whose executable is unavailable.
+        foreach(string file in group.Select(t=>t.Path).Concat(new[]{row==null?null:row.Target,key}).Distinct(StringComparer.OrdinalIgnoreCase)){
+            if(string.IsNullOrEmpty(file)||!Shell.Local(file))continue;
+            var image=Embedded(file)??Load(file,true);
+            if(image!=null){if(!key.StartsWith("#",StringComparison.Ordinal))Remember(key,image);return image;}
+        }
+        var app=Array.Find(AppCatalog.Items,i=>!string.IsNullOrEmpty(i.Target)&&string.Equals(i.Target,key,StringComparison.OrdinalIgnoreCase)&&AppCatalog.IsApp(i.Key));
+        return app==null?null:Load(app.Key,true);
     }
     static ImageSource Read(string name){
         IntPtr handle=IntPtr.Zero;

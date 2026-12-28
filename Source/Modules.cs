@@ -10,25 +10,14 @@ using System.Linq;
 
 namespace Liquid {
 public sealed class Modules {
-    public bool Wallpaper,AutoTheme,StartWatch,PhoneCalls,PhoneBattery,Badges,Progress,DailyReport,Translate;
-    public bool GameLight,GameStats,GameQuiet,GameSummary;
+    public bool Wallpaper,AutoTheme,Badges,Progress;
     public int Motion,Speed=100;
-    public string PhoneKey="";
     internal void Validate(){
-        Speed=Math.Max(50,Math.Min(180,Speed)); Motion=Math.Max(0,Math.Min(2,Motion));
-        if(PhoneKey==null||PhoneKey.Length!=64||!PhoneKey.All(Uri.IsHexDigit))PhoneKey="";
+        Speed=Math.Max(50,Math.Min(180,Speed));Motion=Math.Max(0,Math.Min(2,Motion));
     }
-    internal static void Tick(int n){
-        var options=Core.C.Extras;
-        Studio.Refresh(n);
-        bool strip=Sessions.Strip;
-        Sessions.Poll(options);
-        if(strip!=Sessions.Strip&&!Core.Top.Expanded)Core.Top.Rebuild(false);
-        Daily.Sample(options.DailyReport);
-        if(AlertHub.Locked)return;
-        Protection.Watch(options.StartWatch);
-        Phone.Poll(options);
-        Transfers.Poll(options.Progress);
+    internal static void Tick(){
+        Studio.Refresh();
+        if(!AlertHub.Locked)Transfers.Poll(Core.C.Extras.Progress);
     }
 }
 static class Studio {
@@ -67,7 +56,7 @@ static class Studio {
             }
         }catch{return null;}
     }
-    internal static async void Refresh(int tick){
+    internal static async void Refresh(){
         if(busy)return;
         bool day=IsDay(DateTime.Now.Hour),change=C.Extras.AutoTheme&&day!=wasDay;
         wasDay=day;
@@ -106,24 +95,6 @@ partial class Preferences {
         Switch(L("07.00 – 19.00 arası açık tema","Light theme from 07:00 to 19:00"),x.AutoTheme,v=>x.AutoTheme=v);
         Choice(L("Geçiş","Transition"),new[]{L("Klasik","Classic"),L("Yumuşak","Smooth"),L("Doğrusal","Linear")},x.Motion,v=>x.Motion=v);
         Range(L("Animasyon hızı %","Motion speed %"),50,180,x.Speed,v=>x.Speed=v);
-    }
-    void ModulesPage(){
-        var x=C.Extras;
-        ActionRow(L("Araç merkezini aç","Open tools hub"),delegate{Center.Open(0);});
-        Info(L("İki çubuğu çağırmak için Ctrl + Shift + F10. Tüm izleyiciler başlangıçta kapalıdır.","Press Ctrl + Shift + F10 to bring both bars forward. Background features are off by default."));
-        Switch(L("Görev çubuğunda okunmamış sayısı","Unread badges on dock icons"),x.Badges,v=>x.Badges=v);
-        Switch(L("Görev çubuğunda indirme durumu","Download progress on the dock"),x.Progress,v=>x.Progress=v);
-        if(x.Progress)Info(L("Web panellerinde yüzde, İndirilenler uyarıları açıksa diğer tarayıcılarda dosya boyutu.","Web panels show percentages. Enable Downloads alerts for browser file sizes."));
-        Switch(L("Seçimi çevir · Ctrl + Shift + Y","Translate selection · Ctrl + Shift + Y"),x.Translate,v=>x.Translate=v);
-        Switch(L("Oyunda Veylisk belleğini azalt","Reduce Veylisk memory in games"),x.GameLight,v=>x.GameLight=v);
-        Switch(L("Oyun göstergeleri","Game indicators"),x.GameStats,v=>x.GameStats=v);
-        Switch(L("Oyunda Veylisk bildirimlerini sustur","Mute Veylisk alerts in games"),x.GameQuiet,v=>x.GameQuiet=v);
-        Switch(L("Oyun kapanınca özet göster","Summary on game exit"),x.GameSummary,v=>x.GameSummary=v);
-        Switch(L("Yeni başlangıç uygulaması uyarısı","New startup app alerts"),x.StartWatch,v=>x.StartWatch=v);
-        Switch(L("Telefon pilini göster","Show phone battery"),x.PhoneBattery,v=>x.PhoneBattery=v);
-        if(x.PhoneBattery)ActionRow(L("Eşleştirilmiş telefon seç","Choose paired phone"),delegate{Center.Open(3);});
-        Switch(L("Telefon Bağlantısı arama uyarıları","Phone Link call alerts"),x.PhoneCalls,v=>x.PhoneCalls=v);
-        Switch(L("Günlük rapor · 7 gün yerel saklama","Daily report · 7 days on device"),x.DailyReport,v=>x.DailyReport=v);
     }
 }
 }

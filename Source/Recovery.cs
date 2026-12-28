@@ -43,11 +43,32 @@ static class Recovery {
         };
         retry.Start();
     }
+    static readonly object primeGate=new object();
+    static bool priming;
+    static void CancelPrime(){lock(primeGate)priming=false;}
+    // Only start after reading the selected display and the user's replace setting.
+    // The worker stops at handoff. WinEvent subscriptions always belong to the UI loop.
     public static void Prime(){
         if(Core.Testing||!Core.C.Replace||Core.C.NoDock||Active){EndWarm();return;}
-        // Never stall the first WPF frame on a cold helper. Sync completes
-        // the handshake when ready, before hiding any Explorer window.
-        try{if(Visible&&prepared!=null&&prepared.WaitOne(0))Start();}catch(Exception e){Core.Error(e);Restore();}
+        string screen=Core.Monitor.DeviceName;
+        lock(primeGate)priming=true;
+        ThreadPool.QueueUserWorkItem(delegate{
+            try{
+                for(int n=0;n<90;n++){
+                    lock(primeGate){
+                        if(!priming||Core.Quitting||prepared==null)return;
+                        if(prepared.WaitOne(0)){
+                            var h=Tray(screen);
+                            if(h!=IntPtr.Zero&&IsWindowVisible(h)){
+                                if(!Active)Commit(screen,h);
+                                return;
+                            }
+                        }
+                    }
+                    Thread.Sleep(16);
+                }
+            }catch(Exception ex){Core.Error(ex);}
+        });
     }
     static IntPtr observed,subscription;
     delegate void WindowEvent(IntPtr hook,uint evt,IntPtr h,int obj,int child,uint tid,uint stamp);
@@ -55,19 +76,60 @@ static class Recovery {
     [DllImport("user32")]static extern bool UnhookWinEvent(IntPtr hook);
     static readonly WindowEvent handler=OnShow;
     public static int Reappearances;
-    static void OnShow(IntPtr hook,uint evt,IntPtr h,int obj,int child,uint tid,uint stamp){
-        if(h!=observed||obj!=0||child!=0||target==null||hook!=subscription||!IsWindowVisible(h))return;
-        if(!Active||!OwnShellWindow(h)||helper==null||helper.HasExited)return;
-        if(unchecked(Environment.TickCount-lastAttempt)<35)return;
-        Reappearances++;lastAttempt=Environment.TickCount;ShowWindowAsync(h,0);
+    static bool ValidGuard {get{
+        try{return target!=null&&helper!=null&&!helper.HasExited&&Active;}catch{return false;}
+    }}
+    static bool checking;
+    static System.Windows.Threading.DispatcherTimer settle;
+    static int remaining;
+    internal static bool Due(int now,int earlier,int delay){return unchecked((uint)(now-earlier))>=(uint)delay;}
+    static void HideAgain(IntPtr h){
+        if(checking||h==IntPtr.Zero||h!=observed||!IsWindowVisible(h))return;
+        checking=true;
+        try{
+            if(!ValidGuard||!OwnShellWindow(h)||Tray(target)!=h)return;
+            int now=Environment.TickCount;
+            if(Due(now,lastAttempt,18)&&ShowWindowAsync(h,0)){lastAttempt=now;Reappearances++;}
+        }finally{checking=false;}
     }
+    static void OnShow(IntPtr hook,uint evt,IntPtr h,int obj,int child,uint tid,uint stamp){
+        if(h!=observed||obj!=0||child!=0||target==null||hook!=subscription||Core.Quitting)return;
+        HideAgain(h);
+        // A second show can land inside the debounce interval. Check it again
+        // even if Explorer sends no more notifications.
+        Settle();
+    }
+    static void Settle(){
+        if(target==null||Core.Quitting)return;
+        if(settle==null){
+            settle=new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input){Interval=TimeSpan.FromMilliseconds(32)};
+            settle.Tick+=delegate{
+                if(target==null||Core.Quitting||remaining--<=0){settle.Stop();return;}
+                Maintain();
+            };
+        }
+        remaining=12;
+        if(!settle.IsEnabled)settle.Start();
+    }
+    static uint observedPid;
     static void Observe(IntPtr h){
-        if(observed==h)return;
+        int pid=0;
+        uint thread=h==IntPtr.Zero?0:GetWindowThreadProcessId(h,out pid);
+        if(observed==h&&observedPid==(uint)pid&&(subscription!=IntPtr.Zero||h==IntPtr.Zero))return;
         if(subscription!=IntPtr.Zero)UnhookWinEvent(subscription);
-        observed=h;subscription=IntPtr.Zero;
-        if(h==IntPtr.Zero)return;
-        int pid;uint thread=GetWindowThreadProcessId(h,out pid);
+        observed=h;observedPid=(uint)pid;subscription=IntPtr.Zero;
         if(pid!=0&&thread!=0)subscription=SetWinEventHook(0x8002,0x8002,IntPtr.Zero,handler,(uint)pid,thread,0);
+    }
+    public static void ShellChanged(){
+        if(Core.Testing||Core.Quitting)return;
+        Observe(IntPtr.Zero);
+        lastAttempt=unchecked(Environment.TickCount-1000);
+        Sync();Maintain();Settle();
+    }
+    internal static void ForegroundChanged(){
+        if(target!=null&&!Core.Quitting&&!Core.Testing){
+            if(observed==IntPtr.Zero||IsWindowVisible(observed)){Maintain();Settle();}
+        }
     }
     static EventWaitHandle reset;
     public static void Listen(){reset=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\LiquidIsland.Restore6");}
@@ -91,17 +153,16 @@ static class Recovery {
     public static void Maintain(){
         if(reset!=null&&reset.WaitOne(0)){Disable();return;}
         if(target==null)return;
-        if(!Active||helper==null||helper.HasExited){
+        if(!ValidGuard){
             target=null;WorkArea.Release();Restore();Core.C.Replace=false;Core.Bar.Position(false);return;
         }
         var h=Tray(target);
         bool changed=observed!=h;Observe(h);
-        if(changed&&h!=IntPtr.Zero){lastAttempt=unchecked(Environment.TickCount-1000);WorkArea.Sync();Core.Bar.RefreshMonitor();Core.Bar.Position(false);}
-        if(h!=IntPtr.Zero&&IsWindowVisible(h)&&unchecked(Environment.TickCount-lastAttempt)>850){
-            ShowWindowAsync(h,0);lastAttempt=Environment.TickCount;
-        }
+        if(changed&&h!=IntPtr.Zero){lastAttempt=unchecked(Environment.TickCount-1000);HideAgain(h);Settle();WorkArea.Sync();Core.Bar.RefreshMonitor();Core.Bar.Position(false);}
+        HideAgain(h);
     }
     public static void Sync(){
+        CancelPrime();
         if(Core.Testing||Core.Quitting)return;
         if(!Core.C.Replace||Core.C.NoDock||target!=Core.Monitor.DeviceName){
             WorkArea.Release();Restore();
@@ -116,13 +177,10 @@ static class Recovery {
         if(!Active&&!Start()){
             Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;
         }
+        if(target!=null){
+            Observe(Tray(target));HideAgain(observed);Settle();
+        }
         WorkArea.Sync();Core.Bar.Position(false);
-        // Explorer may show its own bar once after the work area changes.
-        var settle=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(125)};
-        int n=0;settle.Tick+=delegate{
-            if(++n>=6||target==null){settle.Stop();return;}
-            if(Visible)OnShow(subscription,0x8002,observed,0,0,0,0);
-        };settle.Start();
     }
     public static void Disable(){
         StopRetry();EndWarm();Core.C.Replace=false;WorkArea.Release();Restore();Core.Save();
@@ -152,18 +210,27 @@ static class Recovery {
         var h=Tray(screen);if(h==IntPtr.Zero||!IsWindowVisible(h))return false;
         Warm();
         if(prepared==null)return false;
+        if(!prepared.WaitOne(Core.Bar==null?4000:0))return false;
+        bool success=Commit(screen,h);
+        if(success)Observe(h);
+        return success;
+    }
+    static bool Commit(string screen,IntPtr h){
         try{
-            File.WriteAllText(marker,token+" visible "+screen);
-            if(!prepared.WaitOne(4000)||helper==null||helper.HasExited)throw new Exception("Recovery unavailable");
+            if(helper==null||helper.HasExited||!prepared.WaitOne(0)||!OwnShellWindow(h)||Tray(screen)!=h)return false;
+            var staged=marker+"."+token;
+            File.WriteAllText(staged,token+" visible "+screen);
+            File.Move(staged,marker);
             if(!ShowWindowAsync(h,0))throw new Exception("Shell unavailable");
+            target=screen;lastAttempt=unchecked(Environment.TickCount-100);
             using(var me=Process.GetCurrentProcess())HiddenMs=(long)(DateTime.UtcNow-me.StartTime.ToUniversalTime()).TotalMilliseconds;
-            target=screen;lastAttempt=Environment.TickCount-100;Observe(h);
             return true;
         }catch(Exception e){Core.Error(e);Restore(token);return false;}
         finally{EndWarm();}
     }
     public static void Restore(string tag=null){
         try{
+            CancelPrime();if(settle!=null)settle.Stop();
             target=null;Observe(IntPtr.Zero);
             if(!Active)return;
             var p=File.ReadAllText(marker).Split(' ');
@@ -187,11 +254,12 @@ static class Recovery {
         }catch(Exception e){Core.Error(e);}
     }
     public static void Watch(string[] a){
+        bool watching=false;
         try{
             using(var parent=Process.GetProcessById(int.Parse(a[1])))
             using(var ready=EventWaitHandle.OpenExisting(@"Local\LiquidReady"+a[2])){
                 if(!string.Equals(parent.MainModule.FileName,Core.Binary,StringComparison.OrdinalIgnoreCase))return;
-                ready.Set();
+                watching=true;ready.Set();
                 ready.Dispose();
                 // Until Explorer exists the parent owns the readiness handle.
                 // Keep one standby helper, then watch only our own recovery marker.
@@ -207,7 +275,7 @@ static class Recovery {
                 }
             }
         }catch{}
-        finally{if(a.Length==3)Restore(a[2]);}
+        finally{if(watching)Restore(a[2]);}
     }
 }
 }

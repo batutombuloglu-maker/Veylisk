@@ -20,13 +20,13 @@ partial class Preferences:Surface {
     internal void DisplayChanged(){Paint();Select(section);}
     public void Select(int page){
         section=page;Body.Children.Clear();
-        var pageNames=new[]{L("Görünüm","Appearance"),L("Kapsül","Capsule"),L("Görev çubuğu","Taskbar"),L("Ses ve medya","Audio & media"),L("Widget’lar","Widgets"),L("Sistem","System"),L("Gizlilik","Privacy"),L("Üst çubuk","Top bar"),L("Güncellemeler","Updates"),L("Araçlar","Tools")};
-        string[] glyphs={"\uE790","\uE91B","\uE737","\uE8D6","\uECA5","\uE770","\uE72E","\uECAA","\uE895","\uE90F"};
+        var pageNames=new[]{L("Görünüm","Appearance"),L("Kapsül","Capsule"),L("Görev çubuğu","Taskbar"),L("Ses ve medya","Audio & media"),L("Widget’lar","Widgets"),L("Sistem","System"),L("Gizlilik","Privacy"),L("Üst çubuk","Top bar"),L("Güncellemeler","Updates")};
+        string[] glyphs={"\uE790","\uE91B","\uE737","\uE8D6","\uECA5","\uE770","\uE72E","\uECAA","\uE895"};
         var nav=Col();nav.VerticalAlignment=VerticalAlignment.Top;
         for(int i=0;i<pageNames.Length;i++){
             int k=i;var name=T(pageNames[k],14,i==section?1:.8,true);name.Width=121;
             var icon=G(glyphs[i],16);if(i==section)icon.Foreground=accent;
-            var b=Btn(Row(icon,Island.Space(12),name),pageNames[k],delegate{Select(k);},179,31,i==section);
+            var b=Btn(Row(icon,Island.Space(12),name),pageNames[k],delegate{Select(k);},179,35,i==section);
             b.Margin=new Thickness(0,2,0,2);nav.Children.Add(b);
         }
         var rail=Col(nav,Island.Space(1,17),Btn(L("Uygulamadan çık","Exit Veylisk"),"Ctrl + Shift + F11",delegate{Core.Quit();},179,38,true));
@@ -40,7 +40,6 @@ partial class Preferences:Surface {
         var scroller=Scroll(list);current=scroller;scroller.Height=412;scroller.Width=493;
         var layout=Col(head,Island.Space(1,20),Row(rail,Island.Space(22),scroller));
         Body.Children.Add(new Viewbox{Child=layout,StretchDirection=StretchDirection.DownOnly,Margin=new Thickness(19)});
-        if(page==9)ModulesPage();
         if(page==8)UpdatePage();
         if(page==7){
             Info(L("Bir simgeyi kaldırdığında o uygulamanın paneli de kapanır.","Removing an icon also closes its panel."));
@@ -95,6 +94,9 @@ partial class Preferences:Surface {
             Switch("Notch",C.Edge,x=>C.Edge=x);
             Range(L("Boşluk","Gap"),0,60,C.BarGap,x=>C.BarGap=x);
             Range(L("Simge büyütme %","Icon zoom %"),0,40,C.Zoom,x=>C.Zoom=x);
+            Switch(L("Görev çubuğunda okunmamış sayısı","Unread badges on dock icons"),C.Extras.Badges,v=>C.Extras.Badges=v);
+            Switch(L("Görev çubuğunda indirme durumu","Download progress on the dock"),C.Extras.Progress,v=>C.Extras.Progress=v);
+            if(C.Extras.Progress)Info(L("Web panellerinde yüzde, İndirilenler uyarıları açıksa diğer tarayıcılarda dosya boyutu.","Web panels show percentages. Enable Downloads alerts for browser file sizes."));
             Switch(L("Canlı önizlemeler","Live previews"),!C.NoPreview,x=>C.NoPreview=!x);
             Switch(L("Windows Başlat menüsü","Native Start"),C.Native,x=>{C.Native=x;if(x)C.WinKey=false;});
             Info(L("Bölüm sırası ve görünürlük","Section order and visibility"));
@@ -163,7 +165,7 @@ partial class Preferences:Surface {
             }
             ActionRow(L("Ayarları dışa aktar","Export settings"),delegate{
                 var d=new SaveFileDialog{Filter="JSON|*.json",FileName="Veylisk.json"};
-                if(d.ShowDialog()==true){Core.Save();var export=Core.Read(Core.Settings);export.Extras.PhoneKey="";
+                if(d.ShowDialog()==true){Core.Save();var export=Core.Read(Core.Settings);
                     File.WriteAllText(d.FileName,new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(export));}
             });
             ActionRow(L("Ayarları içe aktar","Import settings"),delegate{
@@ -177,7 +179,7 @@ partial class Preferences:Surface {
             Switch(L("İndirilenler klasörü uyarıları","Downloads folder alerts"),C.WatchDownloads,x=>C.WatchDownloads=x);
             if(C.RainAlerts||!string.IsNullOrEmpty(C.WeatherLocation))Switch(L("Yağmur uyarıları · 15 dakikada bir","Rain alerts · every 15 min"),C.RainAlerts,x=>C.RainAlerts=x);
             Info(L("Gizlilik açıkken mesajlar, dosya adları ve konum gizlenir. Geçmiş ekran kilidinde temizlenir. İndirilenler seçeneği, tarayıcının geçici dosyayı yeniden adlandırmasını izler.","Privacy hides messages, file names and location. History clears on lock. Downloads watches completed browser file renames."));
-            Info("Veylisk    0.21.1   /   Windows x64");
+            Info("Veylisk    0.22.0   /   Windows x64");
             Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
             Info(L("Pano yalnızca panel açıldığında okunur. Metinler ve görseller diske kopyalanmaz. Pil grafiği için son 24 saatin ölçümleri yerel olarak saklanır.","Clipboard access is limited to the open panel. No text or images are saved to disk. Power samples stay local for 24 hours."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Shift + F11    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Shift + F11    Restore and exit"));

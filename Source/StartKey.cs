@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
@@ -26,20 +27,58 @@ internal static class StartKey {
     }
     [DllImport("user32.dll")]static extern uint SendInput(uint count,Input[] input,int size);
     static bool Down(int key){return (GetAsyncKeyState(key)&0x8000)!=0;}
+    // Low-level keyboard callbacks must be serviced even while the UI thread is
+    // measuring Start, preparing graphics or waiting for Windows shell services.
+    static Dispatcher input,ui;
+    static bool starting;
+    static volatile bool enabled;
+    static readonly object state=new object();
     public static void Sync(){
         if(Core.Testing||Core.C.Native||!Core.C.WinKey||Core.Quitting){Stop();return;}
-        if(handle==IntPtr.Zero){
-            handle=SetWindowsHookEx(13,handler,GetModuleHandle(null),0);
-            if(handle==IntPtr.Zero)Core.Toast(Core.L("Win tuşu Windows’ta kaldı","Windows handles the Win key"));
+        ui=Application.Current.Dispatcher;
+        enabled=true;
+        lock(state){
+            if(input!=null){input.BeginInvoke(new Action(Install));return;}
+            if(starting)return;
+            starting=true;
         }
+        var worker=new Thread(new ThreadStart(delegate{
+            var loop=Dispatcher.CurrentDispatcher;
+            lock(state){input=loop;starting=false;}
+            try{
+                Install();
+                if(!Core.Quitting&&enabled)Dispatcher.Run();
+            }finally{
+                Remove();
+                lock(state){input=null;}
+                if(enabled&&!Core.Quitting)ui.BeginInvoke(new Action(Sync));
+            }
+        })){IsBackground=true,Name="Windows key"};
+        worker.SetApartmentState(ApartmentState.STA);
+        worker.Start();
+    }
+    static void Install(){
+        if(Core.Quitting||!enabled||Installed)return;
+        handle=SetWindowsHookEx(13,handler,GetModuleHandle(null),0);
+        if(!Installed)ui.BeginInvoke(new Action(delegate{
+            if(enabled&&!Core.Quitting)Core.Toast(Core.L("Win tuşu Windows’ta kaldı","Windows handles the Win key"));
+        }));
+    }
+    static void Remove(){
+        if(Installed)UnhookWindowsHookEx(handle);
+        handle=IntPtr.Zero;waiting=0;
     }
     internal static void Resume(){
-        if(Core.Testing||Core.Quitting)return;
-        Stop();Sync();
+        if(Core.Testing||Core.Quitting||!enabled)return;
+        lock(state){
+            if(input!=null&&!input.HasShutdownStarted)input.BeginInvoke(new Action(delegate{Remove();Install();}));
+        }
     }
     public static void Stop(){
-        if(handle!=IntPtr.Zero)UnhookWindowsHookEx(handle);
-        handle=IntPtr.Zero;waiting=0;
+        enabled=false;
+        lock(state){
+            if(input!=null&&!input.HasShutdownStarted)input.BeginInvokeShutdown(DispatcherPriority.Send);
+        }
     }
     internal static bool Tap(ref int held,int win,bool up,bool modified){
         if(win==0||modified){held=0;return false;}
@@ -47,7 +86,7 @@ internal static class StartKey {
         bool single=held==win;held=0;return single;
     }
     static IntPtr Filter(int n,IntPtr msg,IntPtr data){
-        if(n>=0&&!Core.Quitting&&handle!=IntPtr.Zero){
+        if(n>=0&&enabled&&!Core.Quitting&&handle!=IntPtr.Zero){
             try{
                 int vk=Marshal.ReadInt32(data);
                 if(vk!=Left&&vk!=Right){waiting=0;}
@@ -61,7 +100,7 @@ internal static class StartKey {
                         var end=new[]{new Input{type=1,key=0xe8},new Input{type=1,key=0xe8,flags=2},
                             new Input{type=1,key=(ushort)vk,flags=3}};
                         if(SendInput(3,end,40)==3){
-                            Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(delegate{
+                            ui.BeginInvoke(DispatcherPriority.Input,new Action(delegate{
                                 if(!Core.Quitting&&Installed&&Core.C.WinKey&&!Core.C.Native)Core.Launch();
                             }));
                             return new IntPtr(1);

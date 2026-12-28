@@ -8,6 +8,8 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Windows.Foundation;
+using Point=System.Windows.Point;
+using Rect=System.Windows.Rect;
 using Windows.Media.Control;
 using Windows.Storage.Streams;
 using Session=Windows.Media.Control.GlobalSystemMediaTransportControlsSession;

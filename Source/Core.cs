@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.21.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.22.0.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public Modules Extras=new Modules();
@@ -107,7 +107,7 @@ static class Core {
     public static void Save(){
         try{
             Displays.Remember(C);
-            C.Revision=21;string tmp=Settings+".tmp";
+            C.Revision=22;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
@@ -166,33 +166,30 @@ static class Core {
         Shell.UnregisterHotKey(Top.Handle,102);
         Shell.UnregisterHotKey(Top.Handle,104);
         if(!Shell.RegisterHotKey(Top.Handle,104,0x4006,121))Toast(L("Ctrl + Shift + F10 kullanımda","Ctrl + Shift + F10 unavailable"));
-        Shell.UnregisterHotKey(Top.Handle,103);
-        if(C.Extras.Translate&&!Shell.RegisterHotKey(Top.Handle,103,0x4006,89))Toast(L("Ctrl + Shift + Y kullanımda","Ctrl + Shift + Y unavailable"));
         if(C.MicKey&&!Shell.RegisterHotKey(Top.Handle,102,0x4003,77))Toast(L("Kısayol kullanımda","Shortcut in use"));
     }
     [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
     static extern int RegisterWindowMessage(string name);
     static readonly int taskbarCreated=RegisterWindowMessage("TaskbarCreated");
     static IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){
-        if(msg==taskbarCreated&&msg!=0&&!Testing&&!Quitting)Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{if(!Quitting){Recovery.Sync();Recovery.Maintain();StartKey.Resume();}}));
+        if(msg==taskbarCreated&&msg!=0&&!Testing&&!Quitting)Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{if(!Quitting){Recovery.ShellChanged();StartKey.Resume();}}));
         if(msg==0x312){
             if(w.ToInt32()==100)OpenSettings();
             if(w.ToInt32()==101)Quit();
             if(w.ToInt32()==102)Mic();
             if(w.ToInt32()==104)EdgeAccess.Recall();
-            if(w.ToInt32()==103&&C.Extras.Translate)Center.Selection();
         }
         if(msg==0x219||msg==0x218&&w.ToInt32()==18)Connections.Changed();
         if(msg==0x218){Stats.ReadPower();if(Bar!=null)Bar.Tick();if(Top!=null)Top.PowerUpdated();}
         if(msg==126){Displays.RequestReconnect();return IntPtr.Zero;}
         if(msg==0x218&&w.ToInt32()!=10)Application.Current.Dispatcher.BeginInvoke(new Action(delegate{if(!Quitting)Recovery.Sync();}));
-        if(msg==0x218||msg==26)Application.Current.Dispatcher.BeginInvoke(new Action(Reposition));
+        if(msg==0x218||msg==26)Application.Current.Dispatcher.BeginInvoke(new Action(delegate{Reposition();Recovery.ForegroundChanged();}));
         return IntPtr.Zero;
     }
     public static void Mic(){int n=Sound.Change(-1,true,true);Toast(n<0?L("Mikrofon yok","No microphone"):n==0?L("Mikrofon sessiz","Mic muted"):L("Mikrofon açık","Mic on"));}
     static void OnSessionSwitch(object sender,SessionSwitchEventArgs e){
         if(e.Reason==SessionSwitchReason.SessionUnlock||e.Reason==SessionSwitchReason.RemoteConnect||e.Reason==SessionSwitchReason.ConsoleConnect){
-            if(Top!=null&&!Quitting)Top.Dispatcher.BeginInvoke(new Action(delegate{AlertHub.Session(false);StartKey.Resume();DesktopFocus.Request();}));return;
+            if(Top!=null&&!Quitting)Top.Dispatcher.BeginInvoke(new Action(delegate{AlertHub.Session(false);Recovery.ShellChanged();StartKey.Resume();DesktopFocus.Request();}));return;
         }
         if(e.Reason!=SessionSwitchReason.SessionLock&&e.Reason!=SessionSwitchReason.RemoteDisconnect&&e.Reason!=SessionSwitchReason.ConsoleDisconnect)return;
         var top=Top;
@@ -229,7 +226,7 @@ static class Core {
         Bar.Opacity=idle>45?.48:C.Oled?.91:1;
         Top.Opacity=idle<=45&&Top.Expanded?1:Bar.Opacity;
         if(idle>=180){Top.EndVault();if(Top.Expanded)Top.Collapse();}
-        Show(Top,(!Game||C.Game==2||Sessions.Strip||Top.Expanded)&&idle<180);
+        Show(Top,(!Game||C.Game==2||Top.Expanded)&&idle<180);
         Bar.SetAvailable((!Game||C.GameEdge||Start!=null)&&!C.NoDock&&idle<180);
         if(idle>45){
             if(wake==null){
@@ -253,13 +250,13 @@ static class Core {
         ApplyIdle(idle);
         if(!Testing)Recovery.Maintain();
         if(tick%2==1){
-            Stats.Update(Testing||tick%30==9||Sessions.Active||Game&&C.Game==2||Widgets.Count>0||Bar.IsVisible||Top.Expanded&&(Top.Page==4||Top.Page==5));
+            Stats.Update(Testing||tick%30==9||Game&&C.Game==2||Widgets.Count>0||Bar.IsVisible||Top.Expanded&&(Top.Page==4||Top.Page==5));
             Sound.Poll();
             if(lastLow!=Low){lastLow=Low;Top.Paint();Bar.Paint();}
             if(C.Media&&(Top.IsVisible||Bar.IsVisible||Widgets.Any(w=>w.IsVisible))&&(!Game||C.Game==2))Music.Refresh();
             if(Bar.IsVisible)Bar.PollTasks();
         }
-        if(!Testing&&DesktopReady)Modules.Tick(tick);
+        if(!Testing&&DesktopReady)Modules.Tick();
         AlertHub.Pump();Consumption.Tick();Top.Tick();if(Bar.IsVisible)Bar.Tick();
         foreach(var w in Widgets)if(w.IsVisible){w.ReturnToDesktop();w.Refresh();}
     }
@@ -319,14 +316,14 @@ static class Core {
             }
             if(!Testing)Displays.Connect(C);
             Recovery.Prime();
-            RunDesktop(args,chatTest);
+            try{RunDesktop(args,chatTest);}finally{if(!Testing)Recovery.Restore();}
         }
     }
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static void RunDesktop(string[] args,bool chatTest){
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.DispatcherUnhandledException+=delegate(object o,DispatcherUnhandledExceptionEventArgs e){Error(e.Exception);if(Testing)File.AppendAllText(Path.Combine(Dir,"fatal.txt"),e.Exception.ToString());e.Handled=true;WorkArea.Release();Recovery.Restore();if(Testing)Quit();};
-            app.Exit+=delegate{if(!Testing)SystemEvents.SessionSwitch-=OnSessionSwitch;Daily.Flush();DesktopFocus.Stop();Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();Sound.Stop();};
+            app.Exit+=delegate{if(!Testing)SystemEvents.SessionSwitch-=OnSessionSwitch;DesktopFocus.Stop();Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();Sound.Stop();};
             app.Startup+=delegate{
                 try{
                     Displays.RefreshHz();
@@ -356,7 +353,7 @@ static class Core {
                     else if(args.Length==2&&args[0]=="--live-check"&&!File.Exists(args[1]))Checks.Live(args[1]);
                 }catch(Exception e){Error(e);if(Testing)File.WriteAllText(Path.Combine(Dir,"fatal.txt"),e.ToString());Quit();}
             };
-            try{app.Run();}finally{if(!Testing)Recovery.Restore();}
+            app.Run();
     }
 }
 }
