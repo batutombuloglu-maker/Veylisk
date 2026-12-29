@@ -129,6 +129,10 @@ partial class Island:Surface {
     public void Rebuild(bool fade=true){
         if(reminderEditor!=null)EndReminder();
         serviceTabs.Clear();drawerButton=null;drawerStrip=null;
+        // A single child can keep a detached page and all of its rows alive.
+        // Keep the draft string and model data, release the previous visual tree.
+        draft=null;quickLabels=null;quickMic=quickBattery=statusLine=download=upload=null;
+        powerState=etaFirst=etaSecond=etaHint=etaEmpty=null;testDay=null;
         StopVideo();
         if(Page>=8&&Page<14&&AppHidden(Page-8))Page=C.Media?0:1;
         if(!Expanded||Page!=chatIndex)ParkChat();

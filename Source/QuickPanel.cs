@@ -163,7 +163,7 @@ partial class Island {
     void NetworkPanel(){
         WindowsLink(L("Windows ağ listesi","Windows network list"),"ms-availablenetworks:");
     }
-    void Notice(string text){statusLine.Text=text;statusLine.ToolTip=text;Dock.Pulse(statusLine);}
+    void Notice(string text){if(statusLine==null)return;statusLine.Text=text;statusLine.ToolTip=text;Dock.Pulse(statusLine);}
     async void Fetch(bool rescan){
         if(!Expanded||Page!=4||details==null)return;
         int v=++quickVersion;

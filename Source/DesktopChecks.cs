@@ -9,10 +9,16 @@ using System.Threading.Tasks;
 using PointI=System.Drawing.Point;
 namespace Liquid {
 partial class Island {
+    internal bool TransientViewsReleased {get{
+        return draft==null&&quickLabels==null&&quickTiles==null&&quickMic==null&&quickBattery==null&&
+            statusLine==null&&download==null&&upload==null&&powerState==null&&etaFirst==null&&
+            etaSecond==null&&etaHint==null&&etaEmpty==null&&testDay==null;
+    }}
     internal Button Drawer {get{return drawerButton;}}
     internal bool DrawerOpen {get{return drawerStrip!=null&&drawerStrip.IsHitTestVisible&&drawerStrip.Visibility==Visibility.Visible;}}
 }
 partial class Dock {
+    internal bool HasMediaTile {get{return mediaArtwork!=null;}}
     internal static ContextMenu ExampleMenu(){
         var group=Item("Close window",delegate{});
         group.Items.Add(Item("First window",delegate{}));
@@ -46,6 +52,21 @@ static partial class Checks {
         Verify("Pointer travel restarts dwell",!Dock.Dwell(ref t,ref origin,new PointI(-133,979),true,1+Stopwatch.Frequency));
         Verify("Click cancels dwell",!Dock.Dwell(ref t,ref origin,p,false,1+Stopwatch.Frequency*2)&&t==0);
         Verify("Edges on negative display",Dock.AtEdge(screen,0,p)&&Dock.AtEdge(screen,1,new PointI(-1920,90))&&Dock.AtEdge(screen,2,new PointI(-1,80))&&!Dock.AtEdge(screen,2,new PointI(0,80)));
+        Verify("Resting near dock does not spin at refresh rate",Dock.PollInterval(false,false,true,false,240)==32);
+        Verify("Approaching edge samples faster",Dock.PollInterval(false,false,true,true,144)==7&&Dock.PollInterval(false,false,false,true,144)==16);
+        Verify("Low power and game sample limit",Dock.PollInterval(true,false,true,true,240)==40&&Dock.PollInterval(false,true,true,true,240)==40);
+        Verify("Late live logo recheck",!Dock.Settled(true,false,true,3)&&Dock.Settled(true,false,true,4));
+        Verify("Static pins settle immediately",Dock.Settled(false,false,false,1));
+        Verify("Messaging stays available",ChatWindow.KeepReceiving("https://mail.google.com/mail/")&&ChatWindow.KeepReceiving("https://web.whatsapp.com/")&&!ChatWindow.KeepReceiving("https://open.spotify.com/"));
+        var now=DateTime.UtcNow;
+        Verify("Late cover retries are bounded",Music.NeedArtwork(false,true,1,now,now)&&
+            !Music.NeedArtwork(false,true,3,now,now)&&!Music.NeedArtwork(false,true,1,now,now.AddSeconds(1))&&
+            !Music.NeedArtwork(false,false,1,now,now)&&Music.NeedArtwork(true,false,3,now,now));
+        byte[] sample;
+        using(var input=typeof(Island).Assembly.GetManifestResourceStream("Ataturk.jpg"))
+        using(var stream=new System.IO.MemoryStream()){input.CopyTo(stream);sample=stream.ToArray();}
+        var art=await Task.Run(()=>Music.DecodeCover(sample));
+        Verify("Worker decodes detached frozen artwork",art.Item1.IsFrozen&&art.Item1.PixelWidth==160&&art.Item2.IsFrozen);
         int held=0;
         foreach(int key in new[]{91,92}){
             StartKey.Tap(ref held,key,false,false);
@@ -124,6 +145,16 @@ static partial class Checks {
                 Verify("Game return "+auto+dwell,Core.Start==null&&d.IsVisible==!auto);
             }
         }
+        bool originalPreview=PreviewOnly;
+        PreviewOnly=true;c.AutoHide=true;Core.ApplyIdle(0);
+        var oldSource=Music.Source;
+        try{
+            Music.Source="test";d.MediaUpdated();d.RevealForStart();
+            Verify("First reveal adds new media",d.IsVisible&&d.HasMediaTile);
+            d.SetAvailable(false);d.SetAvailable(true);
+            Music.Source="";d.MediaUpdated();d.RevealForStart();
+            Verify("First reveal removes stopped media",d.IsVisible&&!d.HasMediaTile);
+        }finally{Music.Source=oldSource;d.MediaUpdated();PreviewOnly=originalPreview;}
         c.GameEdge=true;c.AutoHide=true;c.Reduced=false;
         // Real borderless WPF HWND, without taking focus or replacing the desktop.
         var bounds=Core.Bounds;
@@ -177,6 +208,8 @@ static partial class Checks {
         var hidden=c.HiddenApps;c.HiddenApps=Enumerable.Range(0,5).ToList();c.SpotifyQuick=false;top.Rebuild(false);
         Verify("No empty drawer",top.Drawer==null);
         c.HiddenApps=hidden;c.SpotifyQuick=true;top.Collapse();
+        top.Open(7,true);top.Collapse();
+        Verify("Detached pages released on collapse",top.TransientViewsReleased);
         var menu=Dock.ExampleMenu();menu.PlacementTarget=d.Frame;
         menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Top;menu.IsOpen=true;
         await Task.Delay(100);

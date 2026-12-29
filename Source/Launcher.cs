@@ -75,7 +75,7 @@ class Launcher:Surface {
         if(Core.Quitting||Core.Start!=null||C.Native||!AppCatalog.Ready||warm!=null)return;
         warm=Later(420,delegate{
             warm=null;
-            if(Core.Quitting||Core.Start!=null||C.Native||Core.Game||Core.Bar==null)return;
+            if(Core.Quitting||Core.Start!=null||C.Native||Core.Game||Core.Bar==null||AlertHub.Locked)return;
             if(ready!=null&&ready.Fresh())return;
             InvalidateReady();
             try{
@@ -94,7 +94,7 @@ class Launcher:Surface {
         });
     }
     bool Fresh(){
-        return !closed&&prepared&&english==C.English&&theme==C.Theme&&source==AppCatalog.Items&&
+        return !closed&&prepared&&english==C.English&&theme==Studio.Theme&&source==AppCatalog.Items&&
             dockKeys.SequenceEqual(C.Pins)&&C.StartPins!=null&&preparedPins.SequenceEqual(C.StartPins);
     }
     internal static Launcher Take(){
@@ -113,7 +113,7 @@ class Launcher:Surface {
         Place(Math.Max(a.Left+6,Math.Min(a.Right-w-6,x)),C.Side==0?bottom-h:a.Top+(a.Height-h)*.5,w,h);
     }
     public Launcher():base("Start",false){
-        english=C.English;theme=C.Theme;
+        english=C.English;theme=Studio.Theme;
         PositionStart();Density=254;Radius=25;CommonApps();
         search=Field("",398);search.Height=31;search.MaxLength=160;search.Background=Brushes.Transparent;search.Padding=new Thickness(0);search.VerticalAlignment=VerticalAlignment.Center;
         search.TextChanged+=delegate{Refresh();};

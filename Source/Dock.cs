@@ -38,7 +38,7 @@ partial class Dock:Surface {
     }
     string tipKey;
     void RefreshTips(){
-        string key=C.Theme+"|"+C.Custom;
+        string key=Studio.Theme+"|"+Studio.Color;
         if(key==tipKey)return;
         tipKey=key;
         Resources[typeof(ToolTip)]=TipStyle();
@@ -57,18 +57,30 @@ partial class Dock:Surface {
         return style;
     }
     Button mediaArtwork;
+    ImageSource dockCover;
     bool hasToggle,mediaDirty;
     public void MediaUpdated(){
         if(!IsVisible){mediaDirty=true;return;}
+        SyncMedia();
+    }
+    // Consume changes before the first frame, including a stopped session.
+    void SyncMedia(){
+        mediaDirty=false;
         bool active=C.Media&&Music.Source!="";
         if(active!=(mediaArtwork!=null)||active&&hasToggle!=Music.Toggle){Build();return;}
         if(!active)return;
-        mediaArtwork.Content=Art(Music.Cover,30);mediaArtwork.ToolTip=Music.Title;
+        if(dockCover!=Music.Cover){
+            dockCover=Music.Cover;
+            mediaArtwork.Content=Art(dockCover,30);
+        }
+        mediaArtwork.ToolTip=Music.Title;
         Tick();
     }
     bool scanning,pendingPackages;
     int scanVersion;
     internal void RefreshPackages(){
+        foreach(var slot in slots.Values)
+            if(slot.Image==null||AppCatalog.IsApp(slot.Key))slot.Next=DateTime.MinValue;
         if(Core.Testing){Scan(true);return;}
         RefreshTasks(true);
     }
@@ -104,13 +116,15 @@ partial class Dock:Surface {
             tasks=next;signature=id;front=fg;Build();
         }
         else{
+            var byHandle=next.ToDictionary(t=>t.H);
             foreach(var task in tasks){
-                var current=next.Find(t=>t.H==task.H);
+                TaskItem current;
+                byHandle.TryGetValue(task.H,out current);
                 if(current!=null)task.Title=current.Title;
             }
             RetryIcons();
             if(fg!=front){front=fg;foreach(var update in indicators)update();}
-            if(mediaDirty&&IsVisible){mediaDirty=false;MediaUpdated();}
+            if(mediaDirty&&IsVisible)SyncMedia();
         }
     }
     public void Pin(string path){
@@ -186,7 +200,7 @@ partial class Dock:Surface {
     }
     void Divide(){Push(new Border{Background=B("#4F9CAEC6"),Margin=vertical?new Thickness(10,5,10,5):new Thickness(5,10,5,10),Height=vertical?1:24,MaxHeight=vertical?1:24,MaxWidth=vertical?24:1},11);}
     public void Build(){
-        RefreshTips();lastZoom=-1;BeginIcons();HidePreview();media=null;mediaArtwork=null;mediaDirty=false;
+        RefreshTips();lastZoom=-1;BeginIcons();HidePreview();media=null;mediaArtwork=null;dockCover=null;mediaDirty=false;
         Body.Children.Clear();badges.Clear();indicators.Clear();buttons.Clear();length=23;
         track=new StackPanel{Orientation=vertical?Orientation.Vertical:Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
         var logo=new System.Windows.Shapes.Path{Data=Geometry.Parse("M0,0H10V10H0Z M12,0H22V10H12Z M0,12H10V22H0Z M12,12H22V22H12Z"),Fill=ink};
@@ -213,7 +227,7 @@ partial class Dock:Surface {
         section=3;
         if(C.Media&&Music.Source!=""){
             Divide();
-            hasToggle=Music.Toggle;mediaArtwork=Btn(Art(Music.Cover,30),Music.Title,delegate{Core.Top.Open(0,true);});Push(mediaArtwork,37);
+            hasToggle=Music.Toggle;dockCover=Music.Cover;mediaArtwork=Btn(Art(dockCover,30),Music.Title,delegate{Core.Top.Open(0,true);});Push(mediaArtwork,37);
             media=G(Music.Playing?"\uE769":"\uE768",13);
             if(Music.Toggle)Push(Btn(media,L("Oynat / Duraklat","Play / Pause"),delegate{Music.Control(0);}),25);
             Divide();

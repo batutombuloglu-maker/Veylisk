@@ -281,6 +281,12 @@ class Surface:Window {
     protected static Border TileIcon(string glyph,double side,double round){
         return new Border{Width=side,Height=side,CornerRadius=new CornerRadius(round),Background=mist,Child=G(glyph,Math.Max(12,side*.43))};
     }
+    // Parse once after first paint, never on a pointer's critical path when idle time is available.
+    internal static void PrepareScroll(){
+        if(Core.Quitting||Core.Game||Core.Low||ScrollStyle.IsValueCreated)return;
+        var style=ScrollStyle.Value;
+        if(!style.IsSealed)style.Seal();
+    }
     protected static ScrollViewer Scroll(UIElement el){
         var view=new ScrollViewer{Style=ScrollStyle.Value,Content=el,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         new PrecisionScroll(view);

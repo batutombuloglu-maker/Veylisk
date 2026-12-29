@@ -179,20 +179,24 @@ sealed class ChatWindow:Surface {
     int lockGeneration;
     System.Windows.Threading.DispatcherTimer sleepTimer;
     int sleepGeneration;
+    internal static bool KeepReceiving(string home){
+        return home=="https://web.whatsapp.com/"||home=="https://mail.google.com/mail/";
+    }
     void SleepLater(){
         bool spotify=url=="https://open.spotify.com/";
         if(Vault)return;
-        bool messaging=url=="https://web.whatsapp.com/"||url=="https://mail.google.com/";
+        bool messaging=KeepReceiving(url);
         int ticket=++sleepGeneration;
         if(sleepTimer!=null)sleepTimer.Stop();
-        sleepTimer=Later(test?75:12000,delegate{
+        int fast=C.FastPanels&&!Core.Low&&!Stats.Saver&&!Core.Game?12000:2000;
+        sleepTimer=Later(test?75:fast,delegate{
             if(ticket!=sleepGeneration||!parked||closed||controller==null||!Ready)return;
             try{
                 var view=controller.CoreWebView2;
                 try{view.MemoryUsageTargetLevel=CoreWebView2MemoryUsageTargetLevel.Low;}catch(NotImplementedException){}
                 if(messaging)return;
                 if(test)Suspend(ticket);
-                else sleepTimer=Later(spotify?18000:78000,delegate{Suspend(ticket);});
+                else sleepTimer=Later(fast==2000?8000:spotify?18000:33000,delegate{Suspend(ticket);});
             }catch(Exception e){if(!closed)Core.Error(e);}
         });
     }
@@ -404,7 +408,7 @@ sealed class ChatWindow:Surface {
             if(!Vault)ordinary++;
             controller=ctrl;Fit();ApplyVisibility();
             var web=controller.CoreWebView2;
-            if(url=="https://open.spotify.com/")web.IsDocumentPlayingAudioChanged+=delegate{
+            if(!Vault&&!KeepReceiving(url))web.IsDocumentPlayingAudioChanged+=delegate{
                 if(parked&&!closed&&controller==ctrl&&!web.IsDocumentPlayingAudio)SleepLater();
             };
             web.Settings.AreHostObjectsAllowed=false;web.Settings.IsWebMessageEnabled=false;

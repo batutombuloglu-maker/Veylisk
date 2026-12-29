@@ -52,6 +52,7 @@ partial class Dock {
         if(!value){HidePreview();if(IsVisible)Hide();return;}
         Position(false);
         if(!tracking){
+            if(mediaDirty)SyncMedia();
             raised=true;
             if(!IsVisible)Show();
             return;
@@ -67,7 +68,6 @@ partial class Dock {
         try{
             if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null)return;
             AppCatalog.Warm();
-            if(Core.Quitting||!C.AutoHide||C.NoDock||track!=null)return;
             int snapshot=scanVersion;
             var items=await System.Threading.Tasks.Task.Run(()=>Shell.Windows(null,false));
             await Dispatcher.InvokeAsync(new Action(delegate{
@@ -86,8 +86,16 @@ partial class Dock {
         }catch(Exception ex){Core.Error(ex);}
     }
     public void RefreshMonitor(){monitor=Core.Monitor.Bounds;AdjustPolling(false);}
+    // Stay at the idle interval when a pointer rests in the approach zone.
+    long fastUntil;
+    internal static int PollInterval(bool low,bool game,bool nearby,bool moving,int hz){
+        if(low||game)return 40;
+        if(!moving)return 32;
+        return nearby?Math.Max(5,(int)Math.Round(1000d/Math.Max(24,hz))):16;
+    }
+    System.Drawing.Point previousCursor;
     void AdjustPolling(bool nearby){
-        int ms=Core.Low?40:inGame?40:nearby?Math.Max(5,(int)Math.Round(1000d/Displays.MotionRate)):32;
+        int ms=PollInterval(Core.Low,inGame,nearby,Stopwatch.GetTimestamp()<fastUntil,Displays.MotionRate);
         if(edgeTimer.Interval.TotalMilliseconds!=ms)edgeTimer.Interval=TimeSpan.FromMilliseconds(ms);
     }
     void ResetSlide(){
@@ -130,8 +138,12 @@ partial class Dock {
         var p=TestPoint??Forms.Cursor.Position;
         bool edge=AtEdge(monitor,side,p);
         int distance=side==1?p.X-monitor.Left:side==2?monitor.Right-p.X:monitor.Bottom-p.Y;
-        AdjustPolling(!raised&&distance>=0&&distance<=130&&monitor.Contains(p));
         long now=Stopwatch.GetTimestamp();
+        if(previousCursor!=p){
+            previousCursor=p;
+            fastUntil=now+Stopwatch.Frequency/6;
+        }
+        AdjustPolling(!raised&&distance>=0&&distance<=130&&monitor.Contains(p));
         // A compositor stall or covered window can delay the Completed callback.
         if(slideUntil!=0&&now>=slideUntil)FinishSlide();
         if(raised&&!IsVisible&&edge){Show();Lift();}
@@ -159,6 +171,8 @@ partial class Dock {
         if(show&&!IsVisible){
             AppCatalog.Warm();
             if(track==null)Build();
+            else if(mediaDirty)SyncMedia();
+            RetryIcons();
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,new Action(delegate{
                 if(generation==token&&raised&&IsVisible&&!Core.Quitting)PollTasks();
             }));

@@ -26,7 +26,11 @@ static class Music {
         if(Provider!=""){rememberedTrack=key;rememberedService=Provider;matched=DateTime.UtcNow;}
         else if(Playing&&key==rememberedTrack&&DateTime.UtcNow-matched<TimeSpan.FromSeconds(45))Provider=rememberedService;
     }
-    static int misses;
+    static int misses,artAttempts;
+    static DateTime retryArt;
+    internal static bool NeedArtwork(bool changed,bool missing,int tries,DateTime now,DateTime next){
+        return changed||missing&&tries<3&&now>=next;
+    }
     public static string Title="",Artist="",Source="",LyricsFor="";
     public static bool Playing,Seek,Next,Prev,Toggle;
     public static int Count,Index;
@@ -65,6 +69,22 @@ static class Music {
             try{t.TrySetResult(a.GetResults());}catch(Exception e){t.TrySetException(e);}
         };return t.Task;
     }
+    // Only frozen, decoded thumbnails cross back to the dispatcher. Do not
+    // retain the encoded image (which can be several MB) for a whole track.
+    internal static Tuple<BitmapSource,Brush> DecodeCover(byte[] bytes){
+        using(var stream=new MemoryStream(bytes)){
+            var bmp=new BitmapImage();bmp.BeginInit();bmp.CacheOption=BitmapCacheOption.OnLoad;
+            bmp.DecodePixelWidth=160;bmp.StreamSource=stream;bmp.EndInit();
+            if(bmp.PixelHeight<1||bmp.PixelHeight>1024)return null;
+            var copy=new WriteableBitmap(bmp);copy.Freeze();
+            var small=new TransformedBitmap(copy,new ScaleTransform(1d/copy.PixelWidth,1d/copy.PixelHeight));
+            var bgra=new FormatConvertedBitmap(small,PixelFormats.Bgra32,null,0);
+            var pix=new byte[4];bgra.CopyPixels(pix,4,0);
+            var hue=new SolidColorBrush(Color.FromRgb((byte)(130+pix[2]/2),(byte)(130+pix[1]/2),(byte)(130+pix[0]/2)));
+            hue.Freeze();
+            return Tuple.Create<BitmapSource,Brush>(copy,hue);
+        }
+    }
     static async Task ReadArt(IRandomAccessStreamReference art,Session current){
         Cover=null;Hue=null;if(art==null)return;
         try{
@@ -74,19 +94,17 @@ static class Music {
                     uint count=await Wait(r.LoadAsync((uint)s.Size));
                     if(Core.Quitting||current!=session)return;
                     var bytes=new byte[count];r.ReadBytes(bytes);
-                    using(var stream=new MemoryStream(bytes)){
-                        var bmp=new BitmapImage();bmp.BeginInit();bmp.CacheOption=BitmapCacheOption.OnLoad;bmp.DecodePixelWidth=160;bmp.StreamSource=stream;bmp.EndInit();bmp.Freeze();Cover=bmp;
-                        var small=new TransformedBitmap(bmp,new ScaleTransform(1d/bmp.PixelWidth,1d/bmp.PixelHeight));
-                        var bgra=new FormatConvertedBitmap(small,PixelFormats.Bgra32,null,0);byte[] pix=new byte[4];bgra.CopyPixels(pix,4,0);
-                        Hue=new SolidColorBrush(Color.FromRgb((byte)(130+pix[2]/2),(byte)(130+pix[1]/2),(byte)(130+pix[0]/2)));
-                    }
+                    var decoded=await Task.Run(()=>DecodeCover(bytes));
+                    if(Core.Quitting||current!=session||decoded==null||!Core.C.Media)return;
+                    Cover=decoded.Item1;Hue=decoded.Item2;
                 }
             }
-        }catch(Exception ex){Core.Error(ex);}
+        }catch(FileNotFoundException){/* The source closed before art became available. */}
+        catch(Exception ex){Core.Error(ex);}
     }
     public static async void Refresh(){
         if(busy||Core.Quitting||Core.Testing&&Checks.PreviewOnly)return;busy=true;
-        var oldVideo=Video;bool oldYouTube=YouTube;
+        var oldVideo=Video;var oldCover=Cover;bool oldYouTube=YouTube;
         string previous=Title+Artist+Source+Count+Next+Prev+Toggle+Playing+Provider;
         try{
             if(manager==null)manager=await Wait(Manager.RequestAsync());
@@ -168,8 +186,11 @@ static class Music {
             Duration=Math.Max(0,time.EndTime.TotalSeconds);
             Position=time.Position.TotalSeconds;stamp=time.LastUpdatedTime.UtcDateTime;
             if(stamp.Year<2000)stamp=DateTime.UtcNow;
-            if((meta.Title??"")!=Title||(meta.Artist??"")!=Artist||Source!=src){
+            bool changed=(meta.Title??"")!=Title||(meta.Artist??"")!=Artist||Source!=src;
+            if(NeedArtwork(changed,Cover==null,artAttempts,DateTime.UtcNow,retryArt)){
+                if(changed)artAttempts=0;
                 Title=meta.Title??"";Artist=meta.Artist??"";Source=src;
+                retryArt=DateTime.UtcNow.AddSeconds(++artAttempts==1?1:6);
                 await ReadArt(meta.Thumbnail,current);
                 if(Core.Quitting||current!=session)return;
             }
@@ -177,10 +198,10 @@ static class Music {
             ProviderHistory();
             if(!Core.C.LiveVideo)Video=IntPtr.Zero;
         }catch(Exception e){Core.Error(e);manager=null;if(++misses>1)Clear();}
-        finally{busy=false;if(oldVideo!=Video||oldYouTube!=YouTube||previous!=Title+Artist+Source+Count+Next+Prev+Toggle+Playing+Provider)Core.MediaChanged();}
+        finally{busy=false;if(oldCover!=Cover||oldVideo!=Video||oldYouTube!=YouTube||previous!=Title+Artist+Source+Count+Next+Prev+Toggle+Playing+Provider)Core.MediaChanged();}
     }
     public static void Cycle(){if(Count<2)return;manual=true;Index=(Index+1)%Count;Refresh();}
-    public static void Clear(){rememberedTrack=rememberedService=Provider="";YouTube=false;Video=IntPtr.Zero;Title=Artist=Source="";Cover=null;Hue=null;Playing=Seek=Next=Prev=Toggle=false;Count=0;Duration=Position=0;session=null;}
+    public static void Clear(){artAttempts=0;retryArt=DateTime.MinValue;rememberedTrack=rememberedService=Provider="";YouTube=false;Video=IntPtr.Zero;Title=Artist=Source="";Cover=null;Hue=null;Playing=Seek=Next=Prev=Toggle=false;Count=0;Duration=Position=0;session=null;}
     public static async void Control(int action,double seconds=0){
         if(session==null)return;
         try{

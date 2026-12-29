@@ -166,8 +166,6 @@ static class AppCatalog {
             var label=Core.L(parts[1],parts[2]);
             known.Add(label);rows.Add(new CatalogItem{Key=path,Target=path,Name=label});
         }
-        foreach(var row in rows)if(Ignore.Equals(row.Name,"Gmail")||Ignore.Equals(row.Name,"Bitwarden")||Ignore.Equals(row.Name,"WhatsApp")||Ignore.Equals(row.Name,"ChatGPT")||Ignore.Equals(row.Name,"Gemini")||Ignore.Equals(row.Name,"Spotify"))
-            ShellImages.Prepare(row.Key);
         Photos=ShellImages.Load("ms-photos:",true)!=null;
         return rows.ToArray();
     }

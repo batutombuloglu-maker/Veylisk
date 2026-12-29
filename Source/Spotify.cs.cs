@@ -38,7 +38,7 @@ partial class Island {
     string query="";
     internal UIElement SpotifyMark(int side){
         var app=Spotify.Installed;
-        var image=app==null?null:ShellImages.Load(app.Key);
+        var image=app==null?null:ShellImages.Cached(app.Key);
         if(image!=null)return new Image{Source=image,Height=side,Width=side,Stretch=Stretch.Uniform};
         return ServiceSymbol("Spotify",side);
     }

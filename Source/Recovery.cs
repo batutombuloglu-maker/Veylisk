@@ -39,7 +39,11 @@ static class Recovery {
             if(++attempts==65)retry.Interval=TimeSpan.FromMilliseconds(110);
             if(attempts==160)retry.Interval=TimeSpan.FromMilliseconds(450);
             if(attempts>275){StopRetry();EndWarm();Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;}
-            if(Visible&&(prepared==null||prepared.WaitOne(0)||helper==null||helper.HasExited))Sync();
+            if(Visible&&(prepared==null||prepared.WaitOne(0)||helper==null||helper.HasExited)){
+                if(prepared==null||helper==null||helper.HasExited)
+                    retry.Interval=TimeSpan.FromMilliseconds(450);
+                Sync();
+            }
         };
         retry.Start();
     }
@@ -171,12 +175,13 @@ static class Recovery {
         if(!Active&&!Visible){WaitForShell();return;}
         if(!Active){
             Warm();
-            if(prepared!=null&&!prepared.WaitOne(0)){WaitForShell();return;}
+            if(prepared==null||!prepared.WaitOne(0)||!Start()){
+                // Explorer can replace the tray between the readiness test and
+                // Commit. Retain the bounded retry timer until the handoff succeeds.
+                WaitForShell();return;
+            }
         }
         StopRetry();
-        if(!Active&&!Start()){
-            Core.Toast(Core.L("Windows çubuğu korundu","Windows taskbar kept"));return;
-        }
         if(target!=null){
             Observe(Tray(target));HideAgain(observed);Settle();
         }

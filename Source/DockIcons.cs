@@ -70,6 +70,11 @@ partial class Dock {
         var now=DateTime.UtcNow;
         foreach(var slot in slots.Values)if(!slot.Busy&&slot.Next<=now)QueueIcon(slot);
     }
+    internal static bool Settled(bool running,bool package,bool live,int attempts){
+        // Some loaders reuse the same HWND for the final game. Probe once more
+        // after the short splash period even when the first image was valid.
+        return !running||package&&attempts>=2||live&&attempts>=4;
+    }
     void QueueIcon(IconSlot slot){
         int version=revision;
         slot.Busy=true;
@@ -90,7 +95,7 @@ partial class Dock {
                 // Games often publish their real icon only after the splash window.
                 slot.Attempts++;
                 bool package=AppCatalog.IsApp(slot.Key)&&slot.Key.Contains("!")&&result!=null;
-                bool settled=result!=null&&(slot.Tasks.Length==0||package&&slot.Attempts>=2||live&&slot.Attempts>=3);
+                bool settled=result!=null&&Settled(slot.Tasks.Length>0,package,live,slot.Attempts);
                 slot.Next=settled?DateTime.MaxValue:DateTime.UtcNow.AddSeconds(
                     slot.Attempts==1?.45:slot.Attempts==2?2:slot.Attempts==3?8:slot.Attempts==4?25:90);
             }));

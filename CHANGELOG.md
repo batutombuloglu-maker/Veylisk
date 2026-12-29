@@ -4,6 +4,13 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.22.1 · Dock and panel fixes
+
+- Refresh media before showing a hidden dock. Decode cover art off the UI thread and retry late thumbnails.
+- Recheck game icons after the splash screen and load web shortcut icons on demand. Prepare scrolling resources after first paint.
+- Retry taskbar handoff if Explorer replaces its window during sign-in. Refresh the monitor, icons and Windows key handling on wake.
+- Release detached views and idle Start previews. Keep Gmail and WhatsApp available while reducing the memory target of hidden panels.
+
 ## 0.22.0 · Desktop reliability
 
 - Remove the Tools hub, its shortcut and its background monitors. Keep the system monitor and move unread counts and download progress to Taskbar settings.

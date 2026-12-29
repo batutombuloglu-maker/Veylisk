@@ -55,12 +55,6 @@ static partial class ShellImages {
         lock(images)Trim(24);
         Shell.PruneIcons();
     }
-    public static void Prepare(string key){
-        if(!AppCatalog.IsApp(key))return;
-        lock(images)if(images.ContainsKey(key))return;
-        var bitmap=Read(key);
-        Remember(key,bitmap);
-    }
     public static ImageSource Cached(string name){
         ImageSource icon;
         lock(images){
@@ -84,7 +78,7 @@ static partial class ShellImages {
             name=row.Key;
         }
         var app=Package(name);
-        if(app!=null)icon=Read(apps+app);
+        if(app!=null)icon=background&&app.Contains("!")?PackageLogo(app):Read(apps+app);
         if(icon==null&&name=="mspaint.exe")icon=Read(System.IO.Path.Combine(Environment.SystemDirectory,name));
         if(icon==null&&(Shell.Local(name)||app==null&&name.StartsWith("shell:",StringComparison.OrdinalIgnoreCase)))icon=Read(name);
         if(icon==null&&Shell.Local(name))icon=Shell.Icon(name);
@@ -160,7 +154,9 @@ static partial class ShellImages {
         var row=AppCatalog.Find(key);
         bool packaged=AppCatalog.IsApp(key)&&key.Contains("!");
         if(packaged){
-            var canonical=row!=null?row.Key:key;
+            // Dock keys are normalized for grouping. Preserve original casing for package APIs.
+            var canonical=row!=null?row.Key:group.Select(t=>t.AppId).Where(ValidIdentity)
+                .Select(id=>apps+id).FirstOrDefault(k=>string.Equals(k,key,StringComparison.OrdinalIgnoreCase))??key;
             var image=Cached(canonical)??PackageLogo(Package(canonical));
             if(image!=null){Remember(canonical,image);return image;}
         }

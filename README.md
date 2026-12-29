@@ -74,6 +74,8 @@ Click Wi-Fi to see current download and upload rates in the top panel. The arrow
 
 **Settings → Audio &amp; media → Warm up web panels** prepares one blank browser view when you hover over a web shortcut. Turn it off to minimize speculative memory use. Select a panel’s icon again to hide it and return to the same page later. Bitwarden locks on hide.
 
+Hidden panels request a lower memory target. Veylisk keeps Gmail and WhatsApp available for new messages and skips suspension while audio plays. In the standard fast mode, it asks WebView2 to suspend silent Spotify after about 30 seconds and other eligible panels after about 45 seconds. Power saving or disabling warm-up shortens the wait. Delivery of messages still depends on the service and notification permissions.
+
 ## Spatial sound and Dolby profiles
 
 Open **Quick settings → Audio output**. Choose **Off**, **Windows Sonic** or **Dolby Atmos** for the default output. Supported formats depend on the device, driver and installed audio software.
