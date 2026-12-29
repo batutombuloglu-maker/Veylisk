@@ -99,7 +99,7 @@ static partial class Shell {
         GetWindowThreadProcessId(h,out pid);
         if(pid==0||pid==self&&!(fixture&&Core.Testing)||IsIconic(h)||!IsWindowVisible(h)||!GetWindowRect(h,out b))return false;
         var s=new StringBuilder(128);GetClassName(h,s,128);
-        if(new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd","NotifyIconOverflowWindow","TopLevelWindowForOverflowXamlIsland"}.Contains(s.ToString()))return false;
+        if(new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd","XamlExplorerHostIslandWindow","MultitaskingViewFrame","NotifyIconOverflowWindow","TopLevelWindowForOverflowXamlIsland"}.Contains(s.ToString()))return false;
         if(!Covers(screen.Bounds,b,GetWindowLong(h,-16),IsZoomed(h)))return false;
         // Frameless chat windows can fill the work area with no resize border.
         if(s.ToString().StartsWith("Chrome_WidgetWin_",StringComparison.Ordinal)){

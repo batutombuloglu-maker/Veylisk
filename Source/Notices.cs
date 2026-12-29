@@ -27,6 +27,7 @@ static class AlertHub {
     internal static bool Quiet;
     internal static bool Unread {get{return History.Any(a=>!a.Read);}}
     static void Changed(){
+        DesktopPanels.RefreshAlerts();
         if(Core.Bar!=null)Core.Bar.RefreshBell();
         if(Core.Top!=null)Core.Top.ActivityChanged();
     }

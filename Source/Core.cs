@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.22.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.23.0.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public Modules Extras=new Modules();
@@ -33,6 +33,7 @@ public class Config : DisplayOptions {
     public List<int> HiddenApps=new List<int>();
     public int Revision=0;
     public bool WinKey=true,AppsExpanded;
+    public bool PanelSearch=true,PanelAlerts=true,PanelQuick=true,PanelWindows=true,IdleSavings=true;
     public List<string> StartPins;
     public List<string> StartHidden=new List<string>();
     public bool Media=true,SpotifyQuick=true;
@@ -107,7 +108,7 @@ static class Core {
     public static void Save(){
         try{
             Displays.Remember(C);
-            C.Revision=22;string tmp=Settings+".tmp";
+            C.Revision=23;string tmp=Settings+".tmp";
             File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(C));
             if(File.Exists(Settings))File.Replace(tmp,Settings,null);else File.Move(tmp,Settings);
         }catch(Exception ex){Error(ex);}
@@ -119,8 +120,10 @@ static class Core {
         if(Pref==null){Pref=new Preferences();Pref.Closed+=delegate{Pref=null;};Pref.Show();}
         Pref.Activate();
     }
-    public static void Launch(){
-        if(C.Native){Shell.Keys(0x5B);return;}
+    public static void Launch(){Launch(false);}
+    internal static void Launch(bool search){
+        DesktopPanels.Close();
+        if(!search&&C.Native){Shell.Keys(0x5B);return;}
         if(Start!=null){Start.Close();return;}
         if(!Testing)RefreshGame();
         Bar.CloseFlyout();Bar.HidePreview();
@@ -133,6 +136,7 @@ static class Core {
             if(Game){Bar.ReturnToGame();ApplyIdle(IdleTime());}
             DesktopFocus.Request();Launcher.Schedule();
         };
+        if(search)menu.BeginSearch();
         menu.Show();menu.Activate();
     }
     public static void Add(WidgetData data){
@@ -143,7 +147,7 @@ static class Core {
         var w=new Widget(data);Widgets.Add(w);if(!data.Hidden)w.Show();
     }
     public static void Apply(){
-        Launcher.InvalidateReady();Save();
+        DesktopPanels.Close();Launcher.InvalidateReady();Save();
         foreach(var w in Widgets)w.Close();
         Widgets.Clear();foreach(var d in C.Widgets.ToArray())ShowWidget(d);
         if(!C.Media)Music.Clear();
@@ -178,6 +182,7 @@ static class Core {
             if(w.ToInt32()==101)Quit();
             if(w.ToInt32()==102)Mic();
             if(w.ToInt32()==104)EdgeAccess.Recall();
+            if(w.ToInt32()==105)DesktopPanels.Activated(true);
         }
         if(msg==0x219||msg==0x218&&w.ToInt32()==18)Connections.Changed();
         if(msg==0x218){Stats.ReadPower();if(Bar!=null)Bar.Tick();if(Top!=null)Top.PowerUpdated();}
@@ -205,7 +210,7 @@ static class Core {
         if(e.Reason!=SessionSwitchReason.SessionLock&&e.Reason!=SessionSwitchReason.RemoteDisconnect&&e.Reason!=SessionSwitchReason.ConsoleDisconnect)return;
         var top=Top;
         if(top!=null&&!Quitting)top.Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{
-            if(!Quitting){AlertHub.Session(true);Launcher.InvalidateReady();ChatWindow.CancelWarm();top.EndVault();if(top.ActivePanel!=null)top.Collapse();}
+            if(!Quitting){AlertHub.Session(true);DesktopPanels.Close();Launcher.InvalidateReady();ChatWindow.CancelWarm();top.EndVault();if(top.ActivePanel!=null)top.Collapse();}
         }));
     }
     static void Reposition(){
@@ -259,7 +264,10 @@ static class Core {
         int offset=C.Oled?(int)((DateTime.Now.Ticks/TimeSpan.TicksPerMinute)%5)-2:0;
         if(offset!=Shift){Shift=offset;Reposition();}
         ApplyIdle(idle);
-        if(!Testing)Recovery.Maintain();
+        if(!Testing){
+            Recovery.Maintain();
+            Launcher.CheckStandby(C.IdleSavings?(C.Oled?idle:Shell.Idle()):0);
+        }
         if(tick%2==1){
             Stats.Update(Testing||tick%30==9||Game&&C.Game==2||Widgets.Count>0||Bar.IsVisible||Top.Expanded&&(Top.Page==4||Top.Page==5));
             Sound.Poll();

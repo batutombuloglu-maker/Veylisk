@@ -41,6 +41,25 @@ Tap the **Windows key** for Veylisk Start and the dock. In fullscreen Hide or St
 
 Borderless fullscreen is recommended for games. Exclusive fullscreen, elevated windows and gaming keyboards with a Windows key lock can limit these controls. A game that does not provide a usable icon gets an initial while the dock waits for one.
 
+## Desktop gestures
+
+With taskbar replacement on, choose which panels Veylisk opens under **Settings → Taskbar**. Turn off an individual panel to use its Windows equivalent. Touchpad gestures follow the action assigned in Windows. The app leaves the gesture assignments intact.
+
+<p align="center"><img src="docs/images/notification-calendar.png" width="320" alt="Veylisk notification center with privacy, mute and clear controls above the calendar"></p>
+
+| Shortcut | Action |
+| --- | --- |
+| Win + Tab | Browse open windows on the current desktop. Use arrow keys and Enter to switch. Page Up and Page Down change pages. |
+| Win + S or Win + Q | Search installed apps and local shortcuts. |
+| Win + N | Review Veylisk alerts and open a date in Calendar. |
+| Win + A | Open the capsule’s quick controls. |
+
+Right-click Start to open the window switcher. Use the bottom row to move to a neighboring desktop or create one. The switcher displays up to six live previews at once. Turn off **Live previews** in Taskbar settings to show icons and titles only.
+
+Windows can briefly show its own panel when a gesture opens it directly. Detection depends on the Windows build and language. Veylisk recognizes English and Turkish shell panels. Windows notifications outside Veylisk’s own history remain in Windows. Other gestures such as switching desktops directly keep their normal behavior.
+
+**Settings → Audio & media → Reduce memory after 1 min idle** releases the prepared Start view, trims cached icons and closes the unused blank web view. The next launch may take a little longer.
+
 ## Weather at a glance
 
 <p align="center"><img src="docs/images/rotation-media.png" width="244" alt="A sample YouTube track beside the clock and battery"> &nbsp; <img src="docs/images/rotation-weather.png" width="244" alt="The same capsule showing 18 degrees Celsius and partly cloudy skies"></p>

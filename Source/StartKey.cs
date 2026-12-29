@@ -5,14 +5,15 @@ using System.Windows;
 using System.Windows.Threading;
 
 namespace Liquid {
-// Only a pending Windows-key tap is retained. Other inputs go straight to
-// Windows and cancel the tap. No text conversion, keystroke history or log.
+// Retain only a pending Windows-key tap and the current panel chord.
+// No text conversion, keystroke history or log.
 internal static class StartKey {
     const int Left=0x5b,Right=0x5c;
     delegate IntPtr Callback(int n,IntPtr msg,IntPtr data);
     static readonly Callback handler=Filter;
     static IntPtr handle;
     static int waiting;
+    static PanelKind consumed;
     public static bool Installed {get{return handle!=IntPtr.Zero;}}
     [DllImport("user32.dll")]static extern IntPtr SetWindowsHookEx(int type,Callback callback,IntPtr module,uint tid);
     [DllImport("user32.dll")]static extern bool UnhookWindowsHookEx(IntPtr hook);
@@ -26,6 +27,8 @@ internal static class StartKey {
         [FieldOffset(12)]public uint flags;
     }
     [DllImport("user32.dll")]static extern uint SendInput(uint count,Input[] input,int size);
+    internal static bool ModifiersHeld {get{return WinHeld||Down(16)||Down(17)||Down(18)||Down(1)||Down(2);}}
+    internal static bool WinHeld {get{return Down(Left)||Down(Right);}}
     static bool Down(int key){return (GetAsyncKeyState(key)&0x8000)!=0;}
     // Low-level keyboard callbacks must be serviced even while the UI thread is
     // measuring Start, preparing graphics or waiting for Windows shell services.
@@ -66,7 +69,7 @@ internal static class StartKey {
     }
     static void Remove(){
         if(Installed)UnhookWindowsHookEx(handle);
-        handle=IntPtr.Zero;waiting=0;
+        handle=IntPtr.Zero;waiting=0;consumed=PanelKind.None;
     }
     internal static void Resume(){
         if(Core.Testing||Core.Quitting||!enabled)return;
@@ -89,9 +92,32 @@ internal static class StartKey {
         if(n>=0&&enabled&&!Core.Quitting&&handle!=IntPtr.Zero){
             try{
                 int vk=Marshal.ReadInt32(data);
-                if(vk!=Left&&vk!=Right){waiting=0;}
+                if(vk!=Left&&vk!=Right){
+                    waiting=0;
+                    if(vk==86&&Down(17)&&(Down(Left)||Down(Right)))DesktopPanels.AllowSoundPicker();
+                    var target=DesktopPanels.Shortcut(vk);
+                    if(target!=PanelKind.None){
+                        bool released=msg.ToInt32()==0x101||msg.ToInt32()==0x105;
+                        if(consumed==target){
+                            if(released)consumed=PanelKind.None;
+                            return new IntPtr(1);
+                        }
+                        if(!released&&(Down(Left)||Down(Right))&&!Down(16)&&!Down(17)&&!Down(18)&&DesktopPanels.Enabled(target)){
+                            // A neutral key tells Windows that this was a chord, not a Start tap.
+                            var mask=new[]{new Input{type=1,key=0xe8},new Input{type=1,key=0xe8,flags=2}};
+                            if(SendInput(2,mask,40)==2){
+                                consumed=target;
+                                ui.BeginInvoke(DispatcherPriority.Input,new Action(delegate{
+                                    if(enabled&&DesktopPanels.Enabled(target))DesktopPanels.Show(target,true);
+                                }));
+                                return new IntPtr(1);
+                            }
+                        }
+                    }
+                }
                 else if((Marshal.ReadInt32(data,8)&0x10)==0){
                     bool up=msg.ToInt32()==0x101||msg.ToInt32()==0x105;
+                    if(up)consumed=PanelKind.None;
                     bool chord=Down(16)||Down(17)||Down(18)||Down(1)||Down(2)||Down(vk==Left?Right:Left);
                     if(Tap(ref waiting,vk,up,chord)){
                         // Windows already saw the real key down, so Win+E etc.

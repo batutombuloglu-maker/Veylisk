@@ -90,6 +90,13 @@ partial class Preferences:Surface {
             Switch(L("Tam ekranda kenarda bekleyince göster","Reveal on edge dwell in fullscreen"),C.GameEdge,x=>C.GameEdge=x);
             Info(L("Oyunlarda fareyi kenarda kısa süre tut veya tek başına Win tuşuna bas.","Pause at the edge in games or tap the Windows key on its own."));
             Switch(L("Win tuşuyla Veylisk Başlat","Win opens Veylisk Start"),C.WinKey&&!C.Native,x=>{C.WinKey=x;if(x)C.Native=false;});
+            Info(L("Dokunmatik yüzey ve Windows kısayolları","Touchpad and Windows shortcuts"));
+            Switch(L("Arama · Win + S veya Q","Search · Win + S or Q"),C.PanelSearch,x=>C.PanelSearch=x);
+            Switch(L("Bildirimler ve takvim · Win + N","Notifications and calendar · Win + N"),C.PanelAlerts,x=>C.PanelAlerts=x);
+            Switch(L("Hızlı ayarlar · Win + A","Quick settings · Win + A"),C.PanelQuick,x=>C.PanelQuick=x);
+            Switch(L("Görev görünümü · Win + Tab","Task view · Win + Tab"),C.PanelWindows,x=>C.PanelWindows=x);
+            Info(L("Çubuk değişimi açıkken Windows hareketleri bu panellere yönlendirilir. Bildirimlerde Veylisk geçmişi gösterilir. Windows panelini kullanmak için ilgili seçeneği kapat.","While replacing the taskbar, Veylisk handles these gestures. Notifications show Veylisk history. Turn off any switch to use that Windows panel."));
+            ActionRow(L("Pencereleri göster","Show windows"),delegate{DesktopPanels.Show(PanelKind.Windows,false);});
             Choice(L("Konum","Position"),new[]{L("Alt","Bottom"),L("Sol","Left"),L("Sağ","Right")},C.Side,x=>C.Side=x);
             Switch("Notch",C.Edge,x=>C.Edge=x);
             Range(L("Boşluk","Gap"),0,60,C.BarGap,x=>C.BarGap=x);
@@ -118,6 +125,7 @@ partial class Preferences:Surface {
             Switch(L("Windows medya oturumları","Windows media sessions"),C.Media,x=>C.Media=x);
             Switch(L("Canlı video önizlemesi","Live video preview"),C.LiveVideo,x=>C.LiveVideo=x);
             Info(L("Eşleşen oynatıcı görüntüsü yalnızca müzik paneli açıkken görünür. Tarayıcıda videonun yakınındaki içerikler de görünebilir.","Live previews appear only in Music. Nearby content in the player window may also be visible."));
+            Switch(L("1 dk boşta kalınca belleği azalt","Reduce memory after 1 min idle"),C.IdleSavings,x=>C.IdleSavings=x);
             Switch(L("Web panellerini hızlı aç","Warm up web panels"),C.FastPanels,x=>{C.FastPanels=x;if(!x)ChatWindow.CancelWarm();});
             Switch(L("Üst panelde Spotify","Spotify in top panel"),C.SpotifyQuick,x=>C.SpotifyQuick=x);
             if(C.SpotifyQuick)Info(L("Spotify panelinden masaüstü uygulamasında ara. Yıldız, kutudaki aramayı veya bağlantıyı bu bilgisayarda saklar. Kaldırmak için yıldıza sağ tıkla.","Search the desktop app in the Spotify panel. The star saves one search or link locally. Right-click it to remove."));
@@ -179,8 +187,8 @@ partial class Preferences:Surface {
             Switch(L("İndirilenler klasörü uyarıları","Downloads folder alerts"),C.WatchDownloads,x=>C.WatchDownloads=x);
             if(C.RainAlerts||!string.IsNullOrEmpty(C.WeatherLocation))Switch(L("Yağmur uyarıları · 15 dakikada bir","Rain alerts · every 15 min"),C.RainAlerts,x=>C.RainAlerts=x);
             Info(L("Gizlilik açıkken mesajlar, dosya adları ve konum gizlenir. Geçmiş ekran kilidinde temizlenir. İndirilenler seçeneği, tarayıcının geçici dosyayı yeniden adlandırmasını izler.","Privacy hides messages, file names and location. History clears on lock. Downloads watches completed browser file renames."));
-            Info("Veylisk    0.22.1   /   Windows x64");
-            Info(L("Win tuşu tek başına kullanıldığında Başlat açılır. Tuşlar kaydedilmez. Bu seçenek Görev çubuğu bölümünden kapatılabilir.","A solo Win key opens Start. Key presses are not stored. Disable in Taskbar."));
+            Info("Veylisk    0.23.0   /   Windows x64");
+            Info(L("Win tuşu ve etkin panel kısayolları Veylisk’i açar. Tuşlar kaydedilmez. Seçenekler Görev çubuğu bölümündedir.","The Win key and enabled panel shortcuts open Veylisk. Keys are not stored. Change these options under Taskbar."));
             Info(L("Pano yalnızca panel açıldığında okunur. Metinler ve görseller diske kopyalanmaz. Pil grafiği için son 24 saatin ölçümleri yerel olarak saklanır.","Clipboard access is limited to the open panel. No text or images are saved to disk. Power samples stay local for 24 hours."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Shift + F11    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Shift + F11    Restore and exit"));
             ActionRow(L("Yerel veri klasörünü aç","Open local data"),delegate{Shell.Run(Core.Dir);});

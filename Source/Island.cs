@@ -28,6 +28,7 @@ partial class Island:Surface {
     public static Stopwatch Watch=new Stopwatch();
     public static string Remaining {get{return Deadline.HasValue?Time((Deadline.Value-DateTime.UtcNow).TotalSeconds):"25:00";}}
     public static string Time(double n){var t=TimeSpan.FromSeconds(Math.Max(0,n));return ((int)t.TotalMinutes)+":"+t.Seconds.ToString("00");}
+    internal bool QuickShortcut;
     public Island():base("Island",false){
         ShowActivated=false;
         ContextMenuOpening+=delegate{
@@ -51,7 +52,12 @@ partial class Island:Surface {
             foreach(var path in paths)if(shelf.Count<100&&Shell.Local(path)&&File.Exists(path)&&!shelf.Contains(path))shelf.Add(path);
             Open(3,true);
         };
-        Deactivated+=delegate{CheckPanelFocus();};
+        Deactivated+=delegate{
+            CheckPanelFocus();
+            if(QuickShortcut)Dispatcher.BeginInvoke(new Action(delegate{
+                if(!Core.Quitting&&QuickShortcut&&!IsActive&&Expanded&&Page==4&&!dialog)Collapse();
+            }));
+        };
         Closed+=delegate{if(!Core.Testing&&C.FastPanels)ChatWindow.CancelWarm();};
         Rebuild();
     }
@@ -66,11 +72,11 @@ partial class Island:Surface {
     }
     public void Open(int page,bool stay){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
-        AppCatalog.Warm();quickPage=-1;Expanded=true;Opacity=1;HideBanner();pinned=stay;Page=page;powerDetail=false;Paint();Rebuild();
+        QuickShortcut=false;AppCatalog.Warm();quickPage=-1;Expanded=true;Opacity=1;HideBanner();pinned=stay;Page=page;powerDetail=false;Paint();Rebuild();
     }
     public void Collapse(){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
-        quickPage=-1;pinned=false;Expanded=false;Paint();Rebuild();
+        QuickShortcut=false;quickPage=-1;pinned=false;Expanded=false;Paint();Rebuild();
     }
     public void Toast(string text){
         if(banner!=null)return;
@@ -207,7 +213,7 @@ partial class Island:Surface {
             tabs.Children.Add(new Border{Background=mist,Height=18,Width=1,Margin=new Thickness(6,0,6,0)});
             tabs.Children.Add(Glyph("\uE71D",L("Başlat","Start"),delegate{Collapse();Core.Launch();},30,32));
             tabs.Children.Add(Glyph("\uE713",L("Ayarlar","Settings"),Core.OpenSettings,30,32));
-            tabs.Children.Add(Glyph(pinned?"\uE77A":"\uE718",L("Sabitle / Bırak","Pin / Release"),delegate{pinned=!pinned;Rebuild();},30,32));
+            tabs.Children.Add(Glyph(pinned?"\uE77A":"\uE718",L("Sabitle / Bırak","Pin / Release"),delegate{QuickShortcut=false;pinned=!pinned;Rebuild();},30,32));
             tabs.Children.Add(Glyph("\uE70D",L("Daralt","Collapse"),Collapse,30,32));
             tabs.HorizontalAlignment=HorizontalAlignment.Center;
             UIElement part=Page==14?WeatherPage():Page>=8?ChatPage(Page-8):Page==0?Player():Page==1?Tiles():Page==2?CalendarPage():Page==3?Shelf():Page==4?Quick():Page==5?Performance():Page==7?Agenda():FocusPanel();

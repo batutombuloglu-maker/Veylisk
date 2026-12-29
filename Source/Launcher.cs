@@ -62,6 +62,20 @@ class Launcher:Surface {
     }
     // Keep just the first page ready. No active search, user input or results are retained.
     static Launcher ready;
+    static bool standby;
+    internal static bool Standby {get{return standby;}}
+    internal static void CheckStandby(uint idle){
+        bool next=idle>=60;
+        if(next==standby)return;
+        standby=next;
+        if(next){InvalidateReady();ShellImages.Prune();ChatWindow.CancelWarm();}
+        else if(!Core.Game&&!AlertHub.Locked)Schedule();
+    }
+    internal bool IsSearch {get;private set;}
+    internal void BeginSearch(){
+        IsSearch=true;all=true;page=0;Refresh();
+        search.Focus();
+    }
     static System.Windows.Threading.DispatcherTimer warm;
     string[] preparedPins;
     bool prepared,english;
@@ -72,7 +86,7 @@ class Launcher:Surface {
         if(old!=null)old.Close();
     }
     internal static void Schedule(){
-        if(Core.Quitting||Core.Start!=null||C.Native||!AppCatalog.Ready||warm!=null)return;
+        if(standby||Core.Quitting||Core.Start!=null||C.Native||!AppCatalog.Ready||warm!=null)return;
         warm=Later(420,delegate{
             warm=null;
             if(Core.Quitting||Core.Start!=null||C.Native||Core.Game||Core.Bar==null||AlertHub.Locked)return;
@@ -146,9 +160,9 @@ class Launcher:Surface {
         Closing+=delegate{closed=true;renderVersion++;lock(iconJobs)iconJobs.Clear();visible.Clear();stage.Children.Clear();};
         Deactivated+=delegate{if(!busy&&!closed)Dispatcher.BeginInvoke(new Action(delegate{if(!closed&&!busy&&!IsActive)Close();}));};
         PreviewKeyDown+=delegate(object o,KeyEventArgs e){
-            if(powerLayer!=null)return;
+            if(closed||powerLayer!=null)return;
             if(e.Key==Key.F5){LoadApps(true);e.Handled=true;return;}
-            if(e.Key==Key.Escape&&(all||search.Text.Length>0)){all=false;if(search.Text.Length==0)Refresh();else search.Clear();e.Handled=true;return;}
+            if(e.Key==Key.Escape&&!e.Handled&&(all||search.Text.Length>0)){all=false;if(search.Text.Length==0)Refresh();else search.Clear();e.Handled=true;return;}
             if(results.Length==0){
                 if(!all&&search.Text.Length==0&&(e.Key==Key.PageDown||e.Key==Key.PageUp)){
                     page=Math.Max(0,page+(e.Key==Key.PageDown?1:-1));Refresh();e.Handled=true;
@@ -172,7 +186,7 @@ class Launcher:Surface {
             }
         };
     }
-    protected override void Escape(){if(powerLayer!=null){HidePower();return;}if(search!=null&&(all||search.Text.Length>0)){all=false;if(search.Text.Length==0)Refresh();else search.Clear();}else Close();}
+    protected override void Escape(){if(powerLayer!=null){HidePower();return;}if(IsSearch&&search.Text.Length==0){Close();return;}if(search!=null&&(all||search.Text.Length>0)){all=false;if(search.Text.Length==0)Refresh();else search.Clear();}else Close();}
     void OpenUri(string uri){Shell.Run(uri);if(!closed)Close();}
     Grid powerLayer;
     void HidePower(){

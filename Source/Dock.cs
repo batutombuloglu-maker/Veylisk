@@ -207,7 +207,7 @@ partial class Dock:Surface {
         var start=Btn(logo,L("Başlat","Start"),Core.Launch,43,42);
         start.ContextMenu=new ContextMenu();
         start.ContextMenuOpening+=delegate{
-            start.ContextMenu=Menu(Item(L("Ayarlar","Settings"),Core.OpenSettings),Item(L("Masaüstünü göster","Show desktop"),delegate{Shell.Keys(91,68);}),Item(L("Çıkış","Exit"),Core.Quit));
+            start.ContextMenu=Menu(Item(L("Pencereleri göster","Show windows"),delegate{DesktopPanels.Show(PanelKind.Windows,false);}),Item(L("Ayarlar","Settings"),Core.OpenSettings),Item(L("Masaüstünü göster","Show desktop"),delegate{Shell.Keys(91,68);}),Item(L("Çıkış","Exit"),Core.Quit));
         };
         section=0;Push(start,43);
         var keys=tasks.Select(x=>x.Key).Distinct().ToList();

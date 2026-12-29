@@ -141,6 +141,7 @@ static class Spatial {
         try{
             if(output!=DeviceControls.DefaultOutput()||Shell.WindowClass(Shell.GetForegroundWindow())=="ControlCenterWindow")return false;
             if(new[]{16,17,18,91,92,86}.Any(k=>GetAsyncKeyState(k)<0))return false;
+            DesktopPanels.AllowSoundPicker();
             Shell.Keys(91,17,86);
             for(int i=0;i<23&&!Core.Quitting;i++){
                 Thread.Sleep(55);

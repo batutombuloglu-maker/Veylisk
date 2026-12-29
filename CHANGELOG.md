@@ -4,6 +4,13 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.23.0 · Desktop gestures
+
+- Route Search, Notifications, Quick Settings and Task View to individually selectable Veylisk panels.
+- Browse open windows in groups of six, switch desktops and create a desktop.
+- Pair Veylisk alerts with a monthly calendar. Select a date to open the full calendar.
+- Release unused launcher and web warm-up resources after one minute of inactivity.
+
 ## 0.22.1 · Dock and panel fixes
 
 - Refresh media before showing a hidden dock. Decode cover art off the UI thread and retry late thumbnails.
