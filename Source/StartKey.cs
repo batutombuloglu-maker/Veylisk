@@ -36,10 +36,14 @@ internal static class StartKey {
     static bool starting;
     static volatile bool enabled;
     static readonly object state=new object();
+    internal static bool NeedsHandler(Config c){
+        return c.WinKey&&!c.Native||c.Replace&&!c.NoDock&&(c.PanelSearch||c.PanelWindows||c.PanelQuick||c.PanelAlerts);
+    }
     public static void Sync(){
-        if(Core.Testing||Core.C.Native||!Core.C.WinKey||Core.Quitting){Stop();return;}
+        if(Core.Testing||!NeedsHandler(Core.C)||Core.Quitting){Stop();return;}
         ui=Application.Current.Dispatcher;
         enabled=true;
+        waiting=0;
         lock(state){
             if(input!=null){input.BeginInvoke(new Action(Install));return;}
             if(starting)return;
@@ -119,7 +123,7 @@ internal static class StartKey {
                     bool up=msg.ToInt32()==0x101||msg.ToInt32()==0x105;
                     if(up)consumed=PanelKind.None;
                     bool chord=Down(16)||Down(17)||Down(18)||Down(1)||Down(2)||Down(vk==Left?Right:Left);
-                    if(Tap(ref waiting,vk,up,chord)){
+                    if(Core.C.WinKey&&!Core.C.Native&&Tap(ref waiting,vk,up,chord)){
                         // Windows already saw the real key down, so Win+E etc.
                         // still work. Mark only a solo release as handled, and
                         // send the matching release to avoid a stuck modifier.

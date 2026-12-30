@@ -24,6 +24,15 @@ sealed class DesktopSheet:Surface {
     int page,revision;
     DateTime month=DateTime.Today;
     ScrollViewer notices;
+    TextBlock countText;
+    Border tools,calendar;
+    DateTime shownDate;
+    readonly Dictionary<AlertRecord,Border> rows=new Dictionary<AlertRecord,Border>();
+    AlertRecord newest;
+    bool muted,privacy,canClear;
+    internal int MonthBuilds {get;private set;}
+    internal int NoticeBuilds {get;private set;}
+    internal int NoticeCount {get{return rows.Count;}}
     internal int ThumbCount {get{return thumbs.Count;}}
     internal int CardCount {get{return cards.Count;}}
     internal DesktopSheet(PanelKind kind):base(kind==PanelKind.Windows?"Task view":"Notifications",false){
@@ -38,6 +47,12 @@ sealed class DesktopSheet:Surface {
         }else{
             double width=Math.Min(392,a.Width-32),height=Math.Min(686,a.Height-32);
             Place(a.Right-width-16,a.Top+(a.Height-height)/2,width,height);
+            countText=T("0",14,.8);countText.Width=24;
+            var header=Row(Heading(L("Bildirimler","Notifications"),280),countText,Island.Space(12),ExitButton());
+            notices=Scroll(Col());notices.Width=350;notices.Height=Math.Max(185,height-412);
+            tools=new Border();calendar=new Border();
+            ContentBox(Col(header,Island.Space(1,10),tools,Island.Space(1,10),notices,
+                new Border{Height=1,Background=mist,Margin=new Thickness(0,10,0,9)},calendar));
             RefreshAlerts();
         }
         Loaded+=delegate{
@@ -45,7 +60,7 @@ sealed class DesktopSheet:Surface {
             if(kind==PanelKind.Windows)LoadTasks();
         };
         Deactivated+=delegate{Dispatcher.BeginInvoke(new Action(delegate{if(!closed&&!IsActive)Close();}));};
-        Closed+=delegate{closed=true;Release();tasks=null;Body.Children.Clear();notices=null;};
+        Closed+=delegate{closed=true;Release();tasks=null;Body.Children.Clear();notices=null;rows.Clear();newest=null;calendar=tools=null;countText=null;};
     }
     Button ExitButton(){return Glyph("\uE711",L("Kapat","Close"),Close,34,34);}
     void ContentBox(FrameworkElement child){
@@ -59,20 +74,43 @@ sealed class DesktopSheet:Surface {
         var start=new DateTime(value.Year,value.Month,1);
         return start.AddDays(-((int)start.DayOfWeek+6)%7);
     }
-    void MoveMonth(int delta){
+    internal void MoveMonth(int delta){
         if(delta==0)month=DateTime.Today;
         else if(delta<0?month.Year>2:month.Year<9998)month=month.AddMonths(delta);
-        RefreshAlerts();
+        BuildMonth();
+    }
+    internal void CheckDate(){
+        if(!closed&&Kind==PanelKind.Alerts&&DateTime.Today!=shownDate)RefreshAlerts();
     }
     internal void RefreshAlerts(){
         if(closed||Kind!=PanelKind.Alerts)return;
+        var history=AlertHub.History;
+        int count=history.Count;
+        bool rollover=shownDate!=DateTime.Today;
+        if(rollover){
+            if(month.Date==shownDate)month=DateTime.Today;
+            shownDate=DateTime.Today;
+            BuildMonth();
+        }
+        if(tools.Child==null||muted!=AlertHub.Quiet||privacy!=C.PrivateAlerts||canClear!=(count>0)){
+            muted=AlertHub.Quiet;privacy=C.PrivateAlerts;canClear=count>0;
+            tools.Child=NoticeList.Toolbar(350);
+        }
+        // Alerts are inserted at the front and removed individually or as a batch.
+        // A full list can rotate without changing its count.
+        var first=count==0?null:history[0];
+        if(!rollover&&newest==first&&rows.Count==count)return;
+        newest=first;NoticeBuilds++;
         AlertHub.MarkRead();Core.Bar.RefreshBell();
-        double offset=notices==null?0:notices.VerticalOffset;
-        var counter=T(AlertHub.History.Count.ToString(),14,.8);counter.Width=24;
-        var header=Row(Heading(L("Bildirimler","Notifications"),280),counter,Island.Space(12),ExitButton());
-        notices=Scroll(NoticeList.Cards(336,Close));notices.Width=350;
-        notices.Height=Math.Max(185,Height-412);
-        notices.ScrollToVerticalOffset(offset);
+        countText.Text=count.ToString();
+        double offset=notices.VerticalOffset;
+        ((StackPanel)notices.Content).Children.Clear();
+        foreach(var old in new List<AlertRecord>(rows.Keys))if(!history.Contains(old))rows.Remove(old);
+        notices.Content=NoticeList.Cards(336,Close,rows);
+        if(offset>0)notices.ScrollToVerticalOffset(offset);
+    }
+    void BuildMonth(){
+        MonthBuilds++;
         var title=Core.Culture.TextInfo.ToTitleCase(month.ToString("MMMM yyyy",Core.Culture));
         var nav=Row(Heading(title,196),Btn(L("Bugün","Today"),null,delegate{MoveMonth(0);},76,30,true),
             Glyph("\uE76B",L("Önceki ay","Previous month"),delegate{MoveMonth(-1);}),
@@ -93,8 +131,7 @@ sealed class DesktopSheet:Surface {
             if(today)b.Background=B("#84EBDC");
             grid.Children.Add(b);
         }
-        ContentBox(Col(header,Island.Space(1,10),NoticeList.Toolbar(350),Island.Space(1,10),notices,
-            new Border{Height=1,Background=mist,Margin=new Thickness(0,10,0,9)},nav,grid));
+        calendar.Child=Col(nav,grid);
     }
     async void LoadTasks(){
         var list=await Task.Run(()=>Shell.Windows(null,false));

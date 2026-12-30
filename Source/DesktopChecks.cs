@@ -215,6 +215,14 @@ static partial class Checks {
         Verify("Unrelated shell windows ignored",Shell.IdentifyPanel("XamlExplorerHostIslandWindow","explorer.exe","Other")==PanelKind.None&&Shell.IdentifyPanel("Windows.UI.Core.CoreWindow","other.exe","Bildirim Merkezi")==PanelKind.None);
         Verify("Shell alerts and search",Shell.IdentifyPanel("Windows.UI.Core.CoreWindow","shellexperiencehost.exe","Notification Center")==PanelKind.Alerts&&Shell.IdentifyPanel("Windows.UI.Core.CoreWindow","searchhost.exe","Ara")==PanelKind.Search);
         Verify("Shell quick settings",Shell.IdentifyPanel("ControlCenterWindow","shellhost.exe","Hızlı ayarlar")==PanelKind.Quick);
+        var flags=new Config{WinKey=false,Native=true,Replace=true,NoDock=false,PanelSearch=true};
+        Verify("Panel shortcuts with native Start",StartKey.NeedsHandler(flags));
+        flags.Replace=false;Verify("No handler without Start or replacement",!StartKey.NeedsHandler(flags));
+        var itemA=new TaskItem{H=(IntPtr)65,Pid=23,Key="test",Path="app.exe",AppId="id",Title="one"};
+        var itemB=new TaskItem{H=(IntPtr)65,Pid=23,Key="test",Path="app.exe",AppId="id",Title="two"};
+        Verify("Changing title preserves dock items",Dock.SameTask(itemA,itemB));
+        itemB.Pid++;Verify("Reused window handle refreshes dock",!Dock.SameTask(itemA,itemB));
+        itemB.Pid--;itemB.AppId="other";Verify("Updated app identity refreshes dock",!Dock.SameTask(itemA,itemB));
         bool oldReplace=c.Replace,oldDock=c.NoDock;
         c.Replace=true;c.NoDock=false;c.PanelSearch=false;
         Verify("Independent panel opt out",!DesktopPanels.Enabled(PanelKind.Search)&&DesktopPanels.Enabled(PanelKind.Windows));
@@ -224,13 +232,27 @@ static partial class Checks {
         Verify("Calendar Monday and rollover",DesktopSheet.FirstCell(new DateTime(2026,1,19))==new DateTime(2025,12,29)&&DesktopSheet.FirstCell(new DateTime(2024,2,29))==new DateTime(2024,1,29));
         Launcher.CheckStandby(59);Verify("Standby threshold",!Launcher.Standby);
         Launcher.CheckStandby(60);Verify("Idle standby",Launcher.Standby);
+        Verify("Idle canvas trimmed",c.Blur!=0||(Math.Abs(top.Width-top.Box.Width)<1&&Math.Abs(top.Height-top.Box.Height)<1));
         Launcher.CheckStandby(0);Verify("Standby wake",!Launcher.Standby);
         DesktopPanels.Show(PanelKind.Search,true);await Task.Delay(220);
         Verify("Search opens in app list",Core.Start!=null&&Core.Start.IsSearch&&Core.Start.ResultCount>0);
         DesktopPanels.Show(PanelKind.Alerts,true);await Task.Delay(220);
         var side=DesktopPanels.Current;
         Verify("Alert panel replaces search",Core.Start==null&&side!=null&&side.IsVisible&&side.Kind==PanelKind.Alerts);
-        if(side!=null){AlertHub.Mute();AlertHub.Mute();await Task.Delay(100);Render(side,"alertsheet");}
+        if(side!=null){
+            AlertHub.Mute();AlertHub.Mute();await Task.Delay(100);
+            Verify("Mute leaves calendar intact",side.MonthBuilds==1);
+            AlertHub.Clear();AlertHub.Add("reminder","Test","1");
+            Verify("New notice read immediately",side.NoticeCount==1&&!AlertHub.Unread);
+            int builds=side.NoticeBuilds;
+            side.RefreshAlerts();side.MoveMonth(1);
+            Verify("Month change reuses alert cards",side.NoticeBuilds==builds&&side.MonthBuilds==2);
+            side.MoveMonth(0);
+            for(int i=0;i<34;i++)AlertHub.Add("reminder","Test",i.ToString());
+            Verify("Bounded alert cache",side.NoticeCount==32&&!AlertHub.Unread);
+            AlertHub.Clear();Verify("Dismissed notices released",side.NoticeCount==0);
+            Render(side,"alertsheet");
+        }
         DesktopPanels.Show(PanelKind.Alerts,true);
         Verify("Alert panel toggles off",DesktopPanels.Current==null);
         DesktopPanels.Show(PanelKind.Quick,true);await Task.Delay(200);

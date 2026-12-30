@@ -8,9 +8,11 @@ static class ChatRuntime {
         using(var input=typeof(ChatRuntime).Assembly.GetManifestResourceStream(part))
         using(var output=new MemoryStream()){input.CopyTo(output);return output.ToArray();}
     }
+    static readonly Lazy<Assembly> webAssembly=new Lazy<Assembly>(
+        ()=>Assembly.Load(Payload("Microsoft.Web.WebView2.Core.dll")));
     public static void Register(){
         AppDomain.CurrentDomain.AssemblyResolve+=delegate(object sender,ResolveEventArgs args){
-            return new AssemblyName(args.Name).Name=="Microsoft.Web.WebView2.Core"?Assembly.Load(Payload("Microsoft.Web.WebView2.Core.dll")):null;
+            return new AssemblyName(args.Name).Name=="Microsoft.Web.WebView2.Core"?webAssembly.Value:null;
         };
     }
     public static string Extract(){

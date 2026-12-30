@@ -31,7 +31,7 @@ partial class Island {
             if(quickPage<0)await FillQuick(v);
             else if(quickPage==3&&details!=null&&!details.IsMouseOver&&DateTime.UtcNow>lastLightChange.AddSeconds(2)){
                 int actual=await Task.Run(()=>DeviceControls.Brightness());
-                if(Current(v)&&actual>0&&actual!=light&&!details.IsMouseOver)Fetch(false);
+                if(Current(v)&&actual>=0&&actual!=light&&!details.IsMouseOver)Fetch(false);
             }
         }catch{}finally{checking=false;}
     }
@@ -39,6 +39,7 @@ partial class Island {
     string[] QuickTitles {get{return new[]{"Wi-Fi","Bluetooth",L("Ses çıkışı","Audio output"),L("Parlaklık","Brightness"),L("Gece ışığı","Night light"),L("Güç","Power"),L("Bildirimler","Notifications"),L("Pano","Clipboard"),L("Ekran alıntısı","Snip")};}}
     static readonly string[] quickGlyphs={"\uE701","\uE702","\uE767","\uE706","\uE708","\uE7E8","\uE7ED","\uE77F","\uE8C8"};
     public void OpenQuick(int page){
+        nextCheck=DateTime.MinValue;
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
         quickPage=page;Expanded=true;HideBanner();pinned=true;Page=4;Paint();Rebuild();
     }
@@ -59,23 +60,29 @@ partial class Island {
         quickMic=G("\uE720",16);quickBattery=T("",12,.96,true);quickBattery.Width=64;quickBattery.TextAlignment=TextAlignment.Right;
         var mic=Btn(quickMic,L("Mikrofonu aç / kapat","Toggle microphone"),delegate{if(!Core.Testing)Core.Mic();QuickTick();Dock.Pulse(quickMic);},36,32);
         var top=Row(Space(10),now,AudioRow(),Space(14),mic,Space(16),quickBattery);
+        var titles=QuickTitles;
         var wrap=new WrapPanel{Width=462};quickTiles=new Button[9];quickLabels=new TextBlock[9];
         for(int i=0;i<9;i++){
             int k=i;
-            var label=T(QuickTitles[i],13,1,true);label.Width=93;
+            var label=T(titles[i],13,1,true);label.Width=93;
             var sub=quickLabels[i]=T("",11,.74);sub.Width=93;
             var arrow=G(i==8?"\uE8A7":"\uE76C",10);arrow.Opacity=.63;
-            var b=quickTiles[i]=Btn(Row(G(quickGlyphs[i],16),Space(9),Col(label,sub),arrow),QuickTitles[i],delegate{ShowQuick(k);},146,54,true);
+            var b=quickTiles[i]=Btn(Row(G(quickGlyphs[i],16),Space(9),Col(label,sub),arrow),titles[i],delegate{ShowQuick(k);},146,54,true);
             b.Margin=new Thickness(4);wrap.Children.Add(b);
         }
-        nextCheck=DateTime.MinValue;
         return Col(top,Space(1,9),wrap);
     }
     async Task FillQuick(int v){
-        try{var wifi=await Wireless.Find(RadioKind.WiFi);if(!Current(v))return;wifiOn=wifi==null?(bool?)null:wifi.State==RadioState.On;}catch{wifiOn=null;}
-        try{var bt=await Wireless.Find(RadioKind.Bluetooth);if(!Current(v))return;btOn=bt==null?(bool?)null:bt.State==RadioState.On;}catch{btOn=null;}
-        try{light=await Task.Run(()=>DeviceControls.Brightness());}catch{light=-1;}
-        if(Current(v))QuickTick();
+        bool? wireless=null,bluetooth=null;
+        int brightness=-1;
+        try{var wifi=await Wireless.Find(RadioKind.WiFi);if(wifi!=null)wireless=wifi.State==RadioState.On;}catch{}
+        if(!Current(v)){nextCheck=DateTime.MinValue;return;}
+        try{var bt=await Wireless.Find(RadioKind.Bluetooth);if(bt!=null)bluetooth=bt.State==RadioState.On;}catch{}
+        if(!Current(v)){nextCheck=DateTime.MinValue;return;}
+        try{brightness=await Task.Run(()=>DeviceControls.Brightness());}catch{}
+        if(!Current(v)){nextCheck=DateTime.MinValue;return;}
+        wifiOn=wireless;btOn=bluetooth;light=brightness;
+        QuickTick();
     }
     string StateName(bool? on){return !on.HasValue?L("Cihazlar","Devices"):on.Value?L("Açık","On"):L("Kapalı","Off");}
     void QuickTick(){

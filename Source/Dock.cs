@@ -14,7 +14,7 @@ partial class Dock:Surface {
     List<Action> indicators=new List<Action>();
     List<Button> buttons=new List<Button>();
     List<string> order=new List<string>();
-    string signature="";
+    readonly Dictionary<IntPtr,TaskItem> taskIndex=new Dictionary<IntPtr,TaskItem>();
     TextBlock hour,date,power,media;
     Button network;
     StackPanel track;
@@ -108,20 +108,25 @@ partial class Dock:Surface {
     public void Scan(bool force){
         scanVersion++;ApplyTasks(Shell.Windows(),force);
     }
+    internal static bool SameTask(TaskItem a,TaskItem b){
+        return a.H==b.H&&a.Pid==b.Pid&&a.AppId==b.AppId&&a.Path==b.Path&&a.Key==b.Key;
+    }
     void ApplyTasks(List<TaskItem> next,bool force){
         var fg=Shell.GetForegroundWindow();
-        string id=string.Join("|",next.OrderBy(x=>x.H.ToInt64()).Select(x=>x.H+":"+x.Pid+":"+x.Key+":"+x.AppId+":"+x.Path));
-        bool rebuild=force||id!=signature||track==null;
+        bool rebuild=force||track==null||next.Count!=taskIndex.Count;
+        if(!rebuild){
+            foreach(var item in next){
+                TaskItem previous;
+                if(!taskIndex.TryGetValue(item.H,out previous)||!SameTask(item,previous)){rebuild=true;break;}
+                previous.Title=item.Title;
+            }
+        }
         if(rebuild){
-            tasks=next;signature=id;front=fg;Build();
+            taskIndex.Clear();
+            foreach(var item in next)taskIndex[item.H]=item;
+            tasks=next;front=fg;Build();
         }
         else{
-            var byHandle=next.ToDictionary(t=>t.H);
-            foreach(var task in tasks){
-                TaskItem current;
-                byHandle.TryGetValue(task.H,out current);
-                if(current!=null)task.Title=current.Title;
-            }
             RetryIcons();
             if(fg!=front){front=fg;foreach(var update in indicators)update();}
             if(mediaDirty&&IsVisible)SyncMedia();

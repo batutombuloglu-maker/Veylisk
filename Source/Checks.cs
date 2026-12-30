@@ -39,6 +39,10 @@ static partial class Checks {
         Directory.CreateDirectory(temp);
         string current=Path.Combine(temp,"current.txt"),prior=Path.Combine(temp,"old.txt"),copy=Path.Combine(temp,"saved.txt");
         File.WriteAllText(current,"new");File.WriteAllText(prior,"old");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.22.1.bak"),"old");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.23.0.bak"),"new");
+        var latestBackup=Rollback.FindBackup(temp);
+        Verify("Newest known backup pairs version and digest",latestBackup.Version=="0.23.0"&&latestBackup.Hash==Rollback.Build23);
         string expected=Rollback.Digest(current),backup=Rollback.Digest(prior);
         bool blocked=false;
         try{Rollback.Replace(current,prior,expected,expected,copy);}catch(InvalidDataException){blocked=true;}
@@ -66,7 +70,7 @@ static partial class Checks {
         Verify("A Spotify title is not a browser tab",!Shell.ExcludedTrack(new TaskItem[0],"Spotify.exe","Instagram"));
     }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.23.0");
+        Log("Veylisk 0.23.1");
         PerformanceReleaseChecks();
         await DesktopChecks();await ModuleChecks();
         Verify("Spatial picker labels",Spatial.Identify("Kapalı")=="off"&&Spatial.Identify("Off")=="off"&&Spatial.Identify("Windows Sonic for Headphones")=="sonic"&&Spatial.Identify("Kulaklıklar için Windows Sonic")=="sonic"&&Spatial.Identify("Dolby Atmos for Speakers")=="atmos"&&Spatial.Identify("Speakers")==null);
@@ -519,6 +523,7 @@ static partial class Checks {
                 var value=chat.Completed;
                 chat.MinimizePanel();await Task.Delay(310);
                 Verify("Parked",!chat.IsVisible&&!chat.Released&&!Core.Top.Expanded);
+                Verify("Messages stay active",!chat.SleepAttempted);
                 Core.Top.Open(2,false);await Task.Delay(380);Render(Core.Top,"resume");
                 Verify("No automatic reveal",!chat.IsVisible);
                 watch.Restart();Core.Top.SelectTab(8);Log("Resume show ms="+watch.ElapsedMilliseconds);await Task.Delay(340);
@@ -611,6 +616,9 @@ static partial class Checks {
             var pref=Core.Pref;
             Core.C.English=false;Core.Apply();
             Log("Settings 12h "+pref.CheckSwitch(1,"12 saat biçimi",()=>Core.C.Clock12));
+            Verify("Default hardware preference",!Core.C.LowMemoryRendering);
+            Verify("Low RAM on/off and save",pref.CheckSwitch(0,"Düşük RAM modu",()=>Core.C.LowMemoryRendering&&Core.Read(Core.Settings).LowMemoryRendering&&System.Windows.Media.RenderOptions.ProcessRenderMode==System.Windows.Interop.RenderMode.SoftwareOnly)
+                &&!Core.C.LowMemoryRendering&&!Core.Read(Core.Settings).LowMemoryRendering&&System.Windows.Media.RenderOptions.ProcessRenderMode==System.Windows.Interop.RenderMode.Default);
             Log("Settings Reduce motion "+pref.CheckSwitch(0,"Hareketi azalt",()=>Core.C.Reduced));
             Log("Settings auto-hide "+pref.CheckSwitch(2,"Görev çubuğunu otomatik gizle",()=>Core.C.AutoHide));
             Log("Settings WinKey "+pref.CheckSwitch(2,"Win tuşuyla Veylisk Başlat",()=>Core.C.WinKey));

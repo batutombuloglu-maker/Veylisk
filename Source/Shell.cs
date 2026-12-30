@@ -42,7 +42,7 @@ static partial class Shell {
     [DllImport(U,CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder b,int size);
     [DllImport(U)] static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
     [DllImport("kernel32")] static extern IntPtr OpenProcess(int rights,bool inherit,int pid);
-    [DllImport("kernel32",CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p,int flags,StringBuilder path,ref int size);
+    [DllImport("kernel32",CharSet=CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p,int flags,[Out] char[] path,ref int size);
     [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
     [DllImport(D)] static extern int DwmGetWindowAttribute(IntPtr h,int attr,out int val,int size);
     internal delegate bool EnumProc(IntPtr h,IntPtr p);
@@ -121,15 +121,16 @@ static partial class Shell {
         return b.L<=r.Left+1&&b.R>=r.Right-1&&b.B>=r.Bottom-1&&b.T<=r.Top+1;
     }
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
-    static extern int GetApplicationUserModelId(IntPtr process,ref int length,StringBuilder id);
-    static string Exe(int pid,out string id){
+    static extern int GetApplicationUserModelId(IntPtr process,ref int length,[Out] char[] id);
+    static string Exe(int pid,out string id,char[] buffer=null){
         id=null;
         var h=OpenProcess(0x1000,false,pid);if(h==IntPtr.Zero)return "";
         try{
-            int n=2048;var b=new StringBuilder(n);
-            if(GetApplicationUserModelId(h,ref n,b)==0)id=b.ToString();
-            b.Clear();n=b.Capacity;
-            return QueryFullProcessImageName(h,0,b,ref n)?b.ToString():"";
+            var b=buffer??new char[2048];int n=b.Length;
+            // AppUserModelId includes its null terminator. The path length excludes it.
+            if(GetApplicationUserModelId(h,ref n,b)==0&&n>1&&n<=b.Length)id=new string(b,0,n-1);
+            n=b.Length;
+            return QueryFullProcessImageName(h,0,b,ref n)&&n>0&&n<=b.Length?new string(b,0,n):"";
         }
         finally {CloseHandle(h);}
     }
@@ -155,27 +156,35 @@ static partial class Shell {
     }
     public static List<TaskItem> Windows(Func<string,bool> accept=null,bool resolveKeys=true){
         var items=new List<TaskItem>();
+        // Scratch storage belongs to this enumeration only. Concurrent scans
+        // must not share title buffers or retain them between calls.
+        var title=new StringBuilder(512);
+        var cls=new StringBuilder(128);
+        char[] process=null;
         EnumWindows(delegate(IntPtr h,IntPtr arg){
             if(!IsWindowVisible(h))return true;
             int style=GetWindowLong(h,-20),pid,cloaked;
             if((style&0x80)!=0||((style&0x40000)==0&&GetWindow(h,4)!=IntPtr.Zero))return true;
             GetWindowThreadProcessId(h,out pid);
             if(pid==self||pid==0||DwmGetWindowAttribute(h,14,out cloaked,4)==0&&cloaked!=0)return true;
-            var title=new StringBuilder(512);GetWindowText(h,title,512);
-            if(accept!=null&&(title.Length==0||!accept(title.ToString())))return true;
-            var c=new StringBuilder(128);GetClassName(h,c,128);
-            if(new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd"}.Contains(c.ToString()))return true;
-            string id;string path=Exe(pid,out id);
-            if(c.ToString()=="ApplicationFrameWindow"||path.EndsWith("ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase)){
+            title.Clear();GetWindowText(h,title,title.Capacity);
+            string label=title.ToString();
+            if(accept!=null&&(label.Length==0||!accept(label)))return true;
+            cls.Clear();GetClassName(h,cls,cls.Capacity);
+            string name=cls.ToString();
+            if(name=="Progman"||name=="WorkerW"||name=="Shell_TrayWnd"||name=="Shell_SecondaryTrayWnd")return true;
+            if(process==null)process=new char[2048];
+            string id;string path=Exe(pid,out id,process);
+            if(name=="ApplicationFrameWindow"||path.EndsWith("ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase)){
                 id=WindowAppId(h);path="";
             }
             if(title.Length==0){
                 // Some games create an untitled main window before the renderer is ready.
                 if((style&0x40000)==0||string.IsNullOrEmpty(path))return true;
-                title.Append(Path.GetFileNameWithoutExtension(path));
+                label=Path.GetFileNameWithoutExtension(path);
             }
             string key=resolveKeys?AppCatalog.WindowKey(path,id):path;
-            items.Add(new TaskItem{H=h,Pid=pid,Title=title.ToString(),Path=path,AppId=id,Key=string.IsNullOrEmpty(key)?"#"+h:key.ToLowerInvariant()});
+            items.Add(new TaskItem{H=h,Pid=pid,Title=label,Path=path,AppId=id,Key=string.IsNullOrEmpty(key)?"#"+h:key.ToLowerInvariant()});
             return true;
         },IntPtr.Zero);
         return items;

@@ -68,6 +68,7 @@ class Launcher:Surface {
         bool next=idle>=60;
         if(next==standby)return;
         standby=next;
+        if(next&&Core.Top!=null&&!Core.Top.Expanded&&C.Blur==0)Core.Top.Layout(false);
         if(next){InvalidateReady();ShellImages.Prune();ChatWindow.CancelWarm();}
         else if(!Core.Game&&!AlertHub.Locked)Schedule();
     }

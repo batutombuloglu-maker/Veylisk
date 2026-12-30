@@ -13,7 +13,7 @@ using System.Security.Cryptography;
 namespace Liquid {
 // Checks report availability only. No executable is downloaded or launched from a feed.
 static class Updates {
-    internal static readonly Version Current=Version.Parse("0.23.0");
+    internal static readonly Version Current=Version.Parse("0.23.1");
     public static string Local {get{return Path.Combine(Core.Dir,"Updates");}}
     static string Options {get{return Path.Combine(Core.Dir,"updates.txt");}}
     internal static bool Enabled=true,Busy;
@@ -109,6 +109,7 @@ static class Updates {
     }
 }
 static class Rollback {
+    internal const string Build23="A293CE0FEDB99A72FFC4DA5FEFF872597027362E0287595475EC84B5EBD7F173";
     internal const string Patch22="A596E3122CAE407CAED2AF9238CB9BC11CE2F1F29E9A43ED01B0EE38EEE7585F";
     internal const string Build22="A7448D326DD262BDA3567891F03D0C470A167E070E625A409364827AFFB858D5";
     internal const string Patch21="E09A1ACC42666CF04CAABAF8BC2E275E3BBF09BE3BAB7D9E3B4A7F54D4FEDA58";
@@ -123,12 +124,35 @@ static class Rollback {
     internal const string StableBuild="8CC94AD417880F32538A645AD637272587BD383C833E15394F4F1A53231B5031";
     internal const string PublicBuild="E7CBF4C9B1BFFC3AE9BB75A35022C169A148F173F303B3F72672A9DD6879F98B";
     internal const string LocalBuild="8EAD064DA4E8877638CA4C4C29F3718F5B8A33BB8C51946EBC6C82E5342BFC6E";
-    internal static string Backup {get{return File.Exists(Path.Combine(Dir,"Veylisk-0.22.1.bak"))?"Veylisk-0.22.1.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.22.0.bak"))?"Veylisk-0.22.0.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.21.1.bak"))?"Veylisk-0.21.1.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.21.0.bak"))?"Veylisk-0.21.0.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.20.0.bak"))?"Veylisk-0.20.0.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.19.0.bak"))?"Veylisk-0.19.0.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.18.1.bak"))?"Veylisk-0.18.1.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.18.0.bak"))?"Veylisk-0.18.0.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.17.0.bak"))?"Veylisk-0.17.0.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.16.0.bak"))?"Veylisk-0.16.0.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.15.1.bak"))?"Veylisk-0.15.1.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.15.0.bak"))?"Veylisk-0.15.0.bak":File.Exists(Path.Combine(Dir,"Veylisk-0.14.1.bak"))?"Veylisk-0.14.1.bak":"Veylisk-0.14.0.bak";}}
-    internal static string Previous {get{return Backup=="Veylisk-0.22.1.bak"?Patch22:Backup=="Veylisk-0.22.0.bak"?Build22:Backup=="Veylisk-0.21.1.bak"?Patch21:Backup=="Veylisk-0.21.0.bak"?Build21:Backup=="Veylisk-0.20.0.bak"?Build20:Backup=="Veylisk-0.19.0.bak"?Build19:Backup=="Veylisk-0.18.1.bak"?Patch18:Backup=="Veylisk-0.18.0.bak"?Build18:Backup=="Veylisk-0.17.0.bak"?Build17:Backup=="Veylisk-0.16.0.bak"?WinterBuild:Backup=="Veylisk-0.15.1.bak"?LastBuild:Backup=="Veylisk-0.15.0.bak"?StableBuild:Backup=="Veylisk-0.14.1.bak"?PublicBuild:LocalBuild;}}
-    internal static string PriorVersion {get{return Previous==Patch22?"0.22.1":Previous==Build22?"0.22.0":Previous==Patch21?"0.21.1":Previous==Build21?"0.21.0":Previous==Build20?"0.20.0":Previous==Build19?"0.19.0":Previous==Patch18?"0.18.1":Previous==Build18?"0.18.0":Previous==Build17?"0.17.0":Previous==WinterBuild?"0.16.0":Previous==LastBuild?"0.15.1":Previous==StableBuild?"0.15.0":Previous==PublicBuild?"0.14.1":"0.14.0";}}
+    internal sealed class Build {
+        internal readonly string Version,Hash,FileName;
+        internal Build(string version,string hash){
+            Version=version;Hash=hash;FileName="Veylisk-"+version+".bak";
+        }
+    }
+    static readonly Build[] known={
+        new Build("0.23.0",Build23),
+        new Build("0.22.1",Patch22),
+        new Build("0.22.0",Build22),
+        new Build("0.21.1",Patch21),
+        new Build("0.21.0",Build21),
+        new Build("0.20.0",Build20),
+        new Build("0.19.0",Build19),
+        new Build("0.18.1",Patch18),
+        new Build("0.18.0",Build18),
+        new Build("0.17.0",Build17),
+        new Build("0.16.0",WinterBuild),
+        new Build("0.15.1",LastBuild),
+        new Build("0.15.0",StableBuild),
+        new Build("0.14.1",PublicBuild),
+        new Build("0.14.0",LocalBuild),
+    };
+    internal static Build FindBackup(string folder){
+        return known.FirstOrDefault(b=>File.Exists(Path.Combine(folder,b.FileName)));
+    }
+    internal static string PriorVersion {get{var b=FindBackup(Dir);return b==null?"—":b.Version;}}
     static string Dir {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","LiquidIsland");}}
     static string ProgramPath {get{return Path.Combine(Dir,"LiquidIsland.exe");}}
-    static string Prior {get{return Path.Combine(Dir,Backup);}}
     internal static string Digest(string path){
         using(var hash=SHA256.Create())using(var stream=File.OpenRead(path))
             return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-","");
@@ -138,14 +162,18 @@ static class Rollback {
         return file.Exists&&file.Length<16000000&&(file.Attributes&FileAttributes.ReparsePoint)==0&&Digest(path)==hash;
     }
     internal static bool CanRestore(){
-        try{return !Core.Testing&&string.Equals(Core.Binary,ProgramPath,StringComparison.OrdinalIgnoreCase)&&Matches(Prior,Previous);}catch{return false;}
+        try{
+            if(Core.Testing||!string.Equals(Core.Binary,ProgramPath,StringComparison.OrdinalIgnoreCase))return false;
+            var backup=FindBackup(Dir);
+            return backup!=null&&Matches(Path.Combine(Dir,backup.FileName),backup.Hash);
+        }catch{return false;}
     }
     // Use an immutable copy as the helper because Windows locks a running EXE.
     internal static void Request(){
         if(!CanRestore()||MessageBox.Show(Core.L("Veylisk kapatılıp "+PriorVersion+" ile yeniden açılsın mı? Ekran profillerinin kopyası saklanır.","Restart Veylisk with "+PriorVersion+"? Display profiles will be backed up."),"Veylisk",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         try{
             Core.Save();
-            if(File.Exists(Core.Settings))File.Copy(Core.Settings,Path.Combine(Core.Dir,"profile-015-"+DateTime.UtcNow.Ticks+".bak"));
+            if(File.Exists(Core.Settings))File.Copy(Core.Settings,Path.Combine(Core.Dir,"profile-0231-"+DateTime.UtcNow.Ticks+".bak"));
             var file=Path.Combine(Dir,"Veylisk-rollback-"+Guid.NewGuid().ToString("N")+".exe");
             File.Copy(ProgramPath,file);
             if(!Matches(file,Digest(ProgramPath)))throw new InvalidDataException();
@@ -173,7 +201,9 @@ static class Rollback {
                     if(!string.Equals(parent.MainModule.FileName,ProgramPath,StringComparison.OrdinalIgnoreCase)||!parent.WaitForExit(12000))return;
                 }
             }catch(ArgumentException){}
-            Replace(ProgramPath,Prior,expected,Previous,Path.Combine(Dir,"Veylisk-0.23.0-"+DateTime.UtcNow.Ticks+".bak"));
+            var backup=FindBackup(Dir);
+            if(backup==null)throw new InvalidDataException();
+            Replace(ProgramPath,Path.Combine(Dir,backup.FileName),expected,backup.Hash,Path.Combine(Dir,"Veylisk-0.23.1-"+DateTime.UtcNow.Ticks+".bak"));
             Process.Start(ProgramPath);
         }catch(Exception ex){
             Core.Error(ex);

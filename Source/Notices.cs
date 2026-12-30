@@ -199,7 +199,7 @@ abstract class NoticeList:Surface {
         clear.IsEnabled=AlertHub.History.Count>0;
         return Row(privacy,Island.Space(7),quiet,Island.Space(7),clear);
     }
-    internal static StackPanel Cards(double width,Action close){
+    internal static StackPanel Cards(double width,Action close,Dictionary<AlertRecord,Border> cache=null){
         var list=Col();list.VerticalAlignment=VerticalAlignment.Top;
         if(AlertHub.History.Count==0){
             var icon=G("\uEA8F",29);icon.Foreground=accent;
@@ -217,6 +217,8 @@ abstract class NoticeList:Surface {
                 var date=T(last==DateTime.Today?L("Bugün","Today"):last.ToString("d MMMM",Core.Culture),12,.8,true);
                 date.Margin=new Thickness(4,3,0,7);list.Children.Add(date);
             }
+            Border saved;
+            if(cache!=null&&cache.TryGetValue(item,out saved)){list.Children.Add(saved);continue;}
             var color=B(item.Kind=="gmail"?"#53EB6D56":item.Kind=="whatsapp"?"#4930BA89":item.Kind=="reminder"?"#609871E9":"#55528BD9");
             var badge=Tile(G(item.Icon,17),35,35,12);badge.Padding=new Thickness(0);badge.Margin=new Thickness(0);badge.Background=color;
             var title=T(item.Title,13,1,true);title.Width=width-149;
@@ -231,6 +233,7 @@ abstract class NoticeList:Surface {
             var remove=Glyph("\uE711",L("Bildirimi kaldır","Dismiss"),delegate{AlertHub.Remove(item);},29,30);
             var card=Tile(Row(main,remove),width,66,15);
             card.Margin=new Thickness(0,0,0,7);card.Padding=new Thickness(0);list.Children.Add(card);
+            if(cache!=null)cache[item]=card;
         }
         return list;
     }

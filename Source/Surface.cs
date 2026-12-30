@@ -151,7 +151,11 @@ class Surface:Window {
         int anchor=island?(Core.Game?0:C.Anchor):C.Side;
         double hw=w,hh=h;
         if(Elastic){
-            if(island){hw=Math.Max(578,w);hh=Math.Max(496,h);}
+            if(island){
+                // Keep the padded animation host while interactive. At rest allocate
+                // only the visible capsule, including any current notification.
+                if(!Launcher.Standby||((Island)this).Expanded){hw=Math.Max(578,w);hh=Math.Max(496,h);}
+            }
             else if(anchor==0){hw=Math.Max(w,Math.Min(Core.Bounds.Width,Math.Max(920,w+80)));hh=86;}
             else{hw=86;hh=Math.Max(h,Math.Min(Core.Bounds.Height,Math.Max(790,h+80)));}
             x-=anchor==1?0:anchor==2?hw-w:(hw-w)/2;

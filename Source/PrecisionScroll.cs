@@ -47,7 +47,7 @@ sealed class PrecisionScroll {
         target=Math.Max(0,Math.Min(viewer.ScrollableHeight,
             Math.Max(position-44,Math.Min(position+44,target+d))));
         if(Core.C.Reduced){
-            position=target;viewer.ScrollToVerticalOffset(position);
+            position=target;viewer.ScrollToVerticalOffset(position);Stop();return;
         }
         if(!active){
             last=Stopwatch.GetTimestamp();active=true;

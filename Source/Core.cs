@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.23.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.23.1.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public Modules Extras=new Modules();
@@ -33,6 +33,7 @@ public class Config : DisplayOptions {
     public List<int> HiddenApps=new List<int>();
     public int Revision=0;
     public bool WinKey=true,AppsExpanded;
+    public bool LowMemoryRendering;
     public bool PanelSearch=true,PanelAlerts=true,PanelQuick=true,PanelWindows=true,IdleSavings=true;
     public List<string> StartPins;
     public List<string> StartHidden=new List<string>();
@@ -146,8 +147,12 @@ static class Core {
     static void ShowWidget(WidgetData data){
         var w=new Widget(data);Widgets.Add(w);if(!data.Hidden)w.Show();
     }
+    internal static void ApplyRenderer(){
+        var mode=C.LowMemoryRendering?System.Windows.Interop.RenderMode.SoftwareOnly:System.Windows.Interop.RenderMode.Default;
+        if(System.Windows.Media.RenderOptions.ProcessRenderMode!=mode)System.Windows.Media.RenderOptions.ProcessRenderMode=mode;
+    }
     public static void Apply(){
-        DesktopPanels.Close();Launcher.InvalidateReady();Save();
+        DesktopPanels.Close();Launcher.InvalidateReady();ApplyRenderer();Save();
         foreach(var w in Widgets)w.Close();
         Widgets.Clear();foreach(var d in C.Widgets.ToArray())ShowWidget(d);
         if(!C.Media)Music.Clear();
@@ -276,6 +281,7 @@ static class Core {
             if(Bar.IsVisible)Bar.PollTasks();
         }
         if(!Testing&&DesktopReady)Modules.Tick();
+        if(DesktopPanels.Current!=null)DesktopPanels.Current.CheckDate();
         AlertHub.Pump();Consumption.Tick();Top.Tick();if(Bar.IsVisible)Bar.Tick();
         foreach(var w in Widgets)if(w.IsVisible){w.ReturnToDesktop();w.Refresh();}
     }
@@ -340,6 +346,7 @@ static class Core {
     }
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static void RunDesktop(string[] args,bool chatTest){
+            ApplyRenderer();
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.DispatcherUnhandledException+=delegate(object o,DispatcherUnhandledExceptionEventArgs e){Error(e.Exception);if(Testing)File.AppendAllText(Path.Combine(Dir,"fatal.txt"),e.Exception.ToString());e.Handled=true;WorkArea.Release();Recovery.Restore();if(Testing)Quit();};
             app.Exit+=delegate{if(!Testing)SystemEvents.SessionSwitch-=OnSessionSwitch;DesktopFocus.Stop();Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();Sound.Stop();};

@@ -60,6 +60,12 @@ Windows can briefly show its own panel when a gesture opens it directly. Detecti
 
 **Settings → Audio & media → Reduce memory after 1 min idle** releases the prepared Start view, trims cached icons and closes the unused blank web view. The next launch may take a little longer.
 
+## Memory and rendering
+
+Veylisk uses the default Windows graphics path on a fresh install. To reduce memory use, try **Settings → Appearance → Low RAM mode** and restart Veylisk. Software rendering may use more CPU during animations. Turn the switch off to restore the default.
+
+Idle savings under **Audio & media** works independently. After a minute of inactivity it shrinks the drawing area of the collapsed capsule in Smooth mode. The full animation area returns when you open it.
+
 ## Weather at a glance
 
 <p align="center"><img src="docs/images/rotation-media.png" width="244" alt="A sample YouTube track beside the clock and battery"> &nbsp; <img src="docs/images/rotation-weather.png" width="244" alt="The same capsule showing 18 degrees Celsius and partly cloudy skies"></p>

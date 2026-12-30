@@ -4,6 +4,15 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.23.1 · Memory and stability
+
+- Add optional Low RAM mode under Appearance and shrink the idle capsule's drawing area in Smooth mode.
+- Reuse the calendar and existing alert cards when notifications change. Release dismissed cards and refresh the date after midnight.
+- Reduce allocations during window scans and refresh dock entries when a window handle changes owners.
+- Keep selected desktop shortcuts available when Windows handles the Start key.
+- Coordinate simultaneous web panel launches and cancel pending sleep when playback begins.
+- Keep rollback versions and their expected file hashes together.
+
 ## 0.23.0 · Desktop gestures
 
 - Route Search, Notifications, Quick Settings and Task View to individually selectable Veylisk panels.

@@ -164,7 +164,6 @@ sealed class ChatWindow:Surface {
     CoreWebView2Controller controller;
     // Only the UI dispatcher enters Init. The loaded DLL outlives every
     // environment and controller, including those closed during navigation.
-    static bool loaderConfigured;
     internal static bool BrowserRequested {get{return loader!=null;}}
     internal static bool HasSpare {get{return BrowserPool.spare!=null;}}
     bool connecting;
@@ -200,13 +199,17 @@ sealed class ChatWindow:Surface {
             }catch(Exception e){if(!closed)Core.Error(e);}
         });
     }
-    async void Suspend(int ticket){
+    async void Suspend(int ticket,bool retry=true){
         if(closed||!parked||ticket!=sleepGeneration||controller==null||!Ready)return;
         try{
             var view=controller.CoreWebView2;
-            if(view.IsDocumentPlayingAudio)return;
+            if(view.IsDocumentPlayingAudio||KeepReceiving(url)||Vault)return;
+            var owner=controller;
             bool ok=await view.TrySuspendAsync();
-            if(!parked&&!closed&&ok)view.Resume();
+            if(closed||controller!=owner)return;
+            if(ok&&(!parked||view.IsDocumentPlayingAudio))view.Resume();
+            if(!ok&&retry&&parked&&ticket==sleepGeneration&&!test)
+                sleepTimer=Later(10000,delegate{Suspend(ticket,false);});
             if(test)SleepAttempted=true;
         }catch(NotImplementedException){}catch(Exception e){if(!closed)Core.Error(e);}
     }
@@ -246,7 +249,8 @@ sealed class ChatWindow:Surface {
     protected override void Escape(){MinimizePanel();}
     internal void Present(){
         if(Vault&&!test)ClipPolicy.Vault(true);
-        if(sleepTimer!=null)sleepTimer.Stop();sleepGeneration++;parked=false;Locate();
+        if(sleepTimer!=null){sleepTimer.Stop();sleepTimer=null;}
+        sleepGeneration++;parked=false;Locate();
         if(!IsVisible)Show();
         ApplyVisibility();
         if(controller!=null&&!Failed&&!reloadingVault){
@@ -316,16 +320,16 @@ sealed class ChatWindow:Surface {
     }
     static System.Windows.Threading.DispatcherTimer expiry;
     static int ordinary;
-    static Task<string> loader;
+    static Task loader;
+    static async Task ConfigureLoader(){
+        string folder=await Task.Run(()=>ChatRuntime.Extract());
+        CoreWebView2Environment.SetLoaderDllFolderPath(folder);
+    }
     static async Task<CoreWebView2Environment> CreateEnvironment(bool vault){
-        if(!loaderConfigured){
-            if(loader==null||loader.IsFaulted)loader=Task.Run(()=>ChatRuntime.Extract());
-            var folder=await loader;
-            if(!loaderConfigured){
-                CoreWebView2Environment.SetLoaderDllFolderPath(folder);
-                loaderConfigured=true;
-            }
-        }
+        // Share the entire configuration, including the UI-thread loader call,
+        // when the vault and a regular tab start at the same time.
+        if(loader==null||loader.IsFaulted||loader.IsCanceled)loader=ConfigureLoader();
+        await loader;
         return await CoreWebView2Environment.CreateAsync(null,Path.Combine(Core.Dir,vault?"VaultBrowser":"ChatBrowser"),null);
     }
     static Task<CoreWebView2Environment> EnvironmentFor(bool vault){
@@ -409,7 +413,14 @@ sealed class ChatWindow:Surface {
             controller=ctrl;Fit();ApplyVisibility();
             var web=controller.CoreWebView2;
             if(!Vault&&!KeepReceiving(url))web.IsDocumentPlayingAudioChanged+=delegate{
-                if(parked&&!closed&&controller==ctrl&&!web.IsDocumentPlayingAudio)SleepLater();
+                if(!parked||closed||controller!=ctrl)return;
+                try{
+                    if(!web.IsDocumentPlayingAudio)SleepLater();
+                    else{
+                        sleepGeneration++;
+                        if(sleepTimer!=null){sleepTimer.Stop();sleepTimer=null;}
+                    }
+                }catch(System.Runtime.InteropServices.COMException){/* Browser shutdown. */}
             };
             web.Settings.AreHostObjectsAllowed=false;web.Settings.IsWebMessageEnabled=false;
             web.Settings.IsPasswordAutosaveEnabled=false;web.Settings.IsGeneralAutofillEnabled=false;
