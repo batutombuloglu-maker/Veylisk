@@ -13,7 +13,7 @@ using System.Security.Cryptography;
 namespace Liquid {
 // Checks report availability only. No executable is downloaded or launched from a feed.
 static class Updates {
-    internal static readonly Version Current=Version.Parse("0.23.1");
+    internal static readonly Version Current=Version.Parse("0.24.0");
     public static string Local {get{return Path.Combine(Core.Dir,"Updates");}}
     static string Options {get{return Path.Combine(Core.Dir,"updates.txt");}}
     internal static bool Enabled=true,Busy;
@@ -109,6 +109,7 @@ static class Updates {
     }
 }
 static class Rollback {
+    internal const string Patch23="BB476B7FADDB00323E0A6433F7F8134FCC821C70CC22616B5BDB9ADF4EBB045C";
     internal const string Build23="A293CE0FEDB99A72FFC4DA5FEFF872597027362E0287595475EC84B5EBD7F173";
     internal const string Patch22="A596E3122CAE407CAED2AF9238CB9BC11CE2F1F29E9A43ED01B0EE38EEE7585F";
     internal const string Build22="A7448D326DD262BDA3567891F03D0C470A167E070E625A409364827AFFB858D5";
@@ -131,6 +132,7 @@ static class Rollback {
         }
     }
     static readonly Build[] known={
+        new Build("0.23.1",Patch23),
         new Build("0.23.0",Build23),
         new Build("0.22.1",Patch22),
         new Build("0.22.0",Build22),
@@ -203,7 +205,7 @@ static class Rollback {
             }catch(ArgumentException){}
             var backup=FindBackup(Dir);
             if(backup==null)throw new InvalidDataException();
-            Replace(ProgramPath,Path.Combine(Dir,backup.FileName),expected,backup.Hash,Path.Combine(Dir,"Veylisk-0.23.1-"+DateTime.UtcNow.Ticks+".bak"));
+            Replace(ProgramPath,Path.Combine(Dir,backup.FileName),expected,backup.Hash,Path.Combine(Dir,"Veylisk-0.24.0-"+DateTime.UtcNow.Ticks+".bak"));
             Process.Start(ProgramPath);
         }catch(Exception ex){
             Core.Error(ex);

@@ -8,6 +8,9 @@
 !/docs/
 !/.github/
 !/tools/
+!/Integrations/
+/Integrations/*
+!/Integrations/Procats/
 *.exe
 *.pdb
 *.zip

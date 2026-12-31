@@ -41,6 +41,17 @@ Tap the **Windows key** for Veylisk Start and the dock. In fullscreen Hide or St
 
 Borderless fullscreen is recommended for games. Exclusive fullscreen, elevated windows and gaming keyboards with a Windows key lock can limit these controls. A game that does not provide a usable icon gets an initial while the dock waits for one.
 
+## Focus with Procats
+
+<p align="center"><img src="docs/images/study.png" width="512" alt="A physics session and the fourth of five tasks, with minutes, questions, Done and Missed controls"></p>
+
+Open **Focus** in the top bar. The first page keeps Veylisk’s independent timer and stopwatch. With Procats installed in the default Windows location, select **1 / 2** to enable its companion page. The page remembers your choice. You need a running [compatible Procats Windows build](Integrations/Procats/README.md) with an open study plan. The stock Procats 2.2.9 installer does not include the adapter.
+
+- Control the Procats timer and stopwatch. Choose your subject and configure study and break cycles in Procats. During a running session the compact bar rotates through the subject and time left, media and weather when available.
+- Work through today's tasks in plan order. **Save** updates the current task’s total minutes and questions. **Done** and **Missed** save both fields and advance to the next unmarked task.
+- A timed session linked to a subject counts separately in Procats. Avoid entering that same time again on a task.
+- Disable the link under **Settings → Capsule**. Without Procats, Focus keeps its single-page layout.
+
 ## Desktop gestures
 
 With taskbar replacement on, choose which panels Veylisk opens under **Settings → Taskbar**. Turn off an individual panel to use its Windows equivalent. Touchpad gestures follow the action assigned in Windows. The app leaves the gesture assignments intact.

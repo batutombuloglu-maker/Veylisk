@@ -1,5 +1,11 @@
 # Privacy and recovery
 
+## Optional Procats link
+
+Selecting the second Focus page enables a Windows named pipe between the two desktop applications. Veylisk checks the connecting executable path. The link uses a per-run local rendezvous file, removed when the listener closes. Veylisk retains the enabled flag and page preference. The current subject, timer, stopwatch, next task title, task counts and totals are used in memory. No Procats credentials or account identifiers are needed. The compact view can display your subject on screen.
+
+Only a compatible running Procats Windows client can send data. Procats handles its own local storage and any cloud synchronization. Changes submitted from Veylisk affect your actual plan. The link does not queue edits while disconnected. Disable it under **Settings → Capsule**.
+
 ## Dock and appearance
 
 Version 0.22 removes the Tools hub and stops its optional monitoring. Previously saved local data, including performance-week.json if you enabled daily reports, is left in place. The new version does not use those reports.

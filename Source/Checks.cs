@@ -33,7 +33,7 @@ static partial class Checks {
         Displays.Activate(config,"B",2);
         Verify("Display B saved",config.Width==208&&config.Theme==9&&config.AutoHide&&config.HiddenSections.Contains(3));
         Displays.Connect(Core.C);
-        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.24.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
+        Verify("Release tag guard",Updates.Valid("example/Veylisk")&&!Updates.Valid("https://example.com/")&&!Updates.Valid("name/../file")&&Updates.Parse("v0.25.0")>Updates.Current&&Updates.Parse("1.0.0-rc")==null);
         Verify("GitHub stable only",Updates.FromJson("{\"tag_name\":\"v0.24.0\"}")==new Version("0.24.0")&&Updates.FromJson("{\"tag_name\":\"v1.0.0\",\"prerelease\":true}")==null);
         string temp=Path.Combine(Core.Dir,"update-checks");
         Directory.CreateDirectory(temp);
@@ -41,17 +41,18 @@ static partial class Checks {
         File.WriteAllText(current,"new");File.WriteAllText(prior,"old");
         File.WriteAllText(Path.Combine(temp,"Veylisk-0.22.1.bak"),"old");
         File.WriteAllText(Path.Combine(temp,"Veylisk-0.23.0.bak"),"new");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.23.1.bak"),"patch");
         var latestBackup=Rollback.FindBackup(temp);
-        Verify("Newest known backup pairs version and digest",latestBackup.Version=="0.23.0"&&latestBackup.Hash==Rollback.Build23);
+        Verify("Newest known backup pairs version and digest",latestBackup.Version=="0.23.1"&&latestBackup.Hash==Rollback.Patch23);
         string expected=Rollback.Digest(current),backup=Rollback.Digest(prior);
         bool blocked=false;
         try{Rollback.Replace(current,prior,expected,expected,copy);}catch(InvalidDataException){blocked=true;}
         Verify("Rollback rejects unexpected file",blocked&&File.ReadAllText(current)=="new");
         Rollback.Replace(current,prior,expected,backup,copy);
         Verify("Rollback swap",File.ReadAllText(current)=="old"&&File.ReadAllText(copy)=="new");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.24.0-win-x64.zip"),"package name test");
-        File.WriteAllText(Path.Combine(temp,"Veylisk-0.24.0-beta-win-x64.zip"),"ignore");
-        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.24.0"));
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.25.0-win-x64.zip"),"package name test");
+        File.WriteAllText(Path.Combine(temp,"Veylisk-0.25.0-beta-win-x64.zip"),"ignore");
+        Verify("Local version order",Updates.LocalVersion(temp)==new Version("0.25.0"));
         string site;
         var items=new[]{
             new TaskItem{H=(IntPtr)10,Title="Deneme 2026 - YouTube – Google Chrome",Path="chrome.exe"},
@@ -69,8 +70,37 @@ static partial class Checks {
         Verify("Chrome provider",hit==items[0]&&site=="YouTube"&&Shell.Identify("browser","(1) TikTok | Web")=="TikTok");
         Verify("A Spotify title is not a browser tab",!Shell.ExcludedTrack(new TaskItem[0],"Spotify.exe","Instagram"));
     }
+    static async Task StudyChecks(){
+        var c=Core.C;var top=Core.Top;bool english=c.English;
+        try{
+            c.English=false;
+            Verify("Study link opt-in",!c.StudyLinkEnabled&&!top.StudyPage);
+            StudyLink.Available=true;
+            top.Open(6,true);await Task.Delay(350);Render(top,"focus-local");
+            top.SelectStudy(true);await Task.Delay(350);Render(top,"study-wait");
+            Verify("Procats focus page",c.StudyLinkEnabled&&top.StudyPage);
+            var demo=new StudyState{rev="example",subject="Fizik",title="Dalga mekaniği · Test 4",phase="work",
+                position=4,done=3,total=5,running=true,ends=StudyState.Now+2304000,round=2,rounds=4,minutes=30,questions=15};
+            Verify("Study card validation",demo.Valid&&Math.Abs(demo.Left-2304)<=1);
+            demo.questions=100001;Verify("Reject invalid question count",!demo.Valid);demo.questions=15;
+            StudyLink.State=demo;top.RefreshStudy();await Task.Delay(340);Render(top,"study");
+            top.Collapse();await Task.Delay(320);Render(top,"study-compact");
+            Verify("Compact study duration",Island.StudyClock(2304)=="38:24"&&Island.StudyClock(3670)=="01:01:10");
+            top.Open(6,true);await Task.Delay(320);c.English=true;
+            demo.subject="Physics";demo.title="Wave mechanics · Practice set 4";top.RefreshStudy();Render(top,"study-en");
+            demo.position=0;demo.done=4;demo.missed=1;demo.running=false;demo.seconds=0;
+            top.RefreshStudy();Render(top,"study-finished");
+            top.SelectStudy(false);Verify("Local page keeps link",!top.StudyPage&&c.StudyLinkEnabled);
+            StudyLink.Available=false;c.StudyPage=true;
+            Verify("No Procats single page",!top.StudyPage);
+        }finally{
+            StudyLink.Available=false;StudyLink.State=null;c.StudyPage=c.StudyLinkEnabled=false;c.English=english;
+            top.Collapse();
+        }
+        await Task.Delay(320);
+    }
     static async Task ReleaseChecks(){
-        Log("Veylisk 0.23.1");
+        Log("Veylisk 0.24.0");
         PerformanceReleaseChecks();
         await DesktopChecks();await ModuleChecks();
         Verify("Spatial picker labels",Spatial.Identify("Kapalı")=="off"&&Spatial.Identify("Off")=="off"&&Spatial.Identify("Windows Sonic for Headphones")=="sonic"&&Spatial.Identify("Kulaklıklar için Windows Sonic")=="sonic"&&Spatial.Identify("Dolby Atmos for Speakers")=="atmos"&&Spatial.Identify("Speakers")==null);
@@ -84,6 +114,7 @@ static partial class Checks {
         PreviewOnly=true;Music.Clear();Core.Top.Collapse();
         await Task.Delay(320);Render(Core.Top,"idle");
         Verify("Nine-second weather rotation, fixed clock and battery, fallback",Core.Top.TestRotation(name=>Render(Core.Top,name)));
+        await StudyChecks();
         bool mute=Sound.Muted,zero=Sound.Zero;Sound.Zero=false;
         foreach(var provider in new[]{"YouTube","TikTok","Spotify"}){
             Music.Playing=true;Music.Title="Kıyıda";Music.Artist="Örnek";Music.Provider=provider;Music.Source="Sample";Sound.Muted=false;

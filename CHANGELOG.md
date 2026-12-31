@@ -4,6 +4,13 @@ The timeline starts with the earliest complete source archive available. Version
 
 Historical snapshots are provided for comparison. Use the current release for desktop use.
 
+## 0.24.0 · Procats focus
+
+- Keep the original Focus page and optionally show a second page with Procats controls.
+- Show the current study subject or break and time remaining in the compact capsule.
+- Edit today's next task, its minutes and question count. Check for stale edits before applying them in Procats.
+- Close the local link on session lock and discard the displayed record on disconnect.
+
 ## 0.23.1 · Memory and stability
 
 - Add optional Low RAM mode under Appearance and shrink the idle capsule's drawing area in Smooth mode.

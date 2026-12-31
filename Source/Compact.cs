@@ -14,11 +14,24 @@ partial class Island {
     Forecast.Current shownWeather;
     string shownProvider;
     long nextSwitch;
-    bool onSky;
+    bool onSky,onStudy,wasStudying;
+    Button studyButton;
+    TextBlock studyName,studyTime;
+    void ShowStudyLine(StudyState state){
+        if(studyButton==null){
+            var book=G("\uE82D",14);book.Foreground=accent;
+            studyName=T("",12,.96,true);
+            studyName.MaxWidth=Math.Max(25,slot.Width-77);
+            studyTime=T("",12,1,true);studyTime.Foreground=accent;
+            var box=new Viewbox{Child=Row(book,Space(5),studyName,Space(4),studyTime),Width=slot.Width-2,Height=23,StretchDirection=StretchDirection.DownOnly};
+            studyButton=Btn(box,"Procats",delegate{SelectStudy(true);},slot.Width,28);
+        }
+        studyName.Text=StudyTitle(state);studyTime.Text="· "+StudyClock(state.Left);
+    }
 
     void ResetCompact(){
         slot=null;mediaLine=null;skyButton=null;shownCover=null;shownProvider=null;shownWeather=null;
-        nextSwitch=0;onSky=false;
+        nextSwitch=0;onSky=onStudy=wasStudying=false;studyButton=null;studyName=studyTime=null;
     }
     UIElement CompactRow(TextBlock gear){
         // A fixed left cell keeps both right-hand readouts still on track changes.
@@ -102,19 +115,37 @@ partial class Island {
         bool ready=C.CompactWeather&&!Deadline.HasValue&&!string.IsNullOrEmpty(C.WeatherLocation)
             &&forecast!=null&&forecast.current!=null&&age>=TimeSpan.Zero&&age<TimeSpan.FromMinutes(30)
             &&weatherKey==Forecast.Key(C.Latitude,C.Longitude);
-        if(!ready){nextSwitch=0;onSky=false;}
-        else if(!activeShown&&Music.Active&&mediaLine!=null&&!onSky)nextSwitch=nowTicks+NineSeconds;
-        else if(nextSwitch==0)nextSwitch=nowTicks+NineSeconds;
-        else if(nowTicks>=nextSwitch&&(Core.Testing||!slot.IsMouseOver)){
-            onSky=!onSky;nextSwitch=nowTicks+NineSeconds;
+        var state=StudyLink.State;
+        bool studying=C.StudyLinkEnabled&&state!=null&&!state.blocked&&state.running&&state.Left>0;
+        bool media=Music.Active||Deadline.HasValue;
+        if(studying&&!wasStudying){
+            onStudy=true;onSky=false;nextSwitch=nowTicks+NineSeconds;
+        }else if(studying){
+            if(onSky&&!ready||!onSky&&!onStudy&&!media){onSky=false;onStudy=true;nextSwitch=nowTicks+NineSeconds;}
+            if(nowTicks>=nextSwitch&&(Core.Testing||!slot.IsMouseOver)){
+                if(onStudy&&media){onStudy=false;onSky=false;}
+                else if(!onSky&&ready){onStudy=false;onSky=true;}
+                else{onStudy=true;onSky=false;}
+                nextSwitch=nowTicks+NineSeconds;
+            }
+        }else{
+            if(wasStudying){onStudy=onSky=false;nextSwitch=0;studyButton=null;studyName=studyTime=null;}
+            if(!ready){nextSwitch=0;onSky=false;}
+            else if(!activeShown&&Music.Active&&mediaLine!=null&&!onSky)nextSwitch=nowTicks+NineSeconds;
+            else if(nextSwitch==0)nextSwitch=nowTicks+NineSeconds;
+            else if(nowTicks>=nextSwitch&&(Core.Testing||!slot.IsMouseOver)){
+                onSky=!onSky;nextSwitch=nowTicks+NineSeconds;
+            }
         }
+        wasStudying=studying;
+        if(onStudy)ShowStudyLine(state);
         if(onSky&&shownWeather!=forecast.current)BuildSkyLine();
-        if(!onSky){
+        if(!onSky&&!onStudy){
             if(mediaLine==null||activeShown!=Music.Active||activeShown&&(shownProvider!=Music.Provider||shownCover!=Music.Cover))BuildMediaLine();
             string text=Deadline.HasValue?Remaining:Music.Active&&!string.IsNullOrEmpty(Music.Title)?Music.Title:DateTime.Now.ToString("ddd d MMM",Core.Culture);
             if(caption.Text!=text)caption.Text=text;
         }
-        FrameworkElement line=onSky?(FrameworkElement)skyButton:mediaLine;
+        FrameworkElement line=onStudy?studyButton:onSky?(FrameworkElement)skyButton:mediaLine;
         if(slot.Children.Count!=0&&slot.Children[0]==line)return;
         bool switching=slot.Children.Count!=0;
         slot.Children.Clear();slot.Children.Add(line);

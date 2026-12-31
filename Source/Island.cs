@@ -38,7 +38,7 @@ partial class Island:Surface {
             AppCatalog.Warm();
             if(leave!=null)leave.Stop();
             if(enter!=null)enter.Stop();
-            if(!Expanded&&banner==null&&!Core.Game)enter=Later(88,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game&&(quick==null||!quick.IsMouseOver)&&(skyButton==null||!skyButton.IsMouseOver))Open(Page>=8?0:Page,false);});
+            if(!Expanded&&banner==null&&!Core.Game)enter=Later(88,delegate{if(!Expanded&&IsMouseOver&&IsVisible&&!Core.Game&&(quick==null||!quick.IsMouseOver)&&(studyButton==null||!studyButton.IsMouseOver)&&(skyButton==null||!skyButton.IsMouseOver))Open(Page>=8?0:Page,false);});
         };
         MouseLeave+=delegate{if(enter!=null)enter.Stop();Schedule();};
         MouseLeftButtonUp+=delegate{if(!Expanded&&banner==null&&(!Core.Game||C.Game==2))Open(Page>=8?0:Page,false);};
@@ -68,7 +68,7 @@ partial class Island:Surface {
         return b.Contains(p.X/Scale,p.Y/Scale);
     }
     void Schedule(){
-        if(leave!=null)leave.Stop();leave=Later(465,delegate{if(Expanded&&!pinned&&!IsMouseOver&&(WithinMargin()||EdgeAccess.Holding())){Schedule();return;}if(!IsMouseOver&&!pinned&&!dialog&&Expanded&&!(Page==14&&weatherField!=null&&weatherField.IsKeyboardFocused)&&!(Page==7&&draft!=null&&draft.IsKeyboardFocused))Collapse();});
+        if(leave!=null)leave.Stop();leave=Later(465,delegate{if(Expanded&&!pinned&&!IsMouseOver&&(WithinMargin()||EdgeAccess.Holding())){Schedule();return;}if(!IsMouseOver&&!pinned&&!dialog&&Expanded&&!StudyEditing&&!(Page==14&&weatherField!=null&&weatherField.IsKeyboardFocused)&&!(Page==7&&draft!=null&&draft.IsKeyboardFocused))Collapse();});
     }
     public void Open(int page,bool stay){
         if(enter!=null)enter.Stop();if(leave!=null)leave.Stop();
@@ -94,7 +94,7 @@ partial class Island:Surface {
         double w=C.Width,h=C.Mode==2?30:C.Height;
         if(Expanded){
             w=new double[]{Music.Video!=IntPtr.Zero?574:557,557,574,514,514,514,512,514,514,514,514,514,514,557,574}[Page];
-            h=new double[]{236,348,496,314,quickPage==6||quickPage==7||quickPage==2?442:quickPage>=0?354:310,powerDetail?434:272,235,328,266,266,266,308,266,266,forecast!=null&&!choosing?496:432}[Page];
+            h=new double[]{236,348,496,314,quickPage==6||quickPage==7||quickPage==2?442:quickPage>=0?354:310,powerDetail?434:272,StudyPage?(StudyLink.State==null?278:396):StudyLink.Available?274:235,328,266,266,266,308,266,266,forecast!=null&&!choosing?496:432}[Page];
         }
         else if(Core.Game){w=344;h=32;}
         else if(banner!=null){w=418;h=70;}
@@ -144,7 +144,7 @@ partial class Island:Surface {
         if(!Expanded||Page!=chatIndex)ParkChat();
         ReleaseRemoved();
         if(!C.Media&&Page==0)Page=1;
-        ResetCompact();quick=null;weatherField=null;powerGeneration++;metrics=null;powerSummary=null;previousSample=null;usage=null;chartBox=null;activeShown=Music.Active;
+        ClearStudyUI();ResetCompact();quick=null;weatherField=null;powerGeneration++;metrics=null;powerSummary=null;previousSample=null;usage=null;chartBox=null;activeShown=Music.Active;
         Body.Children.Clear();wave=null;volume=null;volumeSymbol=null;quickVersion++;details=null;quickTiles=null;timer=compact=caption=battery=elapsed=left=lyric=toggle=now=null;
         Layout(IsLoaded);
         UIElement content;
@@ -216,7 +216,7 @@ partial class Island:Surface {
             tabs.Children.Add(Glyph(pinned?"\uE77A":"\uE718",L("Sabitle / Bırak","Pin / Release"),delegate{QuickShortcut=false;pinned=!pinned;Rebuild();},30,32));
             tabs.Children.Add(Glyph("\uE70D",L("Daralt","Collapse"),Collapse,30,32));
             tabs.HorizontalAlignment=HorizontalAlignment.Center;
-            UIElement part=Page==14?WeatherPage():Page>=8?ChatPage(Page-8):Page==0?Player():Page==1?Tiles():Page==2?CalendarPage():Page==3?Shelf():Page==4?Quick():Page==5?Performance():Page==7?Agenda():FocusPanel();
+            UIElement part=Page==14?WeatherPage():Page>=8?ChatPage(Page-8):Page==0?Player():Page==1?Tiles():Page==2?CalendarPage():Page==3?Shelf():Page==4?Quick():Page==5?Performance():Page==7?Agenda():FocusPages();
 
             var header=new Viewbox{Child=tabs,StretchDirection=StretchDirection.DownOnly,Width=Math.Min(538,Box.Width-32),Height=34};
             ((FrameworkElement)part).HorizontalAlignment=HorizontalAlignment.Center;
@@ -345,6 +345,7 @@ partial class Island:Surface {
             battery.Foreground=Stats.Saver?BatteryIcon.Gold:Stats.Charging?accent:ink;return;
         }
         if(now!=null)now.Text=message??Core.Clock;
+        if(Page==6)StudyTick();
         if(Page==4)QuickTick();
         if(wave!=null){
             toggle.Text=Music.Playing?"\uE769":"\uE768";

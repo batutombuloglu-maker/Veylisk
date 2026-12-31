@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 using Forms=System.Windows.Forms;
 using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle("Veylisk")]
-[assembly:System.Reflection.AssemblyVersion("0.23.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.24.0.0")]
 namespace Liquid {
 public class Config : DisplayOptions {
     public Modules Extras=new Modules();
@@ -24,6 +24,7 @@ public class Config : DisplayOptions {
     public bool English=true;
     public bool Clock12,Native,MicKey;
     public bool RainAlerts,WatchDownloads;
+    public bool StudyLinkEnabled,StudyPage;
     public bool CompactWeather=true;
     public bool PrivateAlerts=true;
     public int ClipboardHours=24;
@@ -210,12 +211,12 @@ static class Core {
     }
     static void OnSessionSwitch(object sender,SessionSwitchEventArgs e){
         if(e.Reason==SessionSwitchReason.SessionUnlock||e.Reason==SessionSwitchReason.RemoteConnect||e.Reason==SessionSwitchReason.ConsoleConnect){
-            if(Top!=null&&!Quitting)Top.Dispatcher.BeginInvoke(new Action(delegate{AlertHub.Session(false);ReconnectDesktop();}));return;
+            if(Top!=null&&!Quitting)Top.Dispatcher.BeginInvoke(new Action(delegate{StudyLink.Locked=false;AlertHub.Session(false);ReconnectDesktop();}));return;
         }
         if(e.Reason!=SessionSwitchReason.SessionLock&&e.Reason!=SessionSwitchReason.RemoteDisconnect&&e.Reason!=SessionSwitchReason.ConsoleDisconnect)return;
         var top=Top;
         if(top!=null&&!Quitting)top.Dispatcher.BeginInvoke(DispatcherPriority.Send,new Action(delegate{
-            if(!Quitting){AlertHub.Session(true);DesktopPanels.Close();Launcher.InvalidateReady();ChatWindow.CancelWarm();top.EndVault();if(top.ActivePanel!=null)top.Collapse();}
+            if(!Quitting){StudyLink.Locked=true;StudyLink.Stop();Top.RefreshStudy();AlertHub.Session(true);DesktopPanels.Close();Launcher.InvalidateReady();ChatWindow.CancelWarm();top.EndVault();if(top.ActivePanel!=null)top.Collapse();}
         }));
     }
     static void Reposition(){
@@ -280,14 +281,14 @@ static class Core {
             if(C.Media&&(Top.IsVisible||Bar.IsVisible||Widgets.Any(w=>w.IsVisible))&&(!Game||C.Game==2))Music.Refresh();
             if(Bar.IsVisible)Bar.PollTasks();
         }
-        if(!Testing&&DesktopReady)Modules.Tick();
+        if(!Testing&&DesktopReady){Modules.Tick();StudyLink.Check();}
         if(DesktopPanels.Current!=null)DesktopPanels.Current.CheckDate();
         AlertHub.Pump();Consumption.Tick();Top.Tick();if(Bar.IsVisible)Bar.Tick();
         foreach(var w in Widgets)if(w.IsVisible){w.ReturnToDesktop();w.Refresh();}
     }
     static void Show(Window w,bool visible){if(visible&&!w.IsVisible)w.Show();if(!visible&&w.IsVisible)w.Hide();}
     public static void Quit(){
-        if(Quitting)return;Quitting=true;StartKey.Stop();WorkArea.Release();Save();Recovery.Restore();
+        if(Quitting)return;Quitting=true;StudyLink.Stop();StartKey.Stop();WorkArea.Release();Save();Recovery.Restore();
         if(tray!=null)tray.Dispose();Application.Current.Shutdown();
     }
     // Keep the first render and recovery hotkeys ahead of optional startup work.
@@ -349,7 +350,7 @@ static class Core {
             ApplyRenderer();
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.DispatcherUnhandledException+=delegate(object o,DispatcherUnhandledExceptionEventArgs e){Error(e.Exception);if(Testing)File.AppendAllText(Path.Combine(Dir,"fatal.txt"),e.Exception.ToString());e.Handled=true;WorkArea.Release();Recovery.Restore();if(Testing)Quit();};
-            app.Exit+=delegate{if(!Testing)SystemEvents.SessionSwitch-=OnSessionSwitch;DesktopFocus.Stop();Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();Sound.Stop();};
+            app.Exit+=delegate{StudyLink.Stop();if(!Testing)SystemEvents.SessionSwitch-=OnSessionSwitch;DesktopFocus.Stop();Warmth.Off();StartKey.Stop();WorkArea.Release();Recovery.Restore();if(tray!=null)tray.Dispose();Sound.Stop();};
             app.Startup+=delegate{
                 try{
                     Displays.RefreshHz();

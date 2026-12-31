@@ -81,6 +81,9 @@ partial class Preferences:Surface {
             Range(L("Üst boşluk","Top gap"),0,60,C.Gap,x=>C.Gap=x);
             Switch(L("Kompakt görünümde pil","Battery in compact view"),!C.NoBattery,x=>C.NoBattery=!x);
             Switch(L("9 sn’de bir hava durumu","Rotate weather every 9s"),C.CompactWeather,x=>C.CompactWeather=x);
+            if(StudyLink.Available)Switch(L("Procats bağlantısı","Procats link"),C.StudyLinkEnabled,x=>{
+                C.StudyLinkEnabled=x;if(!x){C.StudyPage=false;StudyLink.Stop();}StudyLink.Check();
+            });
             Switch(L("12 saat biçimi","12 hour clock"),C.Clock12,x=>C.Clock12=x);
             Choice(L("Tam ekran","Fullscreen"),new[]{L("Koru","Keep"),L("Gizle","Hide"),L("İnce panel","Strip")},C.Game,x=>C.Game=x);
         }
@@ -189,7 +192,7 @@ partial class Preferences:Surface {
             Switch(L("İndirilenler klasörü uyarıları","Downloads folder alerts"),C.WatchDownloads,x=>C.WatchDownloads=x);
             if(C.RainAlerts||!string.IsNullOrEmpty(C.WeatherLocation))Switch(L("Yağmur uyarıları · 15 dakikada bir","Rain alerts · every 15 min"),C.RainAlerts,x=>C.RainAlerts=x);
             Info(L("Gizlilik açıkken mesajlar, dosya adları ve konum gizlenir. Geçmiş ekran kilidinde temizlenir. İndirilenler seçeneği, tarayıcının geçici dosyayı yeniden adlandırmasını izler.","Privacy hides messages, file names and location. History clears on lock. Downloads watches completed browser file renames."));
-            Info("Veylisk    0.23.1   /   Windows x64");
+            Info("Veylisk    0.24.0   /   Windows x64");
             Info(L("Win tuşu ve etkin panel kısayolları Veylisk’i açar. Tuşlar kaydedilmez. Seçenekler Görev çubuğu bölümündedir.","The Win key and enabled panel shortcuts open Veylisk. Keys are not stored. Change these options under Taskbar."));
             Info(L("Pano yalnızca panel açıldığında okunur. Metinler ve görseller diske kopyalanmaz. Pil grafiği için son 24 saatin ölçümleri yerel olarak saklanır.","Clipboard access is limited to the open panel. No text or images are saved to disk. Power samples stay local for 24 hours."));
             Info(L("Ctrl + Alt + I    Ayarlar\nCtrl + Shift + F11    Geri yükle ve çık","Ctrl + Alt + I    Settings\nCtrl + Shift + F11    Restore and exit"));
